@@ -14,8 +14,8 @@ Module._extensions['.ts'] = (module, filename) => {
   module._compile(output, filename);
 };
 
-const { getNightDeathAbilityStatus } = require('./src/store/gameStore.ts');
-const { ROLES } = require('./src/data/roles.ts');
+const { getNightDeathAbilityStatus } = require('../src/store/gameStore.ts');
+const { ROLES } = require('../src/data/roles.ts');
 
 const tests = [];
 

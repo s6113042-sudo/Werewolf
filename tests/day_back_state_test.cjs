@@ -12,7 +12,7 @@ Module._extensions['.ts'] = (m, f) => {
   }).outputText, f);
 };
 
-const { hasNightDeathStepTransientState } = require('./src/utils/dayBackState.ts');
+const { hasNightDeathStepTransientState } = require('../src/utils/dayBackState.ts');
 
 const base = {
   nightDeathRounds: [[1]],

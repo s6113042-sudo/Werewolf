@@ -22,7 +22,7 @@ const {
   getGravediggerLowerInfo,
   getPreviousDreamwalkerTarget,
   useGameStore,
-} = require('./src/store/gameStore.ts');
+} = require('../src/store/gameStore.ts');
 
 const tests = [];
 

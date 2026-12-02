@@ -13,7 +13,7 @@ Module._extensions['.ts'] = (m, f) => {
   }).outputText, f);
 };
 
-const { useGameStore } = require('./src/store/gameStore.ts');
+const { useGameStore } = require('../src/store/gameStore.ts');
 const store = useGameStore;
 
 function reset(mode = 'dual') {

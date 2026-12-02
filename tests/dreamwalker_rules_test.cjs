@@ -19,7 +19,7 @@ const {
   getEffectiveDreamwalkerTarget,
   resolveDreamwalkerCarryDeaths,
   useGameStore,
-} = require('./src/store/gameStore.ts');
+} = require('../src/store/gameStore.ts');
 
 const tests = [];
 

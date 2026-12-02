@@ -28,7 +28,7 @@ const {
   getNightDeathCauseMap,
   mergePersistedGameState,
   MAX_GAME_LOG_ENTRIES,
-} = require('./src/store/gameStore.ts');
+} = require('../src/store/gameStore.ts');
 
 const same = (actual, expected, label) => {
   assert.deepStrictEqual([...actual].sort((a, b) => a - b), [...expected].sort((a, b) => a - b), label);

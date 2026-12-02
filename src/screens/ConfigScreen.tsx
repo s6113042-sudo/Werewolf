@@ -9,11 +9,18 @@ import {
   DEFAULT_DUAL_CONFIG,
   DEFAULT_SINGLE_CONFIG,
   GameConfigSnapshot,
+  PRESET_12_STANDARD,
   useGameStore,
 } from '../store/gameStore';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Config'>;
 type ConfigVariant = 'default' | 'last' | 'saved';
+
+const SHERIFF_RULE_LABEL = {
+  none: '不吞',
+  single: '單爆吞警徽',
+  double: '雙爆吞警徽',
+} as const;
 
 const summarizeRoles = (config: GameConfigSnapshot) =>
   config.selectedRoles
@@ -62,7 +69,7 @@ export default function ConfigScreen() {
         )}
         {config.mode === 'single' && (
           <Text style={styles.extraLine}>
-            勝利條件：{config.singleWinRule === 'city' ? '屠城' : '屠邊'}
+            勝利條件：{config.singleWinRule === 'city' ? '屠城' : '屠邊'}｜警徽：{SHERIFF_RULE_LABEL[config.sheriffExplosionRule ?? 'none']}
           </Text>
         )}
       </TouchableOpacity>
@@ -87,6 +94,7 @@ export default function ConfigScreen() {
         </View>
 
         {renderConfig('預設配置', defaultConfig, 'default')}
+        {gameMode === 'single' && renderConfig('標準板', PRESET_12_STANDARD, 'default', 1)}
 
         {lastConfig ? (
           renderConfig('上一輪配置', lastConfig, 'last')

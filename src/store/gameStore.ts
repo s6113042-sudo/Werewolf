@@ -382,6 +382,23 @@ export const DEFAULT_SINGLE_CONFIG: GameConfigSnapshot = {
   sheriffExplosionRule: 'none',
 };
 
+export const PRESET_12_STANDARD: GameConfigSnapshot = {
+  name: '12 人預女獵白',
+  mode: 'single',
+  playerCount: 12,
+  selectedRoles: [
+    { roleId: 'werewolf', count: 4 },
+    { roleId: 'seer', count: 1 },
+    { roleId: 'witch', count: 1 },
+    { roleId: 'hunter', count: 1 },
+    { roleId: 'idiot', count: 1 },
+    { roleId: 'villager', count: 4 },
+  ],
+  goldenBabyConfig: { min: 0, max: 0 },
+  singleWinRule: 'edge',
+  sheriffExplosionRule: 'double',
+};
+
 export const DEFAULT_DUAL_CONFIG: GameConfigSnapshot = {
   name: '雙身分 9 人預設',
   mode: 'dual',

@@ -173,6 +173,7 @@ export function getFireWolfEffectiveRole(
 }
 
 const uniqueNums = (players: number[]) => [...new Set(players)];
+export const GAME_STATE_STORAGE_KEY = 'werewolf-host-game-state';
 export const GAME_PERSISTENCE_VERSION = 1;
 export const MAX_GAME_LOG_ENTRIES = 500;
 
@@ -468,6 +469,8 @@ interface GameState {
   singleWinRule: SingleWinRule;
   sheriffExplosionRule: SheriffExplosionRule;
   winResult: WinResult | null;
+  /** 這一局已寫入歷史對局時的紀錄 id。與歷史儲存分開，重置對局會清掉它，但不會刪歷史。 */
+  historyRecordId: string | null;
   gameLog: GameLogEntry[];
   deathRecords: DeathRecord[];
   nightStepSnapshots: Record<number, GameUndoSnapshot>;
@@ -775,6 +778,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   singleWinRule: DEFAULT_SINGLE_CONFIG.singleWinRule,
   sheriffExplosionRule: DEFAULT_SINGLE_CONFIG.sheriffExplosionRule ?? 'none',
   winResult: null,
+  historyRecordId: null,
   gameLog: [],
   deathRecords: [],
   nightStepSnapshots: {},
@@ -1469,6 +1473,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     monkVoteCard: null,
     goldenBabyPlayers: [],
     winResult: null,
+    historyRecordId: null,
     gameLog: [],
     deathRecords: [],
   }),
@@ -1524,6 +1529,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       goldenBabyPlayers: [],
       singleWinRule: baseConfig.singleWinRule,
       winResult: null,
+      historyRecordId: null,
       gameLog: [],
       deathRecords: [],
       configName: baseConfig.name,
@@ -1878,9 +1884,10 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     });
   },
 }), {
-  name: 'werewolf-host-game-state',
+  name: GAME_STATE_STORAGE_KEY,
   version: GAME_PERSISTENCE_VERSION,
   storage: createJSONStorage(() => gamePersistStorage),
+  // 版本不一致時保留舊 state，再由 merge 補上新欄位。不要在沒有 migrate 的情況上升版，否則進行中的對局會被丟掉。
   migrate: persistedState => persistedState as GameState,
   merge: (persistedState, currentState) => mergePersistedGameState(persistedState, currentState),
 }));

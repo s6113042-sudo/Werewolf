@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { BackHandler, View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { CommonActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -21,9 +21,12 @@ import {
   getTenguKillAllowance,
   computeWinResult,
   projectDeathState,
+  WinResult,
 } from '../store/gameStore';
 import PlayerButton, { RoleInfo } from '../components/PlayerButton';
 import HeaderMenuButton from '../components/HeaderMenuButton';
+import ConfirmModal from '../components/ConfirmModal';
+import { archiveCurrentGame } from '../store/gameHistory';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Night'>;
 
@@ -91,6 +94,10 @@ export default function NightScreen() {
     goldenBabyConfig, goldenBabyPlayers, spiritWolfMimic, spiritWolfSaveUsed, spiritWolfPoisonUsed, mummySealedRoles, monkVoteTarget, monkVoteCard, fireWolfBurnedPlayers, fireWolfBurnedCards, fireWolfBurnRecords, fireWolfUsed, slaveTraderSlaves,
     recordAction, captureNightStepSnapshot, nextStep, prevStep, rewindNightStep, restoreDayCommitSnapshot, finishNight, resetNight, resetGameProgress, setRoleMembers, transformThief, setGoldenBabyPlayers,
   } = useGameStore();
+  const leaveRef = useRef<{ win: WinResult | null; isDone: boolean }>({ win: null, isDone: false });
+  const requestLeaveRef = useRef<() => void>(() => {});
+  const leavingRef = useRef(false);
+  const [leavePrompt, setLeavePrompt] = useState(false);
   const isDualMode = gameMode === 'dual';
   const { width } = useWindowDimensions();
 
@@ -490,10 +497,7 @@ export default function NightScreen() {
       title: `第 ${currentNight} 晚`,
       headerLeft: () => (
         <TouchableOpacity
-          onPress={() => {
-            resetGameProgress();
-            navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Home' }] }));
-          }}
+          onPress={() => requestLeaveRef.current()}
           style={{ paddingHorizontal: 4, paddingVertical: 6 }}
         >
           <Text style={{ color: Colors.text, fontSize: 22, fontWeight: 'bold' }}>⌂</Text>
@@ -985,7 +989,64 @@ export default function NightScreen() {
       })
     : null;
   const displayedWinResult = previewNightWinResult ?? winResult;
+  leaveRef.current = { win: displayedWinResult, isDone };
+
   const goHome = () => navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Home' }] }));
+  const leaveToHome = () => {
+    resetGameProgress();
+    useGameStore.setState({ nightOrder: [] });
+    goHome();
+  };
+  const archiveDisplayedWin = async () => {
+    const win = leaveRef.current.win;
+    if (!win) return;
+    const shouldCommitNight = leaveRef.current.isDone && !useGameStore.getState().winResult;
+    if (shouldCommitNight) finishNight();
+    await archiveCurrentGame({
+      outcome: 'win',
+      winner: win.winner,
+      winReason: win.reason,
+    });
+    if (shouldCommitNight) resetNight();
+  };
+  const runLeave = (task: () => Promise<void> | void) => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    void Promise.resolve(task()).catch(() => {
+      leavingRef.current = false;
+    });
+  };
+  requestLeaveRef.current = () => {
+    if (leaveRef.current.win) {
+      runLeave(async () => {
+        await archiveDisplayedWin();
+        leaveToHome();
+      });
+      return;
+    }
+    setLeavePrompt(true);
+  };
+  const leaveModal = (
+    <ConfirmModal
+      visible={leavePrompt}
+      title="離開本局？"
+      message="這局還沒有分出勝負。要先存進歷史對局嗎？"
+      confirmLabel="儲存並離開"
+      secondaryLabel="不儲存"
+      onCancel={() => setLeavePrompt(false)}
+      onSecondary={() => {
+        setLeavePrompt(false);
+        leaveToHome();
+      }}
+      onConfirm={() => {
+        setLeavePrompt(false);
+        runLeave(async () => {
+          await archiveCurrentGame({ outcome: 'abandoned' });
+          leaveToHome();
+        });
+      }}
+    />
+  );
 
   // ── 完成夜晚畫面 ──
   if (isDone) {
@@ -1011,11 +1072,10 @@ export default function NightScreen() {
           style={styles.doneBtn}
           onPress={() => {
             if (displayedWinResult) {
-              if (previewNightWinResult) {
-                finishNight();
-                resetNight();
-              }
-              goHome();
+              runLeave(async () => {
+                await archiveDisplayedWin();
+                goHome();
+              });
               return;
             }
             finishNight();
@@ -1024,11 +1084,12 @@ export default function NightScreen() {
         >
           <Text style={styles.doneBtnText}>{displayedWinResult ? '遊戲已結束，回首頁' : '☀️ 進入白天 →'}</Text>
         </TouchableOpacity>
+        {leaveModal}
       </View>
     );
   }
 
-  if (!role) return null;
+  if (!role) return leaveModal;
 
   const progress = (currentStep / nightOrder.length) * 100;
   const isLastStep = currentStep === nightOrder.length - 1;
@@ -1526,7 +1587,16 @@ export default function NightScreen() {
 
         <TouchableOpacity
           style={[styles.nextBtn, goldenBabyCountInvalid && styles.nextBtnDisabled]}
-          onPress={displayedWinResult ? goHome : handleNext}
+          onPress={() => {
+            if (displayedWinResult) {
+              runLeave(async () => {
+                await archiveDisplayedWin();
+                goHome();
+              });
+              return;
+            }
+            handleNext();
+          }}
           disabled={goldenBabyCountInvalid}
         >
           <Text style={styles.nextBtnText}>
@@ -1537,6 +1607,7 @@ export default function NightScreen() {
               : isLastStep ? '完成 → 結束夜晚' : '完成 → 下一位'}
           </Text>
         </TouchableOpacity>
+        {leaveModal}
       </View>
     </View>
   );

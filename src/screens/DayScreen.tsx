@@ -25,10 +25,13 @@ import {
   buildDeathCauseMap,
   getNightDeathCauseMap,
   DeathCauseMap,
+  DeathRecord,
   WinResult,
 } from '../store/gameStore';
 import PlayerButton, { RoleInfo } from '../components/PlayerButton';
 import HeaderMenuButton from '../components/HeaderMenuButton';
+import ConfirmModal from '../components/ConfirmModal';
+import { archiveCurrentGame } from '../store/gameHistory';
 import { hasNightDeathStepTransientState } from '../utils/dayBackState';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Day'>;
@@ -51,6 +54,13 @@ export default function DayScreen() {
     setSheriff, setSheriffExplosionState, endDay, appendLog, setBishopHolder, setKnightUsed, setRoleMembers, setPlayerCardRole, rewindNightStep, resetGameProgress,
     setMonkVoteTarget, setMonkVoteCard, captureDayStepSnapshot, restoreDayStepSnapshot,
   } = useGameStore();
+  const leaveRef = useRef<{ win: WinResult | null; extraDeathRecords: DeathRecord[] }>({
+    win: null,
+    extraDeathRecords: [],
+  });
+  const requestLeaveRef = useRef<() => void>(() => {});
+  const leavingRef = useRef(false);
+  const [leavePrompt, setLeavePrompt] = useState(false);
 
   const isDualMode = gameMode === 'dual';
   const { width } = useWindowDimensions();
@@ -192,10 +202,7 @@ export default function DayScreen() {
       title: `第 ${currentNight} 天`,
       headerLeft: () => (
         <TouchableOpacity
-          onPress={() => {
-            resetGameProgress();
-            navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Home' }] }));
-          }}
+          onPress={() => requestLeaveRef.current()}
           style={{ paddingHorizontal: 4, paddingVertical: 6 }}
         >
           <Text style={{ color: Colors.text, fontSize: 22, fontWeight: 'bold' }}>⌂</Text>
@@ -890,6 +897,55 @@ export default function DayScreen() {
   };
   const previewWinResult = dayDeathChainComplete ? computeCurrentDayWinResult() : null;
   const displayedWinResult = dayResolvedWinResult ?? previewWinResult ?? winResult;
+  const archiveDeathRecords: DeathRecord[] = [
+    ...settledNightDeaths.map(player => ({
+      night: currentNight,
+      timing: 'night' as const,
+      player,
+      cause: allResolvedDeathCauses[player] ?? '技能造成死亡',
+    })),
+    ...resolvedDayDeaths
+      .filter(player => !settledNightDeaths.includes(player))
+      .map(player => ({
+        night: currentNight,
+        timing: 'day' as const,
+        player,
+        cause: allResolvedDeathCauses[player] ?? '技能造成死亡',
+      })),
+  ];
+  leaveRef.current = { win: displayedWinResult, extraDeathRecords: archiveDeathRecords };
+  const saveDisplayedWin = async () => {
+    const win = leaveRef.current.win;
+    if (!win) return;
+    await archiveCurrentGame({
+      outcome: 'win',
+      winner: win.winner,
+      winReason: win.reason,
+      extraDeathRecords: leaveRef.current.extraDeathRecords,
+    });
+  };
+  const leaveToHome = () => {
+    resetGameProgress();
+    useGameStore.setState({ nightOrder: [] });
+    navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Home' }] }));
+  };
+  const runLeave = (task: () => Promise<void> | void) => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    void Promise.resolve(task()).catch(() => {
+      leavingRef.current = false;
+    });
+  };
+  requestLeaveRef.current = () => {
+    if (leaveRef.current.win) {
+      runLeave(async () => {
+        await saveDisplayedWin();
+        leaveToHome();
+      });
+      return;
+    }
+    setLeavePrompt(true);
+  };
   const stopIfDayWin = (extraDeaths: number[] = []): boolean => {
     const canCheckWithExtraDeaths =
       extraDeaths.length > 0 &&
@@ -2704,7 +2760,10 @@ export default function DayScreen() {
 
   const handleNext = () => {
     if (displayedWinResult) {
-      goHome();
+      runLeave(async () => {
+        await saveDisplayedWin();
+        goHome();
+      });
       return;
     }
 
@@ -3126,6 +3185,28 @@ export default function DayScreen() {
           </TouchableOpacity>
         )}
       </View>
+      <ConfirmModal
+        visible={leavePrompt}
+        title="離開本局？"
+        message="這局還沒有分出勝負。要先存進歷史對局嗎？"
+        confirmLabel="儲存並離開"
+        secondaryLabel="不儲存"
+        onCancel={() => setLeavePrompt(false)}
+        onSecondary={() => {
+          setLeavePrompt(false);
+          leaveToHome();
+        }}
+        onConfirm={() => {
+          setLeavePrompt(false);
+          runLeave(async () => {
+            await archiveCurrentGame({
+              outcome: 'abandoned',
+              extraDeathRecords: leaveRef.current.extraDeathRecords,
+            });
+            leaveToHome();
+          });
+        }}
+      />
     </View>
   );
 }

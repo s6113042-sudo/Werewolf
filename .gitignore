@@ -54,5 +54,7 @@ test_output*.txt
 .codex-remote-attachments/
 .agents/
 
-# release binaries (APK is over 50MB)
-/releases/
+# release binaries and build artifacts (keep out of git; use GitHub Releases)
+*.apk
+*.aab
+releases/

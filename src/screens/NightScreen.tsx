@@ -659,6 +659,8 @@ export default function NightScreen() {
       if (!def || def.maxTargets === 0) return;
       // 烏鴉不可環繞自己（members 是本步驟已點選的烏鴉玩家）
       if (roleId === 'crow' && activeKey === 'surround' && members.includes(num)) return;
+      // 攝夢人不可保護自己
+      if (roleId === 'dreamwalker' && activeKey === 'dreamprotect' && activeMembers.includes(num)) return;
       // 守衛不可連續守同一人
       if (roleId === 'guard' && activeKey === 'protect' && num === lastGuardProtect) return;
       // 阿努比斯：已上過天平且仍存活的角色牌不可再選
@@ -840,6 +842,9 @@ export default function NightScreen() {
       return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
     // 烏鴉不可選自己 → 灰暗禁止
     if (roleId === 'crow' && activeKey === 'surround' && members.includes(num))
+      return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
+    // 攝夢人不可選自己 → 灰暗禁止
+    if (roleId === 'dreamwalker' && activeKey === 'dreamprotect' && activeMembers.includes(num))
       return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
     // 阿努比斯：已上過天平且仍存活的角色牌禁止再選 → 灰暗禁止
     if (roleId === 'anubis' && activeKey === 'scale' && isAnubisScaledTargetLocked(num))
@@ -1162,6 +1167,10 @@ export default function NightScreen() {
                 upperDeadPlayers,
                 deadPlayers,
               );
+            const dreamwalkerSelfDisabled =
+              roleId === 'dreamwalker' &&
+              activeKey === 'dreamprotect' &&
+              activeMembers.includes(num);
             const knownRoleMarker =
               !isDualMode &&
               knownRoleMembers.includes(num) &&
@@ -1185,7 +1194,7 @@ export default function NightScreen() {
                 upperRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'upper') ? Colors.danger : undefined}
                 lowerRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'lower') ? Colors.danger : undefined}
                 upperDead={isDualMode && upperDeadPlayers.includes(num)}
-                disabled={positionUnavailable}
+                disabled={positionUnavailable || dreamwalkerSelfDisabled}
                 onPress={() => togglePlayer(num)}
               />
             );
@@ -1558,6 +1567,9 @@ export default function NightScreen() {
                       )}
                       {roleId === 'crow' && def.key === 'surround' && (
                         <Text style={styles.actionSubText}>⛔ 烏鴉不可選自己</Text>
+                      )}
+                      {roleId === 'dreamwalker' && def.key === 'dreamprotect' && (
+                        <Text style={styles.actionSubText}>⛔ 攝夢人不可選自己</Text>
                       )}
                       {targets.length > 0 && (
                         <Text style={styles.actionSubText}>目標：{targets.map(n => `${n}號`).join(' / ')}</Text>

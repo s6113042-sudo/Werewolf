@@ -937,12 +937,13 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   },
 
   recordAction: (action) => {
+    const sanitizedAction = sanitizeDreamwalkerAction(action);
     const {
       nightActions, currentNight, currentStep, checkedPlayers, gameMode, upperDeadPlayers,
       playerCardMap, roleMembersMap, nightHistory,
     } = get();
     let updated = [...nightActions];
-    updated[currentStep] = action;
+    updated[currentStep] = sanitizedAction;
     let invalidatedAction: NightAction | undefined;
 
     if (action.roleId === 'fire_wolf' && action.fireWolfTarget !== undefined) {
@@ -1923,6 +1924,18 @@ export function getGravediggerLowerInfo(
     player,
     isWolf: ROLES.find(r => r.id === lowerRoleId)?.team === 'wolf' || lowerRoleId === 'wild_child',
   };
+}
+
+export function isDreamwalkerSelfTarget(members: number[], target: number | undefined): boolean {
+  return target !== undefined && members.includes(target);
+}
+
+export function sanitizeDreamwalkerAction(action: NightAction): NightAction {
+  if (action.roleId !== 'dreamwalker' || !isDreamwalkerSelfTarget(action.members, action.dreamwalkerTarget)) {
+    return action;
+  }
+  const { dreamwalkerTarget: _, ...rest } = action;
+  return rest;
 }
 
 export function getEffectiveDreamwalkerTarget(actions: NightAction[]): number | undefined {

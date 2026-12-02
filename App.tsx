@@ -12,6 +12,8 @@ import OrderScreen from './src/screens/OrderScreen';
 import NightScreen from './src/screens/NightScreen';
 import ResultScreen from './src/screens/ResultScreen';
 import DayScreen from './src/screens/DayScreen';
+import HistoryListScreen from './src/screens/HistoryListScreen';
+import HistoryDetailScreen from './src/screens/HistoryDetailScreen';
 
 export type RootStackParamList = {
   Home: undefined;
@@ -21,6 +23,8 @@ export type RootStackParamList = {
   Night: undefined;
   Result: undefined;
   Day: undefined;
+  HistoryList: undefined;
+  HistoryDetail: { id: string };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -49,6 +53,8 @@ export default function App() {
             <Stack.Screen name="Night" component={NightScreen} options={{ headerBackVisible: false }} />
             <Stack.Screen name="Result" component={ResultScreen} options={{ headerBackVisible: false }} />
             <Stack.Screen name="Day" component={DayScreen} options={{ headerBackVisible: false }} />
+            <Stack.Screen name="HistoryList" component={HistoryListScreen} options={{ title: '歷史對局' }} />
+            <Stack.Screen name="HistoryDetail" component={HistoryDetailScreen} options={{ title: '對局紀錄' }} />
           </Stack.Navigator>
         </NavigationContainer>
       </View>

@@ -64,9 +64,9 @@ export const ROLES: RoleDefinition[] = [
     emoji: '💤',
     defaultOrder: 4,
     hasNightAction: true,
-    actionPrompt: '攝夢人請睜眼，選擇一名玩家進入夢遊狀態（免疫當晚所有技能與傷害）',
+    actionPrompt: '攝夢人請睜眼，選擇一名玩家進入夢遊狀態（不能攝自己），使其免疫當晚所有技能與傷害',
     actionType: 'select_player',
-    description: '每晚選擇一名玩家夢遊，使其免疫當晚所有技能與傷害',
+    description: '每晚選擇一名玩家夢遊（不能攝自己），使其免疫當晚所有技能與傷害',
     team: 'village',
   },
   {

@@ -450,11 +450,6 @@ export default function SetupScreen() {
                 <View style={styles.info}>
                   <View style={styles.nameRow}>
                     <Text style={styles.roleName}>{role.name}</Text>
-                    {role.hasNightAction && (
-                      <View style={styles.nightTag}>
-                        <Text style={styles.nightTagText}>夜晚</Text>
-                      </View>
-                    )}
                     <Text style={styles.infoMark}>ⓘ</Text>
                   </View>
                 </View>
@@ -664,8 +659,6 @@ const styles = StyleSheet.create({
   info: { flex: 1, gap: 4 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   roleName: { color: Colors.text, fontSize: 15, fontWeight: 'bold' },
-  nightTag: { backgroundColor: Colors.surfaceLight, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 2 },
-  nightTagText: { fontSize: 11, color: Colors.textDim },
   counter: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cBtn: {
     width: 32,

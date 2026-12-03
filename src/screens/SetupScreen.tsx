@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Dimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
@@ -59,6 +60,11 @@ export default function SetupScreen() {
   const [activeTab, setActiveTab] = useState<Tab>('wolf');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [showDetails, setShowDetails] = useState(false);
+  const insets = useSafeAreaInsets();
+  // 底欄是排在清單下方的一般版面，不是浮在清單上，所以清單只要在最後一列下方留空隙。
+  // 安全區 padding 加在底欄本身，避免系統手勢條擋住按鈕。
+  const footerBottomPad = Math.max(18, insets.bottom);
+  const listBottomPad = 16;
 
   const getCount = (roleId: string) =>
     selectedRoles.find(r => r.roleId === roleId)?.count ?? 0;
@@ -424,7 +430,11 @@ export default function SetupScreen() {
         })}
       </View>
 
-      <ScrollView style={styles.scrollArea} contentContainerStyle={styles.list}>
+      <ScrollView
+        style={styles.scrollArea}
+        contentContainerStyle={[styles.list, { paddingBottom: listBottomPad }]}
+        scrollIndicatorInsets={{ bottom: listBottomPad }}
+      >
         {roles.map(role => {
           const count = getCount(role.id);
           const isOpen = expanded.has(role.id);
@@ -465,7 +475,7 @@ export default function SetupScreen() {
         })}
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, { paddingBottom: footerBottomPad }]}>
         {pickedRoles.length > 0 && (
           <View style={styles.summaryWrap}>
             {pickedRoles.map(({ def, count }) => {
@@ -620,7 +630,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tabBadgeText: { color: Colors.background, fontSize: 11, fontWeight: 'bold' },
-  scrollArea: { flex: 1 },
+  scrollArea: { flex: 1, minHeight: 0 },
   list: { paddingBottom: 4 },
   row: {
     flexDirection: 'row',

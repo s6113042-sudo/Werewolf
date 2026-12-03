@@ -92,7 +92,16 @@ t('hunter and wolf king death-ability statuses', () => {
   assert.ok(pend.includes('女巫'));
 });
 
+t('medium checks exact role and allows repeats', () => {
+  const prompt = getNightNarration('medium').stages.action.join('|');
+  assert.ok(prompt.includes('請選擇要查驗的玩家'));
+  assert.ok(prompt.includes('可以重複查驗同一人'));
+  const r = getNightNarration('medium', { mediumTarget: 3, mediumRoleName: '野孩子' }).stages.action.join('|');
+  assert.ok(r.includes('3 號') && r.includes('野孩子') && r.includes('具體身分'));
+});
+
 t('role specific rule hints', () => {
+
   assert.ok(all(getNightNarration('dreamwalker')).includes('不能選自己'));
   assert.ok(getNightNarration('magician', { magicianSwapOnce: true }).stages.action.join('|').includes('只能被交換一次'));
   assert.ok(!getNightNarration('magician', { magicianSwapOnce: false }).stages.action.join('|').includes('只能被交換一次'));

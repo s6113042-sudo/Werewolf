@@ -36,6 +36,8 @@ export interface NightAction {
   mechWolfReflectPoison?: boolean;  // 記錄當晚使用的「機械守衛」毒藥規則：true=反彈、false=擋毒
   mechWolfPoisonTarget?: number;
   mechWolfKillTarget?: number;      // 穿盾刀（無視守衛）
+  mediumCheckTarget?: number;
+  mediumCheckRole?: string;
   anubisTargets?: number[];
   witchHunterTarget?: number;
   tenguKillTargets?: number[];
@@ -3489,6 +3491,16 @@ export function buildNightSummary(
         if (a.checkTarget) {
           const res = a.checkResult === 'wolf' ? '狼人陣營 🐺' : '好人陣營 ✅';
           lines.push(`${role.emoji} ${role.name}${who} → 查驗 ${fmt(a.checkTarget)}：${res}`);
+        }
+        break;
+      case 'medium':
+        if (a.mediumCheckTarget !== undefined) {
+          const checkedRoleName = a.mediumCheckRole
+            ? (ROLES.find(item => item.id === a.mediumCheckRole)?.name ?? a.mediumCheckRole)
+            : '未知';
+          lines.push(`${role.emoji} ${role.name}${who} → 查驗 ${fmt(a.mediumCheckTarget)} → ${checkedRoleName}`);
+        } else {
+          lines.push(`${role.emoji} ${role.name}${who} → 未查驗`);
         }
         break;
       case 'witch':

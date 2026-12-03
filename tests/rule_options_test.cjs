@@ -120,6 +120,7 @@ expectEqual(
   expectEqual('golden_baby category is villager', byId('golden_baby'), 'villager');
   expectEqual('idiot category is god', byId('idiot'), 'god');
   expectEqual('seer category is god', byId('seer'), 'god');
+  expectEqual('medium category is god', byId('medium'), 'god');
   expectEqual('cupid category is god', byId('cupid'), 'god');
   expectEqual('werewolf category is wolf', byId('werewolf'), 'wolf');
   expectEqual('wolf_king category is wolf', byId('wolf_king'), 'wolf');

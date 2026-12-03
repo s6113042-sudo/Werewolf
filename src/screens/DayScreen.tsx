@@ -608,6 +608,20 @@ export default function DayScreen() {
     ...delayedNightDeathRounds,
     ...bloodMoonSkillDeathRounds,
   ];
+  // 血月延後公布：機械狼學獵人的槍，死因須顯示「機械狼（獵人）發動技能」而非「狼王帶走」
+  const delayedWolfKingViaMech = delayedDeathAnnouncementRequired && getDeathSkillTriggers(
+    completeDelayedNightDeathRounds,
+    'night',
+    nightActions,
+    roleMembersMap,
+    playerCardMap,
+    upperDeadPlayers,
+    gameMode,
+    fireWolfBurnRecords,
+    prevDreamwalkerTarget,
+    ruleOptions.dreamwalkerDeathSealsSkills,
+    isBloodMoonSealedNight,
+  ).some(trigger => trigger.roleId === 'wolf_king' && trigger.viaMechWolf);
   const delayedNightDeathCauses = getNightDeathCauseMap(
     delayedNightDeathRounds,
     nightActions,
@@ -633,7 +647,7 @@ export default function DayScreen() {
   );
   const bmWolfKingDeathCauses = buildDeathCauseMap(
     bmWolfKingDeathRounds,
-    Object.fromEntries((bmWolfKingDeathRounds[0] ?? []).map(player => [player, '狼王帶走'])),
+    Object.fromEntries((bmWolfKingDeathRounds[0] ?? []).map(player => [player, delayedWolfKingViaMech ? '機械狼（獵人）發動技能' : '狼王帶走'])),
     nightActions,
     roleMembersMap,
     playerCardMap,

@@ -40,6 +40,7 @@ export default function SetupScreen() {
     goldenBabyConfig,
     singleWinRule,
     sheriffExplosionRule,
+    ruleOptions,
     configName,
     addRole,
     removeRole,
@@ -48,6 +49,7 @@ export default function SetupScreen() {
     setGoldenBabyConfig,
     setSingleWinRule,
     setSheriffExplosionRule,
+    setRuleOption,
     setConfigName,
     saveCurrentConfig,
   } = useGameStore();
@@ -188,6 +190,177 @@ export default function SetupScreen() {
                 ))}
               </View>
             </View>
+
+            {(getCount('idiot') > 0 ||
+              getCount('gargoyle') > 0 ||
+              getCount('blood_moon') > 0 ||
+              getCount('witch_hunter') > 0 ||
+              getCount('dreamwalker') > 0 ||
+              getCount('magician') > 0) && (
+              <View style={styles.winRuleBox}>
+                <Text style={styles.fieldLabel}>進階規則</Text>
+
+                {getCount('idiot') > 0 && (
+                  <>
+                    <Text style={styles.winRuleHint}>白痴｜翻牌後投票權</Text>
+                    <View style={styles.winRuleRow}>
+                      {([
+                        [false, '不能投票（預設）'],
+                        [true, '保留投票權'],
+                      ] as const).map(([val, label]) => (
+                        <TouchableOpacity
+                          key={String(val)}
+                          style={[styles.winRuleBtn, ruleOptions.idiotFlippedCanVote === val && styles.winRuleBtnActive]}
+                          onPress={() => setRuleOption('idiotFlippedCanVote', val)}
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.winRuleText, ruleOptions.idiotFlippedCanVote === val && styles.winRuleTextActive]}>
+                            {label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    {gameMode === 'single' && singleWinRule === 'edge' && (
+                      <>
+                        <Text style={styles.winRuleHint}>白痴｜追刀（屠邊時翻牌白痴算神職）</Text>
+                        <View style={styles.winRuleRow}>
+                          {([
+                            [false, '否（預設）'],
+                            [true, '是'],
+                          ] as const).map(([val, label]) => (
+                            <TouchableOpacity
+                              key={String(val)}
+                              style={[styles.winRuleBtn, ruleOptions.idiotFlippedCountsAsGod === val && styles.winRuleBtnActive]}
+                              onPress={() => setRuleOption('idiotFlippedCountsAsGod', val)}
+                              activeOpacity={0.75}
+                            >
+                              <Text style={[styles.winRuleText, ruleOptions.idiotFlippedCountsAsGod === val && styles.winRuleTextActive]}>
+                                {label}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      </>
+                    )}
+                  </>
+                )}
+
+                {getCount('gargoyle') > 0 && (
+                  <>
+                    <Text style={styles.winRuleHint}>石像鬼</Text>
+                    <View style={styles.winRuleRow}>
+                      {([
+                        ['official', '官方：查驗具體身分（預設）'],
+                        ['ambush', '偷襲：打中神職即死亡'],
+                      ] as const).map(([val, label]) => (
+                        <TouchableOpacity
+                          key={val}
+                          style={[styles.winRuleBtn, ruleOptions.gargoyleMode === val && styles.winRuleBtnActive]}
+                          onPress={() => setRuleOption('gargoyleMode', val)}
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.winRuleText, ruleOptions.gargoyleMode === val && styles.winRuleTextActive]}>
+                            {label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                )}
+
+                {getCount('blood_moon') > 0 && (
+                  <>
+                    <Text style={styles.winRuleHint}>血月使徒</Text>
+                    <View style={styles.winRuleRow}>
+                      {([
+                        ['day_explode', '官方：白天自爆後入夜封印神職（預設）'],
+                        ['night_delay', '夜晚發動，延後公布死訊'],
+                      ] as const).map(([val, label]) => (
+                        <TouchableOpacity
+                          key={val}
+                          style={[styles.winRuleBtn, ruleOptions.bloodMoonMode === val && styles.winRuleBtnActive]}
+                          onPress={() => setRuleOption('bloodMoonMode', val)}
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.winRuleText, ruleOptions.bloodMoonMode === val && styles.winRuleTextActive]}>
+                            {label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                )}
+
+                {getCount('witch_hunter') > 0 && (
+                  <>
+                    <Text style={styles.winRuleHint}>獵魔人（不能選自己）</Text>
+                    <View style={styles.winRuleRow}>
+                      {([
+                        [false, '第一晚就能狩獵（預設）'],
+                        [true, '第二晚起才能狩獵'],
+                      ] as const).map(([val, label]) => (
+                        <TouchableOpacity
+                          key={String(val)}
+                          style={[styles.winRuleBtn, ruleOptions.witchHunterFromNight2 === val && styles.winRuleBtnActive]}
+                          onPress={() => setRuleOption('witchHunterFromNight2', val)}
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.winRuleText, ruleOptions.witchHunterFromNight2 === val && styles.winRuleTextActive]}>
+                            {label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                )}
+
+                {getCount('dreamwalker') > 0 && (
+                  <>
+                    <Text style={styles.winRuleHint}>攝夢人</Text>
+                    <View style={styles.winRuleRow}>
+                      {([
+                        [true, '因攝夢死亡不能發動技能（預設）'],
+                        [false, '仍可發動技能'],
+                      ] as const).map(([val, label]) => (
+                        <TouchableOpacity
+                          key={String(val)}
+                          style={[styles.winRuleBtn, ruleOptions.dreamwalkerDeathSealsSkills === val && styles.winRuleBtnActive]}
+                          onPress={() => setRuleOption('dreamwalkerDeathSealsSkills', val)}
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.winRuleText, ruleOptions.dreamwalkerDeathSealsSkills === val && styles.winRuleTextActive]}>
+                            {label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                )}
+
+                {getCount('magician') > 0 && (
+                  <>
+                    <Text style={styles.winRuleHint}>魔術師</Text>
+                    <View style={styles.winRuleRow}>
+                      {([
+                        [true, '每個號碼整局只能被換一次（預設）'],
+                        [false, '不限次數'],
+                      ] as const).map(([val, label]) => (
+                        <TouchableOpacity
+                          key={String(val)}
+                          style={[styles.winRuleBtn, ruleOptions.magicianSwapOncePerPlayer === val && styles.winRuleBtnActive]}
+                          onPress={() => setRuleOption('magicianSwapOncePerPlayer', val)}
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.winRuleText, ruleOptions.magicianSwapOncePerPlayer === val && styles.winRuleTextActive]}>
+                            {label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                )}
+              </View>
+            )}
 
             {gameMode === 'dual' && (
               <>

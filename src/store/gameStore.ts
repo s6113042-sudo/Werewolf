@@ -76,6 +76,58 @@ export interface GoldenBabyConfig {
 
 export type SingleWinRule = 'edge' | 'city';
 export type SheriffExplosionRule = 'none' | 'single' | 'double';
+export type GargoyleRuleMode = 'official' | 'ambush';
+export type BloodMoonRuleMode = 'day_explode' | 'night_delay';
+
+export interface RuleOptions {
+  idiotFlippedCanVote: boolean;          // 白痴翻牌後保留投票權；預設 false（翻牌後不能投票）
+  idiotFlippedCountsAsGod: boolean;      // 追刀：屠邊時翻牌白痴仍算存活神職；預設 false
+  gargoyleMode: GargoyleRuleMode;        // 預設 'official'（Phase 2 實作行為）
+  bloodMoonMode: BloodMoonRuleMode;      // 預設 'day_explode'（Phase 2 實作行為）
+  witchHunterFromNight2: boolean;        // 獵魔人第二晚起才能狩獵；預設 false（第一晚就能狩獵＝現行）
+  dreamwalkerDeathSealsSkills: boolean;  // 因攝夢死亡的神職/狼王不能發動死亡技能；預設 true
+  magicianSwapOncePerPlayer: boolean;    // 每個號碼整局只能被魔術師換一次；預設 true
+}
+
+export const DEFAULT_RULE_OPTIONS: RuleOptions = {
+  idiotFlippedCanVote: false,
+  idiotFlippedCountsAsGod: false,
+  gargoyleMode: 'official',
+  bloodMoonMode: 'day_explode',
+  witchHunterFromNight2: false,
+  dreamwalkerDeathSealsSkills: true,
+  magicianSwapOncePerPlayer: true,
+};
+
+export function normalizeRuleOptions(value: unknown): RuleOptions {
+  if (!value || typeof value !== 'object') {
+    return { ...DEFAULT_RULE_OPTIONS };
+  }
+  const raw = value as Record<string, unknown>;
+  return {
+    idiotFlippedCanVote: typeof raw.idiotFlippedCanVote === 'boolean'
+      ? raw.idiotFlippedCanVote
+      : DEFAULT_RULE_OPTIONS.idiotFlippedCanVote,
+    idiotFlippedCountsAsGod: typeof raw.idiotFlippedCountsAsGod === 'boolean'
+      ? raw.idiotFlippedCountsAsGod
+      : DEFAULT_RULE_OPTIONS.idiotFlippedCountsAsGod,
+    gargoyleMode: raw.gargoyleMode === 'official' || raw.gargoyleMode === 'ambush'
+      ? raw.gargoyleMode
+      : DEFAULT_RULE_OPTIONS.gargoyleMode,
+    bloodMoonMode: raw.bloodMoonMode === 'day_explode' || raw.bloodMoonMode === 'night_delay'
+      ? raw.bloodMoonMode
+      : DEFAULT_RULE_OPTIONS.bloodMoonMode,
+    witchHunterFromNight2: typeof raw.witchHunterFromNight2 === 'boolean'
+      ? raw.witchHunterFromNight2
+      : DEFAULT_RULE_OPTIONS.witchHunterFromNight2,
+    dreamwalkerDeathSealsSkills: typeof raw.dreamwalkerDeathSealsSkills === 'boolean'
+      ? raw.dreamwalkerDeathSealsSkills
+      : DEFAULT_RULE_OPTIONS.dreamwalkerDeathSealsSkills,
+    magicianSwapOncePerPlayer: typeof raw.magicianSwapOncePerPlayer === 'boolean'
+      ? raw.magicianSwapOncePerPlayer
+      : DEFAULT_RULE_OPTIONS.magicianSwapOncePerPlayer,
+  };
+}
 
 export function shouldShowSheriffStepForState(
   currentNight: number,
@@ -122,6 +174,7 @@ export interface GameConfigSnapshot {
   goldenBabyConfig: GoldenBabyConfig;
   singleWinRule: SingleWinRule;
   sheriffExplosionRule?: SheriffExplosionRule;
+  ruleOptions?: RuleOptions;
 }
 
 // 預設 9 人標準局
@@ -143,9 +196,8 @@ function roleTeam(roleId: string | undefined): 'wolf' | 'village' | undefined {
 }
 
 function isGodRoleId(roleId: string | undefined): boolean {
-  if (!roleId || VILLAGER_LIKE_IDS.has(roleId) || EXTRA_OPTION_IDS.has(roleId)) return false;
-  const role = ROLES.find(r => r.id === roleId);
-  return role?.team === 'village';
+  if (!roleId || EXTRA_OPTION_IDS.has(roleId)) return false;
+  return ROLES.find(r => r.id === roleId)?.category === 'god';
 }
 
 function isVillagerLikeRoleId(roleId: string | undefined): boolean {
@@ -192,6 +244,8 @@ export function computeWinResult({
   goldenBabyPlayers,
   fireWolfBurnedPlayers = [],
   resolutionPhase = 'day',
+  idiotFlippedPlayers = [],
+  idiotFlippedCountsAsGod = false,
 }: {
   gameMode: GameMode;
   singleWinRule: SingleWinRule;
@@ -203,6 +257,8 @@ export function computeWinResult({
   goldenBabyPlayers: number[];
   fireWolfBurnedPlayers?: number[];
   resolutionPhase?: 'night' | 'day';
+  idiotFlippedPlayers?: number[];
+  idiotFlippedCountsAsGod?: boolean;
 }): WinResult | null {
   const selectedRoleIds = new Set(selectedRoles.filter(r => r.count > 0).map(r => r.roleId));
 
@@ -245,15 +301,15 @@ export function computeWinResult({
   }
 
   const selectedRoleDefs = ROLES.filter(role => selectedRoleIds.has(role.id));
-  const wolfRoleIds = selectedRoleDefs.filter(role => role.team === 'wolf').map(role => role.id);
+  const wolfRoleIds = selectedRoleDefs.filter(role => role.category === 'wolf').map(role => role.id);
   const expectedWolfCount = selectedRoles
     .filter(role => wolfRoleIds.includes(role.roleId))
     .reduce((sum, role) => sum + role.count, 0);
   const godRoleIds = selectedRoleDefs
-    .filter(role => role.team === 'village' && !VILLAGER_LIKE_IDS.has(role.id) && !EXTRA_OPTION_IDS.has(role.id))
+    .filter(role => role.category === 'god' && !EXTRA_OPTION_IDS.has(role.id))
     .map(role => role.id);
   const villagerRoleIds = selectedRoleDefs
-    .filter(role => VILLAGER_LIKE_IDS.has(role.id))
+    .filter(role => role.category === 'villager' && !EXTRA_OPTION_IDS.has(role.id))
     .map(role => role.id);
 
   const burnedSet = new Set(fireWolfBurnedPlayers);
@@ -265,6 +321,10 @@ export function computeWinResult({
   ]);
   const goodPlayers = uniqueNums([...godPlayers, ...villagerPlayers]);
   const allDead = (players: number[]) => players.length > 0 && players.every(p => deadPlayers.includes(p));
+  const flippedIdiotSet = new Set(idiotFlippedPlayers);
+  const edgeGodPlayers = idiotFlippedCountsAsGod
+    ? godPlayers
+    : godPlayers.filter(p => !flippedIdiotSet.has(p));
 
   if (expectedWolfCount > 0 && wolfPlayers.length >= expectedWolfCount && allDead(wolfPlayers)) {
     return { winner: 'village', reason: '所有狼人陣營玩家死亡' };
@@ -273,7 +333,9 @@ export function computeWinResult({
   if (singleWinRule === 'city') {
     if (allDead(goodPlayers)) return { winner: 'wolf', reason: '所有好人陣營玩家死亡' };
   } else {
-    if (allDead(godPlayers)) return { winner: 'wolf', reason: '所有神職玩家死亡' };
+    if (godPlayers.length > 0 && edgeGodPlayers.every(p => deadPlayers.includes(p))) {
+      return { winner: 'wolf', reason: '所有神職玩家死亡' };
+    }
     if (allDead(villagerPlayers)) return { winner: 'wolf', reason: '所有平民玩家死亡' };
   }
 
@@ -381,6 +443,7 @@ export const DEFAULT_SINGLE_CONFIG: GameConfigSnapshot = {
   goldenBabyConfig: { min: 0, max: 0 },
   singleWinRule: 'edge',
   sheriffExplosionRule: 'none',
+  ruleOptions: { ...DEFAULT_RULE_OPTIONS },
 };
 
 export const PRESET_12_STANDARD: GameConfigSnapshot = {
@@ -398,6 +461,7 @@ export const PRESET_12_STANDARD: GameConfigSnapshot = {
   goldenBabyConfig: { min: 0, max: 0 },
   singleWinRule: 'edge',
   sheriffExplosionRule: 'double',
+  ruleOptions: { ...DEFAULT_RULE_OPTIONS },
 };
 
 export const DEFAULT_DUAL_CONFIG: GameConfigSnapshot = {
@@ -422,6 +486,7 @@ export const DEFAULT_DUAL_CONFIG: GameConfigSnapshot = {
   goldenBabyConfig: { min: 2, max: 2 },
   singleWinRule: 'edge',
   sheriffExplosionRule: 'none',
+  ruleOptions: { ...DEFAULT_RULE_OPTIONS },
 };
 
 interface GameState {
@@ -468,6 +533,7 @@ interface GameState {
   goldenBabyPlayers: number[];
   singleWinRule: SingleWinRule;
   sheriffExplosionRule: SheriffExplosionRule;
+  ruleOptions: RuleOptions;
   winResult: WinResult | null;
   /** 這一局已寫入歷史對局時的紀錄 id。與歷史儲存分開，重置對局會清掉它，但不會刪歷史。 */
   historyRecordId: string | null;
@@ -486,6 +552,7 @@ interface GameState {
   setGoldenBabyPlayers: (players: number[]) => void;
   setSingleWinRule: (rule: SingleWinRule) => void;
   setSheriffExplosionRule: (rule: SheriffExplosionRule) => void;
+  setRuleOption: <K extends keyof RuleOptions>(key: K, value: RuleOptions[K]) => void;
   setConfigName: (name: string) => void;
   applyConfig: (config: GameConfigSnapshot) => void;
   saveCurrentConfig: () => void;
@@ -727,9 +794,11 @@ function mergeRoleCards(cards: PlayerRoleCard[]): PlayerRoleCard[] {
 
 export function mergePersistedGameState(persistedState: unknown, currentState: GameState): GameState {
   if (!persistedState || typeof persistedState !== 'object') return currentState;
+  const partial = persistedState as Partial<GameState>;
   return {
     ...currentState,
-    ...(persistedState as Partial<GameState>),
+    ...partial,
+    ruleOptions: normalizeRuleOptions(partial.ruleOptions),
   };
 }
 
@@ -777,6 +846,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   goldenBabyPlayers: [],
   singleWinRule: DEFAULT_SINGLE_CONFIG.singleWinRule,
   sheriffExplosionRule: DEFAULT_SINGLE_CONFIG.sheriffExplosionRule ?? 'none',
+  ruleOptions: { ...DEFAULT_RULE_OPTIONS },
   winResult: null,
   historyRecordId: null,
   gameLog: [],
@@ -799,6 +869,9 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   setGoldenBabyPlayers: (players) => set({ goldenBabyPlayers: [...new Set(players)] }),
   setSingleWinRule: (rule) => set({ singleWinRule: rule }),
   setSheriffExplosionRule: (rule) => set({ sheriffExplosionRule: rule }),
+  setRuleOption: (key, value) => set(state => ({
+    ruleOptions: { ...state.ruleOptions, [key]: value },
+  })),
   setConfigName: (name) => set({ configName: name }),
   applyConfig: (config) => set({
     gameMode: config.mode,
@@ -808,6 +881,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     goldenBabyPlayers: [],
     singleWinRule: config.singleWinRule ?? 'edge',
     sheriffExplosionRule: config.sheriffExplosionRule ?? 'none',
+    ruleOptions: normalizeRuleOptions(config.ruleOptions),
     winResult: null,
     configName: config.name,
     nightOrder: [],
@@ -840,7 +914,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     monkVoteCard: null,
   }),
   saveCurrentConfig: () => {
-    const { gameMode, playerCount, selectedRoles, goldenBabyConfig, configName, singleWinRule, sheriffExplosionRule } = get();
+    const { gameMode, playerCount, selectedRoles, goldenBabyConfig, configName, singleWinRule, sheriffExplosionRule, ruleOptions } = get();
     const snapshot: GameConfigSnapshot = {
       name: configName.trim() || (gameMode === 'dual' ? DEFAULT_DUAL_CONFIG.name : DEFAULT_SINGLE_CONFIG.name),
       mode: gameMode,
@@ -849,6 +923,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       goldenBabyConfig: gameMode === 'dual' ? { ...goldenBabyConfig } : { min: 0, max: 0 },
       singleWinRule,
       sheriffExplosionRule,
+      ruleOptions: { ...ruleOptions },
     };
     set(state => ({
       configName: snapshot.name,
@@ -895,7 +970,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   },
 
   initNightOrder: () => {
-    const { selectedRoles, goldenBabyConfig, gameMode, singleWinRule, sheriffExplosionRule } = get();
+    const { selectedRoles, goldenBabyConfig, gameMode, singleWinRule, sheriffExplosionRule, ruleOptions } = get();
     const roleIds = new Set(selectedRoles.map(r => r.roleId));
     if (gameMode === 'dual' && goldenBabyConfig.max > 0) roleIds.add('golden_baby');
     const order = ROLES
@@ -911,6 +986,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       goldenBabyConfig: gameMode === 'dual' ? { ...goldenBabyConfig } : { min: 0, max: 0 },
       singleWinRule,
       sheriffExplosionRule,
+      ruleOptions: { ...ruleOptions },
     };
     set(state => ({
       nightOrder: order,
@@ -937,11 +1013,20 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   },
 
   recordAction: (action) => {
-    const sanitizedAction = sanitizeDreamwalkerAction(action);
     const {
       nightActions, currentNight, currentStep, checkedPlayers, gameMode, upperDeadPlayers,
-      playerCardMap, roleMembersMap, nightHistory,
+      playerCardMap, roleMembersMap, nightHistory, ruleOptions,
     } = get();
+    const sanitizedAction = sanitizeMagicianAction(
+      sanitizeWitchHunterAction(
+        sanitizeDreamwalkerAction(action),
+        currentNight,
+        ruleOptions.witchHunterFromNight2,
+      ),
+      nightHistory,
+      ruleOptions.magicianSwapOncePerPlayer,
+      currentNight,
+    );
     let updated = [...nightActions];
     updated[currentStep] = sanitizedAction;
     let invalidatedAction: NightAction | undefined;
@@ -1393,6 +1478,8 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
         goldenBabyPlayers,
         fireWolfBurnedPlayers,
         resolutionPhase: 'night',
+        idiotFlippedPlayers: get().idiotFlippedPlayers,
+        idiotFlippedCountsAsGod: get().ruleOptions.idiotFlippedCountsAsGod,
       });
       set(state => ({
         currentNight: state.currentNight + 1,
@@ -1418,6 +1505,8 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
         goldenBabyPlayers,
         fireWolfBurnedPlayers,
         resolutionPhase: 'night',
+        idiotFlippedPlayers: get().idiotFlippedPlayers,
+        idiotFlippedCountsAsGod: get().ruleOptions.idiotFlippedCountsAsGod,
       });
       set(state => ({
         currentNight: state.currentNight + 1,
@@ -1486,6 +1575,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       playerCount: baseConfig.playerCount,
       selectedRoles: baseConfig.selectedRoles.map(role => ({ ...role })),
       sheriffExplosionRule: baseConfig.sheriffExplosionRule ?? 'none',
+      ruleOptions: normalizeRuleOptions(baseConfig.ruleOptions),
       nightOrder: [],
       currentNight: 1,
       currentStep: 0,
@@ -1554,7 +1644,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       lostVotePlayers, idiotFlippedPlayers, roleMembersMap, playerCardMap,
       nightHistory, cupidLovers, sharpshooterUsed, slaveTraderSlaves,
       singleWinRule, selectedRoles, goldenBabyPlayers, fireWolfBurnedPlayers, fireWolfBurnRecords,
-      currentNight,
+      currentNight, ruleOptions,
     } = get();
     const prevDreamwalkerTarget = getPreviousDreamwalkerTarget(nightHistory, currentNight);
     const computedNightDeaths = computeNightDeaths(nightActions, roleMembersMap, playerCardMap, upperDeadPlayers, prevDreamwalkerTarget, cupidLovers, gameMode, true, slaveTraderSlaves, fireWolfBurnRecords);
@@ -1611,8 +1701,9 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       );
     });
 
-    // Idiot flip: no longer loses voting rights; track separately
-    const newLostVote = lostVotePlayers;
+    const newLostVote = (exiledPlayer !== undefined && isIdiotFlip && !ruleOptions.idiotFlippedCanVote)
+      ? [...new Set([...lostVotePlayers, exiledPlayer])]
+      : lostVotePlayers;
     const newIdiotFlipped = (exiledPlayer !== undefined && isIdiotFlip)
       ? [...new Set([...idiotFlippedPlayers, exiledPlayer])]
       : idiotFlippedPlayers;
@@ -1668,6 +1759,8 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
         goldenBabyPlayers,
         fireWolfBurnedPlayers,
         resolutionPhase: 'day',
+        idiotFlippedPlayers: newIdiotFlipped,
+        idiotFlippedCountsAsGod: ruleOptions.idiotFlippedCountsAsGod,
       });
       set(state => ({
         currentNight: state.currentNight + 1,
@@ -1699,6 +1792,8 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
         goldenBabyPlayers,
         fireWolfBurnedPlayers,
         resolutionPhase: 'day',
+        idiotFlippedPlayers: newIdiotFlipped,
+        idiotFlippedCountsAsGod: ruleOptions.idiotFlippedCountsAsGod,
       });
       set(state => ({
         currentNight: state.currentNight + 1,
@@ -1924,6 +2019,71 @@ export function getGravediggerLowerInfo(
     player,
     isWolf: ROLES.find(r => r.id === lowerRoleId)?.team === 'wolf' || lowerRoleId === 'wild_child',
   };
+}
+
+export function getGravediggerSingleInfo(
+  lastDayExileInfo: { player: number; upperWasAlive: boolean } | null,
+  lastDayExiledRoleId: string | null,
+  roleMembersMap: Record<string, number[]> = {},
+): { player: number; isWolf: boolean } | null {
+  if (!lastDayExileInfo) return null;
+  const player = lastDayExileInfo.player;
+  const roleId = lastDayExiledRoleId ?? findSingleRoleForPlayer(player, roleMembersMap);
+  if (!roleId) return { player, isWolf: false };
+  return {
+    player,
+    isWolf: ROLES.find(r => r.id === roleId)?.team === 'wolf' || roleId === 'wild_child',
+  };
+}
+
+export function isWitchHunterSelfTarget(members: number[], target: number | undefined): boolean {
+  return target !== undefined && members.includes(target);
+}
+
+export function sanitizeWitchHunterAction(
+  action: NightAction,
+  currentNight: number = 1,
+  witchHunterFromNight2: boolean = false,
+): NightAction {
+  if (action.roleId !== 'witch_hunter') return action;
+  const blockedByNight1 = witchHunterFromNight2 && currentNight <= 1;
+  if (!blockedByNight1 && !isWitchHunterSelfTarget(action.members, action.witchHunterTarget)) {
+    return action;
+  }
+  const { witchHunterTarget: _, ...rest } = action;
+  return rest;
+}
+
+export function getMagicianSwappedPlayers(
+  nightHistory: NightRecord[],
+  currentNight?: number,
+): number[] {
+  return uniqueNums(
+    nightHistory
+      .filter(record => currentNight === undefined || record.nightNumber < currentNight)
+      .flatMap(record =>
+        record.actions
+          .filter(action => action.roleId === 'magician' && action.magicianSwap?.length === 2)
+          .flatMap(action => action.magicianSwap!),
+      ),
+  );
+}
+
+export function sanitizeMagicianAction(
+  action: NightAction,
+  nightHistory: NightRecord[] = [],
+  magicianSwapOncePerPlayer: boolean = true,
+  currentNight?: number,
+): NightAction {
+  if (action.roleId !== 'magician' || !magicianSwapOncePerPlayer || !action.magicianSwap) {
+    return action;
+  }
+  const swappedSet = new Set(getMagicianSwappedPlayers(nightHistory, currentNight));
+  if (!action.magicianSwap.some(player => swappedSet.has(player))) {
+    return action;
+  }
+  const { magicianSwap: _, ...rest } = action;
+  return rest;
 }
 
 export function isDreamwalkerSelfTarget(members: number[], target: number | undefined): boolean {
@@ -2419,6 +2579,38 @@ export function getNightDeathCauseMap(
   );
 }
 
+export function isDreamwalkerDeathForPlayer(
+  player: number,
+  rounds: number[][],
+  timing: DeathTiming,
+  actions: NightAction[],
+  roleMembersMap: Record<string, number[]> = {},
+  playerCardMap: Record<number, { upper?: string; lower?: string }> = {},
+  upperDeadPlayers: number[] = [],
+  gameMode: GameMode = 'single',
+  fireWolfBurnRecords: FireWolfBurnRecord[] = [],
+  prevDreamwalkerTarget?: number,
+): boolean {
+  const dreamwalkerTarget = getEffectiveDreamwalkerTarget(actions);
+  if (dreamwalkerTarget === undefined || dreamwalkerTarget !== player) return false;
+  const allDeaths = rounds.flat();
+  if (!allDeaths.includes(player)) return false;
+  if (timing === 'night' && dreamwalkerTarget === prevDreamwalkerTarget) {
+    return true;
+  }
+  return allDeaths.some(deadPlayer =>
+    deadPlayer !== player &&
+    getActiveRoleAtPhaseStart(
+      deadPlayer,
+      gameMode,
+      roleMembersMap,
+      playerCardMap,
+      upperDeadPlayers,
+      fireWolfBurnRecords,
+    ) === 'dreamwalker',
+  );
+}
+
 export function getDeathSkillTriggers(
   rounds: number[][],
   timing: DeathTiming,
@@ -2428,6 +2620,8 @@ export function getDeathSkillTriggers(
   upperDeadPlayers: number[] = [],
   gameMode: GameMode = 'single',
   fireWolfBurnRecords: FireWolfBurnRecord[] = [],
+  prevDreamwalkerTarget?: number,
+  dreamwalkerDeathSealsSkills: boolean = true,
 ): DeathSkillTrigger[] {
   const magicSwap = getMagicSwap(actions);
   const poisonTargets = timing === 'night'
@@ -2455,7 +2649,19 @@ export function getDeathSkillTriggers(
       playerCardMap,
       upperDeadPlayers,
     );
-    if ((roleId === 'hunter' || roleId === 'wolf_king') && !poisonTargets.has(player) && !sealedByMummy) {
+    const sealedByDreamwalker = dreamwalkerDeathSealsSkills && isDreamwalkerDeathForPlayer(
+      player,
+      rounds,
+      timing,
+      actions,
+      roleMembersMap,
+      playerCardMap,
+      upperDeadPlayers,
+      gameMode,
+      fireWolfBurnRecords,
+      prevDreamwalkerTarget,
+    );
+    if ((roleId === 'hunter' || roleId === 'wolf_king') && !poisonTargets.has(player) && !sealedByMummy && !sealedByDreamwalker) {
       triggers.push({ player, roleId });
     }
   }
@@ -2472,6 +2678,7 @@ export function getNightDeathAbilityStatus(
   cupidLovers?: [number, number] | null,
   gameMode?: GameMode,
   fireWolfBurnRecords: FireWolfBurnRecord[] = [],
+  dreamwalkerDeathSealsSkills: boolean = true,
 ): NightDeathAbilityStatus {
   const deaths = computeNightDeaths(
     actions,
@@ -2508,6 +2715,23 @@ export function getNightDeathAbilityStatus(
     upperDeadPlayers,
   );
   if (sealedByMummy) return 'sealed';
+  if (
+    dreamwalkerDeathSealsSkills &&
+    isDreamwalkerDeathForPlayer(
+      player,
+      [deaths],
+      'night',
+      actions,
+      roleMembersMap,
+      playerCardMap,
+      upperDeadPlayers,
+      gameMode ?? 'single',
+      fireWolfBurnRecords,
+      prevDreamwalkerTarget,
+    )
+  ) {
+    return 'sealed';
+  }
   return isPoisonDeath ? 'poisoned' : 'can_trigger';
 }
 

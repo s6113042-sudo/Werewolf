@@ -18,6 +18,8 @@ import {
   getNightDeathAbilityStatus,
   getActiveRoleAtPhaseStart,
   getGravediggerLowerInfo,
+  getGravediggerSingleInfo,
+  getMagicianSwappedPlayers,
   getTenguKillAllowance,
   computeWinResult,
   projectDeathState,
@@ -89,7 +91,7 @@ export default function NightScreen() {
     gameMode, playerCount, nightOrder, currentStep, currentNight, selectedRoles, singleWinRule,
     nightActions, nightHistory, saveUsed, poisonUsed, checkedPlayers,
     roleMembersMap, deadPlayers, upperDeadPlayers, playerCardMap,
-    winResult,
+    winResult, idiotFlippedPlayers, ruleOptions,
     lastDayExileInfo, lastDayExiledRoleId, sharpshooterUsed, anubisScaledPlayers, anubisScaledCards, cupidLovers,
     goldenBabyConfig, goldenBabyPlayers, spiritWolfMimic, spiritWolfSaveUsed, spiritWolfPoisonUsed, mummySealedRoles, monkVoteTarget, monkVoteCard, fireWolfBurnedPlayers, fireWolfBurnedCards, fireWolfBurnRecords, fireWolfUsed, slaveTraderSlaves,
     recordAction, captureNightStepSnapshot, nextStep, prevStep, rewindNightStep, restoreDayCommitSnapshot, finishNight, resetNight, resetGameProgress, setRoleMembers, transformThief, setGoldenBabyPlayers,
@@ -177,8 +179,18 @@ export default function NightScreen() {
     }
     return new Set<string>();
   })();
+  const witchHunterNight1Blocked =
+    roleId === 'witch_hunter' &&
+    ruleOptions.witchHunterFromNight2 &&
+    currentNight <= 1;
+  const magicianLockedPlayers =
+    roleId === 'magician' && ruleOptions.magicianSwapOncePerPlayer
+      ? getMagicianSwappedPlayers(nightHistory, currentNight)
+      : [];
   const baseAvailableRoleActions = roleId === 'fire_wolf'
     ? roleConfig.actions.filter(action => !fireWolfUsed && action.key === 'burn')
+    : witchHunterNight1Blocked
+    ? roleConfig.actions.filter(action => action.key !== 'hunt')
     : roleConfig.actions;
   const availableRoleActions = spiritAllowedActionKeys
     ? baseAvailableRoleActions.filter(action => spiritAllowedActionKeys.has(action.key))
@@ -378,6 +390,7 @@ export default function NightScreen() {
           cupidLovers,
           gameMode,
           fireWolfBurnRecords,
+          ruleOptions.dreamwalkerDeathSealsSkills,
         ),
       }))
     : [];
@@ -661,6 +674,10 @@ export default function NightScreen() {
       if (roleId === 'crow' && activeKey === 'surround' && members.includes(num)) return;
       // 攝夢人不可保護自己
       if (roleId === 'dreamwalker' && activeKey === 'dreamprotect' && activeMembers.includes(num)) return;
+      // 獵魔人不可狩獵自己
+      if (roleId === 'witch_hunter' && activeKey === 'hunt' && activeMembers.includes(num)) return;
+      // 魔術師：已換過的號碼整局不可再換
+      if (roleId === 'magician' && activeKey === 'swap' && magicianLockedPlayers.includes(num)) return;
       // 守衛不可連續守同一人
       if (roleId === 'guard' && activeKey === 'protect' && num === lastGuardProtect) return;
       // 阿努比斯：已上過天平且仍存活的角色牌不可再選
@@ -846,6 +863,12 @@ export default function NightScreen() {
     // 攝夢人不可選自己 → 灰暗禁止
     if (roleId === 'dreamwalker' && activeKey === 'dreamprotect' && activeMembers.includes(num))
       return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
+    // 獵魔人不可選自己 → 灰暗禁止
+    if (roleId === 'witch_hunter' && activeKey === 'hunt' && activeMembers.includes(num))
+      return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
+    // 魔術師：已換過號碼 → 灰暗禁止
+    if (roleId === 'magician' && activeKey === 'swap' && magicianLockedPlayers.includes(num))
+      return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
     // 阿努比斯：已上過天平且仍存活的角色牌禁止再選 → 灰暗禁止
     if (roleId === 'anubis' && activeKey === 'scale' && isAnubisScaledTargetLocked(num))
       return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
@@ -944,7 +967,7 @@ export default function NightScreen() {
     }
     if (roleId === 'blood_moon')   return bloodMoonActivated ? '🌑 技能已發動' : '選擇是否發動技能';
     if (roleId === 'bear_tamer')   return bearTamerResult === 'growl' ? '🐻 熊叫了！' : bearTamerResult === 'silent' ? '🔕 熊沒有叫' : '主持人確認鄰座結果後記錄';
-    if (roleId === 'gravedigger')  return '🪦 向守墓人告知下牌資訊';
+    if (roleId === 'gravedigger')  return isDualMode ? '🪦 向守墓人告知下牌資訊' : '🪦 向守墓人告知昨日放逐陣營';
     if (roleId === 'sharpshooter') return sharpshooterDeclared ? '🎯 技能已發動' : '選擇是否發動技能';
     if (roleId === 'thief') {
       const r = ROLES.find(x => x.id === thiefChosenRole);
@@ -955,10 +978,10 @@ export default function NightScreen() {
     return def ? `↑ 點選${def.label.replace(/^.+?\s/, '')}目標` : roleConfig.memberHint;
   };
 
-  // ── 守墓人：昨日放逐的下牌資訊 ──
+  // ── 守墓人：昨日放逐資訊 ──
   const gravediggerInfo = isDualMode
     ? getGravediggerLowerInfo(lastDayExileInfo, playerCardMap, deadPlayers)
-    : null;
+    : getGravediggerSingleInfo(lastDayExileInfo, lastDayExiledRoleId, roleMembersMap);
   const previewNightDeaths = isDone
     ? computeNightDeaths(
         nightActions,
@@ -991,6 +1014,8 @@ export default function NightScreen() {
         goldenBabyPlayers,
         fireWolfBurnedPlayers,
         resolutionPhase: 'night',
+        idiotFlippedPlayers,
+        idiotFlippedCountsAsGod: ruleOptions.idiotFlippedCountsAsGod,
       })
     : null;
   const displayedWinResult = previewNightWinResult ?? winResult;
@@ -1171,6 +1196,14 @@ export default function NightScreen() {
               roleId === 'dreamwalker' &&
               activeKey === 'dreamprotect' &&
               activeMembers.includes(num);
+            const witchHunterSelfDisabled =
+              roleId === 'witch_hunter' &&
+              activeKey === 'hunt' &&
+              activeMembers.includes(num);
+            const magicianSwappedDisabled =
+              roleId === 'magician' &&
+              activeKey === 'swap' &&
+              magicianLockedPlayers.includes(num);
             const knownRoleMarker =
               !isDualMode &&
               knownRoleMembers.includes(num) &&
@@ -1194,7 +1227,7 @@ export default function NightScreen() {
                 upperRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'upper') ? Colors.danger : undefined}
                 lowerRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'lower') ? Colors.danger : undefined}
                 upperDead={isDualMode && upperDeadPlayers.includes(num)}
-                disabled={positionUnavailable || dreamwalkerSelfDisabled}
+                disabled={positionUnavailable || dreamwalkerSelfDisabled || witchHunterSelfDisabled || magicianSwappedDisabled}
                 onPress={() => togglePlayer(num)}
               />
             );
@@ -1308,8 +1341,14 @@ export default function NightScreen() {
                 if (status === 'sealed') {
                   return (
                     <View key={player} style={[styles.infoCard, { borderColor: Colors.textMuted }]}>
-                      <Text style={[styles.infoCardTitle, { color: Colors.textMuted }]}>木乃伊封印：{player}號不可發動</Text>
-                      <Text style={styles.infoCardBody}>{isHunter ? '獵人不可開槍' : '狼王不可帶人'}</Text>
+                      <Text style={[styles.infoCardTitle, { color: Colors.textMuted }]}>
+                        {sealedByMummy ? `木乃伊封印：${player}號不可發動` : `💤 攝夢封印：${player}號不可發動`}
+                      </Text>
+                      <Text style={styles.infoCardBody}>
+                        {sealedByMummy
+                          ? (isHunter ? '獵人不可開槍' : '狼王不可帶人')
+                          : '因攝夢死亡，不能發動技能'}
+                      </Text>
                     </View>
                   );
                 }
@@ -1354,9 +1393,7 @@ export default function NightScreen() {
         {/* 守墓人專用 */}
         {canUseRoleSkill && roleId === 'gravedigger' && (
           <>
-            {!isDualMode ? (
-              <Text style={styles.noActionText}>此技能僅在雙身分模式生效</Text>
-            ) : !lastDayExileInfo ? (
+            {!lastDayExileInfo ? (
               <Text style={styles.noActionText}>第一晚無資訊（昨日無放逐）</Text>
             ) : gravediggerInfo === null ? (
               <View style={[styles.infoCard, { borderColor: Colors.textDim }]}>
@@ -1369,7 +1406,9 @@ export default function NightScreen() {
                   {gravediggerInfo.isWolf ? '🐺 狼人陣營' : '✅ 好人陣營'}
                 </Text>
                 <Text style={styles.infoCardBody}>
-                  {lastDayExileInfo.player}號被票逐上牌；只公布下牌陣營，不公布角色
+                  {isDualMode
+                    ? `${lastDayExileInfo.player}號被票逐上牌；只公布下牌陣營，不公布角色`
+                    : `${lastDayExileInfo.player}號昨日被票逐；只公布陣營，不公布角色`}
                 </Text>
               </View>
             )}
@@ -1571,6 +1610,16 @@ export default function NightScreen() {
                       {roleId === 'dreamwalker' && def.key === 'dreamprotect' && (
                         <Text style={styles.actionSubText}>⛔ 攝夢人不可選自己</Text>
                       )}
+                      {roleId === 'witch_hunter' && def.key === 'hunt' && (
+                        <Text style={styles.actionSubText}>⛔ 獵魔人不可選自己</Text>
+                      )}
+                      {roleId === 'magician' && def.key === 'swap' && ruleOptions.magicianSwapOncePerPlayer && (
+                        <Text style={styles.actionSubText}>
+                          {magicianLockedPlayers.length > 0
+                            ? `⛔ 已被換過的號碼不能再換（${magicianLockedPlayers.join('、')}號）`
+                            : '⛔ 已被換過的號碼不能再換'}
+                        </Text>
+                      )}
                       {targets.length > 0 && (
                         <Text style={styles.actionSubText}>目標：{targets.map(n => `${n}號`).join(' / ')}</Text>
                       )}
@@ -1579,7 +1628,9 @@ export default function NightScreen() {
                 })}
               </View>
             ) : availableRoleActions.length === 0 ? (
-              <Text style={styles.noActionText}>此腳色無夜間行動，確認後繼續</Text>
+              <Text style={styles.noActionText}>
+                {witchHunterNight1Blocked ? '第一晚不能狩獵（第二晚起）' : '此腳色無夜間行動，確認後繼續'}
+              </Text>
             ) : null}
             {roleId === 'fire_wolf' && actionTargets['burn']?.[0] !== undefined && (() => {
               const target = actionTargets['burn'][0];

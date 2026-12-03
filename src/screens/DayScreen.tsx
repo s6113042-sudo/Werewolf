@@ -16,6 +16,7 @@ import {
   resolveDreamwalkerCarryDeaths,
   resolveAutomaticDeathRounds,
   getDeathSkillTriggers,
+  isDreamwalkerDeathForPlayer,
   getActiveRoleAtPhaseStart,
   getNightDeathAbilityStatus,
   resolveTimedDeathSkillTarget,
@@ -46,7 +47,7 @@ export default function DayScreen() {
   const {
     gameMode, playerCount, currentNight, selectedRoles, nightOrder,
     nightActions, nightHistory, deadPlayers, upperDeadPlayers, playerCardMap, roleMembersMap,
-    singleWinRule, sheriffExplosionRule, sheriffExplosionCount, sheriffBadgeDestroyed, winResult,
+    singleWinRule, sheriffExplosionRule, sheriffExplosionCount, sheriffBadgeDestroyed, winResult, ruleOptions,
     dayCommitRestoreVersion,
     sheriffPlayer, lostVotePlayers, idiotFlippedPlayers,
     cupidLovers, bishopHolder, knightUsed, goldenBabyPlayers, monkVoteTarget, slaveTraderSlaves,
@@ -146,6 +147,8 @@ export default function DayScreen() {
     upperDeadPlayers,
     gameMode,
     fireWolfBurnRecords,
+    prevDreamwalkerTarget,
+    ruleOptions.dreamwalkerDeathSealsSkills,
   ).find(trigger => !handledNightDeathSkills.includes(trigger.player));
   const nightChainComplete = pendingNightDeathSkill === undefined;
 
@@ -514,6 +517,8 @@ export default function DayScreen() {
     dayPhaseUpperDeadPlayers,
     gameMode,
     fireWolfBurnRecords,
+    prevDreamwalkerTarget,
+    ruleOptions.dreamwalkerDeathSealsSkills,
   ).find(trigger =>
     !handledDayDeathSkills.includes(trigger.player) &&
     !(trigger.roleId === 'wolf_king' && speechDeaths.includes(trigger.player))
@@ -780,14 +785,44 @@ export default function DayScreen() {
   // Bishop: detect current holder's death
   const currentBishopHolder = bishopHolder;
   const bishopInGame = selectedRoles.some(r => r.roleId === 'bishop');
+  const bishopSealedByNightDreamwalker =
+    ruleOptions.dreamwalkerDeathSealsSkills &&
+    currentBishopHolder !== null &&
+    isDreamwalkerDeathForPlayer(
+      currentBishopHolder,
+      nightDeathRounds,
+      'night',
+      nightActions,
+      roleMembersMap,
+      playerCardMap,
+      upperDeadPlayers,
+      gameMode,
+      fireWolfBurnRecords,
+      prevDreamwalkerTarget,
+    );
+  const bishopSealedByDayDreamwalker =
+    ruleOptions.dreamwalkerDeathSealsSkills &&
+    currentBishopHolder !== null &&
+    isDreamwalkerDeathForPlayer(
+      currentBishopHolder,
+      dayDeathTriggerRounds,
+      'day',
+      nightActions,
+      roleMembersMap,
+      playerCardMap,
+      dayPhaseUpperDeadPlayers,
+      gameMode,
+      fireWolfBurnRecords,
+      prevDreamwalkerTarget,
+    );
   const bishopDiedNight = currentBishopHolder !== null &&
-    nightChainDeaths.includes(currentBishopHolder) && !bishopResolved;
+    nightChainDeaths.includes(currentBishopHolder) && !bishopResolved && !bishopSealedByNightDreamwalker;
   const bishopDiedExile = currentBishopHolder !== null &&
     typeof exiledPlayer === 'number' && exiledPlayer === currentBishopHolder && !bishopResolved;
   const bishopLastWords = bishopInGame && currentBishopHolder !== null &&
     lastWordsPlayer === currentBishopHolder && !bishopResolved;
   const bishopDiedDayChain = bishopInGame && currentBishopHolder !== null &&
-    dayChainDeaths.includes(currentBishopHolder) && !bishopResolved;
+    dayChainDeaths.includes(currentBishopHolder) && !bishopResolved && !bishopSealedByDayDreamwalker;
 
   // 主教持有者自動偵測：所有神職夜晚睜眼，系統已知誰持有主教活躍牌
   useEffect(() => {
@@ -820,6 +855,8 @@ export default function DayScreen() {
         upperDeadPlayers,
         gameMode,
         fireWolfBurnRecords,
+        prevDreamwalkerTarget,
+        ruleOptions.dreamwalkerDeathSealsSkills,
       )
     : [];
   const bmHunterPlayer = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'hunter')?.player;
@@ -845,11 +882,28 @@ export default function DayScreen() {
         cupidLovers,
         gameMode,
         fireWolfBurnRecords,
+        ruleOptions.dreamwalkerDeathSealsSkills,
       ),
     }))
     .filter(({ status }) => status !== 'can_trigger');
+  const bishopSealedByBloodMoonDreamwalker =
+    ruleOptions.dreamwalkerDeathSealsSkills &&
+    currentBishopHolder !== null &&
+    isDreamwalkerDeathForPlayer(
+      currentBishopHolder,
+      completeDelayedNightDeathRounds,
+      'night',
+      nightActions,
+      roleMembersMap,
+      playerCardMap,
+      upperDeadPlayers,
+      gameMode,
+      fireWolfBurnRecords,
+      prevDreamwalkerTarget,
+    );
   const bishopDiedBloodMoon = bishopInGame && delayedDeathAnnouncementRequired &&
-    currentBishopHolder !== null && completeDelayedNightDeaths.includes(currentBishopHolder) && !bishopResolved;
+    currentBishopHolder !== null && completeDelayedNightDeaths.includes(currentBishopHolder) && !bishopResolved &&
+    !bishopSealedByBloodMoonDreamwalker;
   const lastWordsRoleForPreview = lastWordsPlayer !== null
     ? getActiveDayRole(lastWordsPlayer)
     : undefined;
@@ -882,6 +936,10 @@ export default function DayScreen() {
           [...settledNightDeaths, ...new Set([...resolvedDayDeaths, ...extraDeaths])],
         )
       : previewDeathState;
+    const previewIdiotFlipped =
+      exileAbilityResolved && exileAbility === 'idiot' && typeof exiledPlayer === 'number'
+        ? [...new Set([...idiotFlippedPlayers, exiledPlayer])]
+        : idiotFlippedPlayers;
     return computeWinResult({
       gameMode,
       singleWinRule,
@@ -893,6 +951,8 @@ export default function DayScreen() {
       goldenBabyPlayers,
       fireWolfBurnedPlayers,
       resolutionPhase: 'day',
+      idiotFlippedPlayers: previewIdiotFlipped,
+      idiotFlippedCountsAsGod: ruleOptions.idiotFlippedCountsAsGod,
     });
   };
   const previewWinResult = dayDeathChainComplete ? computeCurrentDayWinResult() : null;

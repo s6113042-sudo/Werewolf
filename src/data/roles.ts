@@ -1,5 +1,12 @@
 export type ActionType = 'select_player' | 'check_player' | 'witch' | 'none';
 export type Team = 'wolf' | 'village' | 'neutral';
+export type RoleCategory = 'wolf' | 'villager' | 'god';
+
+export const ROLE_CATEGORY_LABELS: Record<RoleCategory, string> = {
+  wolf: '狼人',
+  villager: '平民',
+  god: '神職',
+};
 
 export interface RoleDefinition {
   id: string;
@@ -11,6 +18,7 @@ export interface RoleDefinition {
   actionType: ActionType;
   description: string;
   team: Team;
+  category: RoleCategory;
 }
 
 export const ROLES: RoleDefinition[] = [
@@ -24,6 +32,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '強制放第一張（上牌）。第一晚從兩張未入局角色中選一張，當晚立即生效；有狼人必選狼人；兩牌皆平民陣營時視為金寶寶。',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'cupid',
@@ -35,6 +44,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'select_player',
     description: '第一晚連結兩名玩家為戀人，戀人同生共死',
     team: 'neutral',
+    category: 'god',
   },
   {
     id: 'gravedigger',
@@ -42,10 +52,11 @@ export const ROLES: RoleDefinition[] = [
     emoji: '🪦',
     defaultOrder: 18,
     hasNightAction: true,
-    actionPrompt: '守墓人請睜眼。主持人告知前一天被票逐者在本晚的活躍牌陣營；若該玩家已完全出局則不公布資訊。守墓人閉眼。',
+    actionPrompt: '守墓人請睜眼。主持人告知前一天被票逐者的陣營（好人 / 狼人；雙身分看當晚活躍牌，若該玩家已完全出局則不公布資訊）。守墓人閉眼。',
     actionType: 'none',
-    description: '神職。每晚得知前一天被票逐者目前活躍牌的陣營；若該玩家已完全出局則不收到資訊。',
+    description: '神職。每晚得知前一天被票逐者的陣營（好人或狼人；雙身分看當晚活躍牌，已完全出局則不公布）。',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'magician',
@@ -53,10 +64,11 @@ export const ROLES: RoleDefinition[] = [
     emoji: '🪄',
     defaultOrder: 3,
     hasNightAction: true,
-    actionPrompt: '魔術師請睜眼，選擇場上兩名玩家設為 A 和 B（例如：5號和7號）。本夜所有針對 A 號玩家發動的技能效果改為作用於 B 號玩家，反之亦然。魔術師閉眼。',
+    actionPrompt: '魔術師請睜眼，選擇場上兩名玩家設為 A 和 B（例如：5號和7號；預設每個號碼整局只能被換一次，可在進階規則調整）。本夜所有針對 A 號玩家發動的技能效果改為作用於 B 號玩家，反之亦然。魔術師閉眼。',
     actionType: 'none',
-    description: '神職。每晚選擇兩名玩家（如5號和7號）互換為技能目標；當夜所有針對A號的技能改為影響B號，反之亦然。',
+    description: '神職。每晚選擇兩名玩家互換為技能目標；預設每個號碼整局只能被換一次（可在進階規則調整）。',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'dreamwalker',
@@ -64,10 +76,11 @@ export const ROLES: RoleDefinition[] = [
     emoji: '💤',
     defaultOrder: 4,
     hasNightAction: true,
-    actionPrompt: '攝夢人請睜眼，選擇一名玩家進入夢遊狀態（不能攝自己），使其免疫當晚所有技能與傷害',
+    actionPrompt: '攝夢人請睜眼，選擇一名玩家進入夢遊狀態（不能攝自己），使其免疫當晚所有技能與傷害（因攝夢死亡的神職／狼王預設不能發動死亡技能，可在進階規則調整）',
     actionType: 'select_player',
-    description: '每晚選擇一名玩家夢遊（不能攝自己），使其免疫當晚所有技能與傷害',
+    description: '每晚選擇一名玩家夢遊（不能攝自己），使其免疫當晚所有技能與傷害；因攝夢死亡的神職／狼王預設不能發動死亡技能（可在進階規則調整）',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'guard',
@@ -79,6 +92,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'select_player',
     description: '每晚守護一名玩家，被守護者當晚免疫狼人攻擊',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'bear_tamer',
@@ -90,6 +104,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '神職。每晚確認左右最近存活鄰座的當前角色是否為狼人陣營（野孩子計為狼），次日公布熊叫或沒叫。玩家號碼成圓形，死亡玩家順延。血月發動時延後宣布。',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'blood_moon',
@@ -101,6 +116,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '每晚可發動技能。發動後隔日清晨公開平安夜，並在有訓熊師時公開熊沒有叫；真實夜晚資訊與夜晚死亡延後至放逐後結算，白天資訊與死亡不受影響。',
     team: 'wolf',
+    category: 'wolf',
   },
   {
     id: 'crow',
@@ -112,6 +128,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'select_player',
     description: '每晚環繞一名玩家，被環繞者次日放逐階段無法被投票',
     team: 'wolf',
+    category: 'wolf',
   },
   {
     id: 'werewolf',
@@ -123,6 +140,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'select_player',
     description: '每晚共同選擇一名玩家殺害',
     team: 'wolf',
+    category: 'wolf',
   },
   {
     id: 'shapeshifter',
@@ -134,6 +152,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '狼人陣營。強制放第二張（下牌）。無論上牌是否存活，每晚仍與狼人一同睜眼並參與刀人決策。',
     team: 'wolf',
+    category: 'wolf',
   },
   {
     id: 'wolf_king',
@@ -145,6 +164,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '死亡時可帶走一名玩家；被女巫毒死則無法發動',
     team: 'wolf',
+    category: 'wolf',
   },
   {
     id: 'white_wolf',
@@ -156,6 +176,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '白天可自爆並帶走一名玩家；帶走造成的死亡會繼續結算後續死訊',
     team: 'wolf',
+    category: 'wolf',
   },
   {
     id: 'tengu',
@@ -167,6 +188,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'select_player',
     description: '若天狗出局，投票結果不公開；其他狼人出局後每晚可擊殺兩名角色',
     team: 'wolf',
+    category: 'wolf',
   },
   {
     id: 'gargoyle',
@@ -178,6 +200,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'select_player',
     description: '每晚可偷襲一名玩家，若對方為神職則該玩家死亡',
     team: 'wolf',
+    category: 'wolf',
   },
   {
     id: 'anubis',
@@ -189,6 +212,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'select_player',
     description: '狼人陣營。每晚選擇兩名玩家放上天秤，若一端為狼人（含野孩子）一端為好人則好人死亡；已上過天平者不可再選',
     team: 'wolf',
+    category: 'wolf',
   },
   {
     id: 'seer',
@@ -200,6 +224,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'check_player',
     description: '每晚查驗一名玩家，得知其是否為狼人陣營',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'witch_hunter',
@@ -207,10 +232,11 @@ export const ROLES: RoleDefinition[] = [
     emoji: '🗡️',
     defaultOrder: 25,
     hasNightAction: true,
-    actionPrompt: '獵魔人請睜眼，選擇要狩獵的玩家（狼人則狼人死亡，否則獵魔人自己死亡）',
+    actionPrompt: '獵魔人請睜眼，選擇要狩獵的玩家（不能選自己；狼人則狼人死亡，否則獵魔人自己死亡；可在進階規則調整是否第二晚起才能狩獵）',
     actionType: 'select_player',
-    description: '每晚狩獵一名玩家，對方為狼人則死亡，否則獵魔人自己死亡',
+    description: '每晚狩獵一名玩家（不能選自己），對方為狼人則死亡，否則獵魔人自己死亡；預設第一晚就能狩獵（可在進階規則調整為第二晚起）',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'witch',
@@ -222,6 +248,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'witch',
     description: '擁有一瓶解藥和一瓶毒藥，各只能使用一次',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'sharpshooter',
@@ -233,6 +260,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '神職。強制放第二張（下牌）。每晚可選擇發動技能（一次性）；確定死亡時可得知所有預言家驗狼玩家位置並擊殺任意一人。',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'hunter',
@@ -244,6 +272,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '死亡時可開槍帶走一名玩家；被女巫毒死則無法開槍',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'bishop',
@@ -255,6 +284,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '死亡時查驗一名角色並公布身份，被查驗者繼承此技能',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'old_rogue',
@@ -266,6 +296,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '可在競選警長及投票以外的階段自爆並發表遺言',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'frankenstein',
@@ -277,6 +308,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '狼人陣營。每晚睜眼確認身分；免疫夜間所有傷害；投票時可增加 0.5 票票值。',
     team: 'wolf',
+    category: 'wolf',
   },
   {
     id: 'idiot',
@@ -286,8 +318,9 @@ export const ROLES: RoleDefinition[] = [
     hasNightAction: true,
     actionPrompt: '白痴請睜眼確認身份。閉眼。',
     actionType: 'none',
-    description: '被投票出局時翻牌存活，不失去投票權；再次被票逐則死亡',
+    description: '被投票出局時翻牌存活，預設翻牌後失去投票權且屠邊時不計為存活神職（均可在進階規則調整）；再次被票逐則死亡',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'wild_child',
@@ -299,6 +332,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '外觀為平民；預言家查驗結果為狼人陣營',
     team: 'village',
+    category: 'villager',
   },
   {
     id: 'golden_baby',
@@ -310,6 +344,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '兩張身分牌皆為平民或野孩子時觸發；狼人勝利條件為殺死所有金寶寶',
     team: 'village',
+    category: 'villager',
   },
   {
     id: 'knight',
@@ -321,6 +356,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '神職。白天非上警或投票階段，可翻牌發動一次決鬥：對方為狼隊 → 對方死亡並直接進入夜晚；對方為好人 → 騎士死亡，遊戲繼續。',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'spirit_wolf',
@@ -332,6 +368,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '單身分限定。可模仿任意已出局角色。模仿狼人時可於自身回合擊殺，若狼人全滅，狼隊回合也可補刀。',
     team: 'wolf',
+    category: 'wolf',
   },
   {
     id: 'shaman',
@@ -343,6 +380,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'select_player',
     description: '單身分限定。白天放逐狼人則成為薩滿刀；放逐好人則成為薩滿盾；無放逐則無效。',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'slave_trader',
@@ -354,6 +392,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'select_player',
     description: '單身分限定。夜晚奴隸販子死亡時，由最早成為奴隸且仍存活的玩家替死。',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'fire_wolf',
@@ -365,6 +404,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'select_player',
     description: '若目標為神職，當前活躍角色視為平民；若為平民或狼人則無事發生。未發動前不與狼隊見面。',
     team: 'wolf',
+    category: 'wolf',
   },
   {
     id: 'blind_swordsman',
@@ -376,6 +416,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '技能一依僧侶白天投票目標擊殺；技能二在無僧侶在場時可擊殺一名玩家，若僧侶在場則自殺。',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'monk',
@@ -387,6 +428,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '僧侶本身無夜晚技能；盲人武士技能一會依僧侶當天投票目標結算。',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'explorer',
@@ -398,6 +440,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '每天晚上得知離自己最近的狼在順時針或逆時針；距離相同或沒有狼時得到未知。',
     team: 'village',
+    category: 'god',
   },
   {
     id: 'mummy',
@@ -409,6 +452,7 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '可永久封印一種尚未選過且夜晚排序在木乃伊之後的神職角色；封印當晚立刻生效。',
     team: 'wolf',
+    category: 'wolf',
   },
   {
     id: 'villager',
@@ -420,5 +464,6 @@ export const ROLES: RoleDefinition[] = [
     actionType: 'none',
     description: '沒有特殊能力的好人',
     team: 'village',
+    category: 'villager',
   },
 ];

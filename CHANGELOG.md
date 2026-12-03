@@ -12,6 +12,12 @@ Android `versionCode` 目前仍為 `2`，與既有 `v1.0.1` APK 發布一致。�
 
 舊有 Git 標籤 `v1.0.1` 是改用本規則之前的發布，不納入此編號序列。
 
+## V0.1.003（2026-12-04）
+
+- 新增 GitHub Actions workflow，在每次開或更新 PR、以及推上 `main` 時自動跑 TypeScript 型別檢查；`package.json` 新增 `typecheck` 腳本。
+- 來源：[PR #6](https://github.com/s6113042-sudo/Werewolf/pull/6)
+- 作者：Honeycake_Werewolf（agent）
+
 ## V0.1.002（2026-12-04）
 
 - 新增晝夜氛圍切換：夜晚更深的冷色背景與月光暈、白天暖琥珀色調與日光暈，以及進出晝夜時約 1 秒的「天黑請閉眼／天亮了」轉場。

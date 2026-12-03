@@ -872,6 +872,7 @@ export default function DayScreen() {
     : [];
   const bmHunterPlayer = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'hunter')?.player;
   const bmWolfKingPlayer = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'wolf_king')?.player;
+  const bmWolfKingViaMech = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'wolf_king')?.viaMechWolf === true;
   const blockedBloodMoonHunters = completeDelayedNightDeaths
     .filter(player => getActiveRoleAtPhaseStart(
       player,
@@ -1068,6 +1069,14 @@ export default function DayScreen() {
     if (role === 'mech_wolf') return false;
     return def?.team === 'wolf' || role === 'old_rogue';
   };
+
+  // 機械狼學到獵人而發動的槍：流程沿用狼王帶人，但畫面顯示「機械狼（獵人）」
+  const MECH_GUN_TITLE = '🤖 機械狼（獵人）發動技能';
+  const MECH_GUN_CAUSE = '機械狼（獵人）發動技能';
+  const isMechGunExile = (): boolean =>
+    typeof exiledPlayer === 'number' &&
+    getActiveDayRole(exiledPlayer) === 'mech_wolf' &&
+    getMechWolfSkillForRole(getMechWolfState(nightHistory, currentNight).activeRole) === 'gun';
 
   const selfDestructEndsDay = (n: number): boolean => {
     const role = getActiveDayRole(n);
@@ -1416,7 +1425,7 @@ export default function DayScreen() {
         <View style={styles.skillScreen}>
           <View style={styles.skillHeader}>
             <Text style={styles.skillTitle}>
-              {isHunter ? '🏹 獵人開槍' : '👑 狼王帶人'}
+              {isHunter ? '🏹 獵人開槍' : pendingNightDeathSkill.viaMechWolf ? MECH_GUN_TITLE : '👑 狼王帶人'}
             </Text>
             <Text style={styles.skillActor}>{pendingNightDeathSkill.player}號</Text>
           </View>
@@ -1424,6 +1433,8 @@ export default function DayScreen() {
           <Text style={styles.hint}>
             {isHunter
               ? '選擇獵人開槍目標，再按下方按鈕完成'
+              : pendingNightDeathSkill.viaMechWolf
+              ? '選擇機械狼（獵人）要帶走的玩家，再按下方按鈕完成'
               : '選擇狼王帶走的玩家，再按下方按鈕完成'}
           </Text>
           {renderDeathRoundNotices(nightDeathRounds, 'pending-night-round', nightDeathCauses)}
@@ -1638,7 +1649,7 @@ export default function DayScreen() {
           </View>
         )}
         <View style={styles.skillHeader}>
-          <Text style={styles.skillTitle}>{isHunter ? '🏹 獵人開槍' : '👑 狼王帶人'}</Text>
+          <Text style={styles.skillTitle}>{isHunter ? '🏹 獵人開槍' : pendingDayDeathSkill.viaMechWolf ? MECH_GUN_TITLE : '👑 狼王帶人'}</Text>
           <Text style={styles.skillActor}>{pendingDayDeathSkill.player}號</Text>
         </View>
         <Text style={styles.hint}>本次死亡屬於白天，選擇目標後繼續結算連鎖</Text>
@@ -2448,8 +2459,8 @@ export default function DayScreen() {
     const renderBloodMoonWolfKingSkill = () => (
       <>
         <View style={styles.skillHeader}>
-          <Text style={styles.skillTitle}>👑 狼王帶人</Text>
-          <Text style={styles.skillActor}>{bmWolfKingPlayer}號狼王</Text>
+          <Text style={styles.skillTitle}>{bmWolfKingViaMech ? MECH_GUN_TITLE : '👑 狼王帶人'}</Text>
+          <Text style={styles.skillActor}>{bmWolfKingPlayer}號{bmWolfKingViaMech ? '機械狼（獵人）' : '狼王'}</Text>
         </View>
         <Text style={styles.hint}>選擇目標；不選目標即放棄帶人</Text>
         {renderGrid(
@@ -2594,7 +2605,7 @@ export default function DayScreen() {
         <View style={styles.skillScreen}>
           <View style={styles.skillHeader}>
             <Text style={styles.skillTitle}>
-              {exileAbility === 'hunter' ? '🏹 放逐後獵人開槍' : '👑 放逐後狼王帶人'}
+              {exileAbility === 'hunter' ? '🏹 放逐後獵人開槍' : isMechGunExile() ? '🤖 放逐後機械狼（獵人）發動技能' : '👑 放逐後狼王帶人'}
             </Text>
             <TouchableOpacity
               style={styles.skillCancelBtn}
@@ -2654,7 +2665,7 @@ export default function DayScreen() {
               {bmWolfKingPlayer !== undefined && bmWolfKingResolved && (
                 <View style={[styles.banner, { borderColor: Colors.warning, marginTop: 8 }]}>
                   <Text style={[styles.bannerText, { color: Colors.warning }]}>
-                    👑 狼王（{bmWolfKingPlayer} 號）{
+                    {bmWolfKingViaMech ? '🤖 機械狼（獵人）' : '👑 狼王'}（{bmWolfKingPlayer} 號）{
                       bmWolfKingTarget === null
                         ? '放棄帶人'
                         : resolvedBmWolfKingTarget === undefined
@@ -2683,7 +2694,7 @@ export default function DayScreen() {
                   onPress={() => { setExileAbility(p => p === mode ? 'none' : mode); setExileAbilityTarget(null); }}
                 >
                   <Text style={[styles.abilityBtnText, exileAbility === mode && { color: Colors.warning }]}>
-                    {mode === 'hunter' ? '🏹 獵人開槍' : mode === 'wolfking' ? '👑 狼王帶人' : '😶 白痴翻牌'}
+                    {mode === 'hunter' ? '🏹 獵人開槍' : mode === 'wolfking' ? (isMechGunExile() ? MECH_GUN_TITLE : '👑 狼王帶人') : '😶 白痴翻牌'}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -2703,6 +2714,8 @@ export default function DayScreen() {
             <Text style={[styles.bannerText, { color: Colors.warning }]}>
               {exileAbility === 'idiot'
                 ? `😶  ${exiledPlayer} 號翻牌存活（不失去投票權）`
+                : isMechGunExile()
+                ? (exileAbilityTarget === null ? '🤖 機械狼（獵人）放棄發動技能' : `🤖 機械狼（獵人）帶走 ${exileAbilityTarget} 號`)
                 : exileAbilityTarget === null ? '👑 狼王放棄帶人' : `👑 狼王帶走 ${exileAbilityTarget} 號`}
             </Text>
           </View>
@@ -2866,7 +2879,7 @@ export default function DayScreen() {
       if (dayDeathSkillTarget !== null) {
         appendDayDeathRounds(
           [dayDeathSkillTarget],
-          pendingDayDeathSkill.roleId === 'hunter' ? '獵人開槍' : '狼王帶走',
+          pendingDayDeathSkill.roleId === 'hunter' ? '獵人開槍' : pendingDayDeathSkill.viaMechWolf ? MECH_GUN_CAUSE : '狼王帶走',
         );
       }
       if (pendingDayDeathSkill.player === exiledPlayer) {
@@ -2940,7 +2953,7 @@ export default function DayScreen() {
           );
           if (addedRounds.length > 0) {
             setNightDeathRounds(previous => [...previous, ...addedRounds]);
-            const directCause = pendingNightDeathSkill.roleId === 'hunter' ? '獵人開槍' : '狼王帶走';
+            const directCause = pendingNightDeathSkill.roleId === 'hunter' ? '獵人開槍' : pendingNightDeathSkill.viaMechWolf ? MECH_GUN_CAUSE : '狼王帶走';
             const addedCauses = buildDeathCauseMap(
               addedRounds,
               Object.fromEntries(addedRounds[0].map(player => [player, directCause])),

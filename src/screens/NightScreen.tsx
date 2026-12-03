@@ -12,6 +12,8 @@ import {
   getMagicSwap,
   applyMagicSwapTarget,
   getMechWolfState,
+  getMechWolfCampCheckOverrides,
+  getMechWolfSkillForRole,
   getEffectiveDreamwalkerTarget,
   getActiveNightRoleMembers,
   canAssignNightRolePosition,
@@ -373,6 +375,10 @@ export default function NightScreen() {
         if (wolfTeamIds.has(rid) || rid === 'wild_child') {
           for (const m of (ms ?? [])) result.add(m);
         }
+      }
+      // 機械狼學習生效後，被陣營查驗時顯示所學身分的陣營（學獵人 → 好人）
+      for (const [player, isWolf] of Object.entries(getMechWolfCampCheckOverrides(nightHistory, currentNight, roleMembersMap))) {
+        if (isWolf) result.add(Number(player)); else result.delete(Number(player));
       }
     }
     return [...result];
@@ -1265,6 +1271,7 @@ export default function NightScreen() {
     magicianSwapOnce: ruleOptions.magicianSwapOncePerPlayer,
     deathAbilityStatuses,
     deathAbilityPending: deathAbilityStatusPending,
+    mechWolfGun: roleId === 'mech_wolf' && getMechWolfSkillForRole(mechState.activeRole) === 'gun',
     gravediggerInfo,
     hasLastExile: lastDayExileInfo !== null && lastDayExileInfo !== undefined,
   });

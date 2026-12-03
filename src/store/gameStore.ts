@@ -1436,7 +1436,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     // 夜晚所有角色記錄完畢後，自動計算訓熊師結果（血月封印當晚不計算）
     const nightActions = rawActions.map(a => {
       if (a.roleId === 'bear_tamer' && !isBloodMoonSealed) {
-        return { ...a, bearTamerResult: computeBearTamerResult(a.members, roleMembersMap, playerCardMap, upperDeadPlayers, deadPlayers, totalPlayers, finalMagicSwap) };
+        return { ...a, bearTamerResult: computeBearTamerResult(a.members, roleMembersMap, playerCardMap, upperDeadPlayers, deadPlayers, totalPlayers, finalMagicSwap, getMechWolfCampCheckOverrides(nightHistory, currentNight, roleMembersMap)) };
       }
       return a;
     });
@@ -2137,6 +2137,29 @@ export function getMechWolfDisguisedRole(state: MechWolfState): string {
   return state.activeRole ?? 'mech_wolf';
 }
 
+/** 顯示用名稱：機械狼（學到的角色）；尚未學習或學習未生效則只顯示「機械狼」。 */
+export function getMechWolfLabel(activeRoleId: string | undefined): string {
+  const name = activeRoleId ? ROLES.find(r => r.id === activeRoleId)?.name : undefined;
+  return name ? `機械狼（${name}）` : '機械狼';
+}
+
+/**
+ * 預言家、訓熊師等「陣營查驗」看到機械狼時的陣營：
+ * 未學習（或學習尚未生效）＝狼人陣營；學習生效後＝所學身分的陣營（學獵人 → 好人，學狼 → 狼人）。
+ * 回傳 玩家號碼 → 是否顯示為狼；沒有機械狼或尚未生效時為空物件。
+ */
+export function getMechWolfCampCheckOverrides(
+  nightHistory: NightRecord[],
+  currentNight: number,
+  roleMembersMap: Record<string, number[]>,
+): Record<number, boolean> {
+  const members = roleMembersMap['mech_wolf'] ?? [];
+  const state = getMechWolfState(nightHistory, currentNight);
+  if (members.length === 0 || !state.activeRole) return {};
+  const learnedIsWolf = state.activeRole === 'wild_child' || ROLES.find(r => r.id === state.activeRole)?.team === 'wolf';
+  return Object.fromEntries(members.map(player => [player, learnedIsWolf]));
+}
+
 /** 機械狼是否在本組夜晚行動中具有「死亡時帶人」的槍（學到獵人且已生效）。 */
 export function mechWolfHasGun(actions: NightAction[]): boolean {
   return actions.some(action => action.roleId === 'mech_wolf' && getMechWolfSkillForRole(action.mechWolfActiveRole) === 'gun');
@@ -2393,6 +2416,8 @@ export type DeathTiming = 'night' | 'day';
 export interface DeathSkillTrigger {
   player: number;
   roleId: 'hunter' | 'wolf_king';
+  /** 機械狼學到獵人而發動的槍（流程沿用 wolf_king，畫面顯示「機械狼（獵人）」） */
+  viaMechWolf?: boolean;
 }
 
 function hasActiveMummySeal(
@@ -2664,8 +2689,8 @@ export function getNightDeathCauseMap(
     if (action.roleId === 'tengu') action.tenguKillTargets?.forEach(target => addTarget(target, '天狗刀'));
     if (action.roleId === 'fire_wolf') addTarget(action.fireWolfKillTarget, '火狼刀');
     if (action.roleId === 'mech_wolf') {
-      addTarget(action.mechWolfKillTarget, '機械狼穿盾刀');
-      addTarget(action.mechWolfPoisonTarget, '機械狼毒藥');
+      addTarget(action.mechWolfKillTarget, `${getMechWolfLabel(action.mechWolfActiveRole)}穿盾刀`);
+      addTarget(action.mechWolfPoisonTarget, `${getMechWolfLabel(action.mechWolfActiveRole)}毒藥`);
     }
     if (action.roleId === 'gargoyle') addTarget(action.gargoyleTarget, '石像鬼偷襲');
     if (action.roleId === 'anubis') action.anubisTargets?.forEach(target => addTarget(target, '阿努比斯天秤'));
@@ -2715,7 +2740,7 @@ export function getNightDeathCauseMap(
     effectiveWolfKill === effectiveWitchSave &&
     firstRound.includes(effectiveWolfKill)
   ) {
-    appendDeathCause(causes, effectiveWolfKill, '機械守護與解藥同時使用');
+    appendDeathCause(causes, effectiveWolfKill, `${getMechWolfLabel(mechWolfAction?.mechWolfActiveRole)}守護與解藥同時使用`);
   }
   const effectiveWitchPoison = applyMagicSwapTarget(
     actions.find(action => action.roleId === 'witch')?.poisonTarget,
@@ -2727,7 +2752,7 @@ export function getNightDeathCauseMap(
     effectiveWitchPoison === effectiveMechProtect
   ) {
     actions.find(action => action.roleId === 'witch')?.members.forEach(player => {
-      if (firstRound.includes(player)) appendDeathCause(causes, player, '機械狼反彈毒藥');
+      if (firstRound.includes(player)) appendDeathCause(causes, player, `${getMechWolfLabel(mechWolfAction?.mechWolfActiveRole)}反彈毒藥`);
     });
   }
 
@@ -2874,7 +2899,7 @@ export function getDeathSkillTriggers(
     }
     // 機械狼學到獵人：比照狼王帶人流程（被毒、攝夢連帶等限制相同）
     if (roleId === 'mech_wolf' && mechWolfHasGun(actions) && !poisonTargets.has(player) && !sealedByDreamwalker) {
-      triggers.push({ player, roleId: 'wolf_king' });
+      triggers.push({ player, roleId: 'wolf_king', viaMechWolf: true });
     }
   }
   return triggers;
@@ -3338,11 +3363,14 @@ export function computeBearTamerResult(
   deadPlayers: number[],
   totalPlayers: number,
   magicSwap?: [number, number],
+  campOverrides: Record<number, boolean> = {},
 ): 'growl' | 'silent' {
   if (!bearTamerMembers.length || totalPlayers < 2) return 'silent';
   const wolfTeamIds = new Set(ROLES.filter(r => r.team === 'wolf').map(r => r.id));
   const isAlive = (p: number) => !deadPlayers.includes(p);
   const checkIsWolf = (p: number): boolean => {
+    // 機械狼學習生效後，陣營依所學身分（與預言家查驗一致）
+    if (campOverrides[p] !== undefined) return campOverrides[p];
     const cards = playerCardMap[p];
     if (cards) {
       const activeRole = upperDeadPlayers.includes(p) ? cards.lower : cards.upper;
@@ -3523,6 +3551,7 @@ export function buildNightSummary(
       }
       case 'mech_wolf': {
         const roleNameOf = (id?: string) => ROLES.find(item => item.id === id)?.name ?? id ?? '未知角色';
+        const mechLabel = `${role.emoji} ${getMechWolfLabel(a.mechWolfActiveRole)}${who}`;
         const actionsTaken: string[] = [];
         if (a.mechWolfLearnTarget !== undefined) {
           actionsTaken.push(`學習 ${fmt(a.mechWolfLearnTarget)}：${roleNameOf(a.mechWolfLearnRole)}（下一晚生效）`);
@@ -3538,7 +3567,7 @@ export function buildNightSummary(
         }
         if (a.mechWolfPoisonTarget !== undefined) actionsTaken.push(`毒藥毒 ${fmt(a.mechWolfPoisonTarget)}`);
         if (a.mechWolfKillTarget !== undefined) actionsTaken.push(`穿盾刀 ${fmt(a.mechWolfKillTarget)}`);
-        lines.push(`${role.emoji} ${role.name}${who} → ${actionsTaken.join('；') || '未發動技能'}`);
+        lines.push(`${mechLabel} → ${actionsTaken.join('；') || '未發動技能'}`);
         break;
       }
       case 'shaman':

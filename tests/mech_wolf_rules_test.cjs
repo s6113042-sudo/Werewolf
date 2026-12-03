@@ -26,7 +26,11 @@ const {
   getMechWolfState,
   getMechWolfDisguisedRole,
   getWolfNightParticipants,
+  getMechWolfLabel,
+  getMechWolfCampCheckOverrides,
+  computeBearTamerResult,
 } = require('../src/store/gameStore.ts');
+const { getNightNarration } = require('../src/utils/nightNarration.ts');
 
 const tests = [];
 function expectEqual(name, actual, expected) {
@@ -106,7 +110,7 @@ expectEqual('mech protect reflects witch poison (reflect mode) → witch dies', 
 expectEqual('reflected poison recorded as death cause', getNightDeathCauseMap([[4]], [
   { roleId: 'mech_wolf', members: [3], mechWolfActiveRole: 'guard', mechWolfProtectTarget: 6, mechWolfReflectPoison: true },
   { roleId: 'witch', members: [4], poisonTarget: 6 },
-], roles)[4], '機械狼反彈毒藥');
+], roles)[4], '機械狼（守衛）反彈毒藥');
 
 // ── 穿盾刀 ──
 expectEqual('pierce kill ignores guard', deaths([
@@ -138,7 +142,7 @@ expectEqual('mech poisoned hunter cannot shoot', getDeathSkillTriggers([[7]], 'n
 expectEqual('mech wolf with gun triggers wolf_king style shot on night death', getDeathSkillTriggers([[3]], 'night', [
   { roleId: 'werewolf', members: [1], killTarget: 3 },
   { roleId: 'mech_wolf', members: [3], mechWolfActiveRole: 'hunter' },
-], roles), [{ player: 3, roleId: 'wolf_king' }]);
+], roles), [{ player: 3, roleId: 'wolf_king', viaMechWolf: true }]);
 expectEqual('mech wolf without gun has no death skill', getDeathSkillTriggers([[3]], 'night', [
   { roleId: 'werewolf', members: [1], killTarget: 3 },
   { roleId: 'mech_wolf', members: [3], mechWolfActiveRole: 'villager' },
@@ -147,6 +151,34 @@ expectEqual('poisoned mech wolf with gun cannot shoot', getDeathSkillTriggers([[
   { roleId: 'mech_wolf', members: [3], mechWolfActiveRole: 'hunter' },
   { roleId: 'witch', members: [4], poisonTarget: 3 },
 ], roles), []);
+
+// ── 顯示名稱：機械狼（學到的角色） ──
+expectEqual('label with / without learned role', [getMechWolfLabel('hunter'), getMechWolfLabel(undefined)], ['機械狼（獵人）', '機械狼']);
+expectEqual('poison cause shows learned role', getNightDeathCauseMap([[7]], [
+  { roleId: 'mech_wolf', members: [3], mechWolfActiveRole: 'witch', mechWolfPoisonTarget: 7 },
+], roles)[7], '機械狼（女巫）毒藥');
+expectEqual('pierce cause shows learned role', getNightDeathCauseMap([[6]], [
+  { roleId: 'mech_wolf', members: [3], mechWolfActiveRole: 'werewolf', mechWolfKillTarget: 6 },
+], roles)[6], '機械狼（狼人）穿盾刀');
+expectEqual('night summary shows 機械狼（學到角色） for skill use', buildNightSummary([
+  { roleId: 'mech_wolf', members: [3], mechWolfActiveRole: 'guard', mechWolfProtectTarget: 6 },
+], roles)[0].includes('機械狼（守衛）'), true);
+
+// ── 預言家／訓熊師查驗機械狼：學習生效後顯示所學身分的陣營 ──
+const learnedHunter = [{ nightNumber: 1, actions: [{ roleId: 'mech_wolf', members: [3], mechWolfLearnTarget: 5, mechWolfLearnRole: 'hunter' }], summary: [] }];
+const learnedWolf = [{ nightNumber: 1, actions: [{ roleId: 'mech_wolf', members: [3], mechWolfLearnTarget: 1, mechWolfLearnRole: 'werewolf' }], summary: [] }];
+expectEqual('before learning: no override (wolf camp as usual)', getMechWolfCampCheckOverrides([], 2, { mech_wolf: [3] }), {});
+expectEqual('learn night itself: not yet active → no override', getMechWolfCampCheckOverrides(learnedHunter, 1, { mech_wolf: [3] }), {});
+expectEqual('learned hunter, next night → good camp', getMechWolfCampCheckOverrides(learnedHunter, 2, { mech_wolf: [3] }), { 3: false });
+expectEqual('learned wolf, next night → wolf camp', getMechWolfCampCheckOverrides(learnedWolf, 2, { mech_wolf: [3] }), { 3: true });
+const tamerRoles = { bear_tamer: [2], mech_wolf: [3], villager: [1, 4] };
+expectEqual('bear tamer growls at unlearned mech wolf', computeBearTamerResult([2], tamerRoles, {}, [], [], 4), 'growl');
+expectEqual('bear tamer silent when neighbor mech wolf learned hunter', computeBearTamerResult([2], tamerRoles, {}, [], [], 4, undefined, { 3: false }), 'silent');
+expectEqual('bear tamer growls when mech wolf learned wolf', computeBearTamerResult([2], tamerRoles, {}, [], [], 4, undefined, { 3: true }), 'growl');
+
+// ── 口白：機械狼學到獵人 ──
+const mechNarr = getNightNarration('mech_wolf', { mechWolfGun: true }).stages.action.join('');
+expectEqual('mech narration with gun mentions skill activation', mechNarr.includes('發動技能') && !mechNarr.includes('帶人') && !mechNarr.includes('開槍'), true);
 
 // ── 夜晚紀錄 ──
 expectEqual('night summary shows learning', buildNightSummary([

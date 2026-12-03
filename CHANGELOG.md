@@ -12,6 +12,12 @@ Android `versionCode` 目前仍為 `2`，與既有 `v1.0.1` APK 發布一致。�
 
 舊有 Git 標籤 `v1.0.1` 是改用本規則之前的發布，不納入此編號序列。
 
+## V0.1.004（2026-12-04）
+
+- 角色設定頁拉開清單與已選角色底欄的間距，並補上安全區，避免最後一列貼齊底欄、系統手勢條擋住按鈕。
+- 來源：[PR #9](https://github.com/s6113042-sudo/Werewolf/pull/9)
+- 作者：Honeycake_Werewolf（agent）
+
 ## V0.1.003（2026-12-04）
 
 - 新增 GitHub Actions workflow，在每次開或更新 PR、以及推上 `main` 時自動跑 TypeScript 型別檢查；`package.json` 新增 `typecheck` 腳本。

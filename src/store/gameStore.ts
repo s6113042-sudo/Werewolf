@@ -3097,9 +3097,10 @@ export function computeNightDeaths(
       addKnife(t);
     }
 
-    // 大灰狼追刀：算一刀（守衛可擋；與狼刀同目標時「刀穿」，解藥救不了）
+    // 大灰狼追刀：算一刀，守衛可擋。與狼刀同一目標時不疊成兩刀（守衛或解藥任一都可以救，沒有刀穿）
     if (a.roleId === 'big_gray_wolf' && a.bigGrayWolfKillTarget !== undefined) {
-      addKnife(applyMagicSwapTarget(a.bigGrayWolfKillTarget, magicSwap)!);
+      const grayKill = applyMagicSwapTarget(a.bigGrayWolfKillTarget, magicSwap)!;
+      if (grayKill !== wolfKill) addKnife(grayKill);
     }
 
     if (a.roleId === 'blind_swordsman') {

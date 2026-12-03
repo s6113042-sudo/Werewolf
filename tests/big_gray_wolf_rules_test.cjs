@@ -83,15 +83,21 @@ expectEqual('antidote on the normal kill target does not save a different pierce
   { roleId: 'big_gray_wolf', members: [3], bigGrayWolfKillTarget: 6 },
   { roleId: 'witch', members: [4], saveTarget: 7 },
 ], roles), [6]);
-expectEqual('same target knifed twice: antidote cannot save (刀穿)', deaths([
+expectEqual('same target: antidote can save both wolf kill and 追刀 (no 刀穿)', deaths([
   { roleId: 'werewolf', members: [1], killTarget: 6 },
   { roleId: 'big_gray_wolf', members: [3], bigGrayWolfKillTarget: 6 },
   { roleId: 'witch', members: [4], saveTarget: 6 },
-], roles), [6]);
-expectEqual('same target knifed twice: guard cannot save (刀穿)', deaths([
+], roles), []);
+expectEqual('same target: guard can save both wolf kill and 追刀 (no 刀穿)', deaths([
   { roleId: 'werewolf', members: [1], killTarget: 6 },
   { roleId: 'big_gray_wolf', members: [3], bigGrayWolfKillTarget: 6 },
   { roleId: 'guard', members: [5], protectTarget: 6 },
+], roles), []);
+expectEqual('same target: guard + antidote still 奶穿', deaths([
+  { roleId: 'werewolf', members: [1], killTarget: 6 },
+  { roleId: 'big_gray_wolf', members: [3], bigGrayWolfKillTarget: 6 },
+  { roleId: 'guard', members: [5], protectTarget: 6 },
+  { roleId: 'witch', members: [4], saveTarget: 6 },
 ], roles), [6]);
 expectEqual('pierce death cause label', getNightDeathCauseMap([[6]], [
   { roleId: 'big_gray_wolf', members: [3], bigGrayWolfKillTarget: 6 },

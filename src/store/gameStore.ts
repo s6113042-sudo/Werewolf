@@ -67,6 +67,7 @@ export interface NightAction {
   monkVoteTarget?: number;
   invalidatedByFireWolf?: boolean;
   invalidatedPlayers?: number[];
+  tricksterForcedSkip?: boolean;   // 詭術師被迫跳過（已死、被封印、沒有足夠合法目標）
 }
 
 export interface NightRecord {
@@ -2143,10 +2144,6 @@ export function resolveTricksterExile(voted: number, actions: NightAction[]): nu
   return applyMagicSwapTarget(voted, getTricksterExileSwap(actions))!;
 }
 
-function nightHadTrickster(night: NightRecord): boolean {
-  return night.actions.some(action => action.roleId === 'trickster');
-}
-
 /** 詭術師已換過的號碼（失效的交換不計入），只看 currentNight 之前的夜晚 */
 export function getTricksterSwappedPlayers(nightHistory: NightRecord[], currentNight?: number): number[] {
   return uniqueNums(
@@ -2161,13 +2158,17 @@ export function getTricksterSwappedPlayers(nightHistory: NightRecord[], currentN
 }
 
 /**
- * 詭術師上一晚是否空過（上一晚有詭術師步驟但沒有交換，或交換失效）。
- * 為 true 時本晚必須交換。上一晚沒有詭術師步驟（例如詭術師已死）則視為沒有空過。
+ * 詭術師上一晚是否「自願空過」：上一晚有詭術師步驟、沒有交換，而且不是被迫跳過。
+ * 為 true 時本晚必須交換。
+ * 不算自願空過：上一晚沒有詭術師步驟、被迫跳過（已死、被封印、沒有足夠合法目標）、
+ * 交換後因與魔術師交換同一對而失效（有嘗試交換）。
  */
 export function didTricksterSkipPreviousNight(nightHistory: NightRecord[], currentNight: number): boolean {
   const previous = nightHistory.find(night => night.nightNumber === currentNight - 1);
-  if (!previous || !nightHadTrickster(previous)) return false;
-  return getTricksterExileSwap(previous.actions) === undefined;
+  if (!previous) return false;
+  const action = previous.actions.find(a => a.roleId === 'trickster');
+  if (!action || action.tricksterForcedSkip) return false;
+  return action.tricksterSwap?.length !== 2;
 }
 
 export function applyMagicSwapTarget(target: number | undefined, magicSwap?: [number, number]): number | undefined {
@@ -3721,7 +3722,7 @@ export function buildNightSummary(
         if (a.tricksterSwap)
           lines.push(`${role.emoji} ${role.name}${who} → 交換 ${fmt(a.tricksterSwap[0])} ↔ ${fmt(a.tricksterSwap[1])}（只影響白天放逐）${areSwapRolesCancelled(actions) ? '（與魔術師交換相同，失效）' : ''}`);
         else
-          lines.push(`${role.emoji} ${role.name}${who} → 空過`);
+          lines.push(`${role.emoji} ${role.name}${who} → ${a.tricksterForcedSkip ? '被迫跳過（不算空過）' : '空過'}`);
         break;
       case 'thief':
         lines.push(`${role.emoji} ${role.name}${who} → ${a.thiefRole ? `選擇：${ROLES.find(r => r.id === a.thiefRole)?.name ?? a.thiefRole}` : '未選牌'}`);

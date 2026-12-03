@@ -11,6 +11,8 @@ import {
   useGameStore,
   computeNightDeaths,
   getMagicSwap,
+  getTricksterExileSwap,
+  resolveTricksterExile,
   applyMagicSwapTarget,
   getPreviousDreamwalkerTarget,
   resolveDreamwalkerCarryDeaths,
@@ -367,6 +369,12 @@ export default function DayScreen() {
 
   // Step 3: exile (null=未選, undefined=流票, number=放逐對象)
   const [exiledPlayer, setExiledPlayer] = useState<number | null | undefined>(null);
+  // 詭術師：exiledPlayer 是白天投票選出的人；實際被放逐的人可能因詭術師交換而變成另一人
+  const tricksterExileSwap = getTricksterExileSwap(nightActions);
+  const resolvedExiledPlayer: number | null | undefined =
+    typeof exiledPlayer === 'number' ? resolveTricksterExile(exiledPlayer, nightActions) : exiledPlayer;
+  const tricksterExileRedirected =
+    typeof exiledPlayer === 'number' && resolvedExiledPlayer !== exiledPlayer;
   const [monkVoteMode, setMonkVoteMode] = useState(false);
 
   // Step 4: badge handover when sheriff is exiled
@@ -842,7 +850,7 @@ export default function DayScreen() {
   const bishopDiedNight = currentBishopHolder !== null &&
     nightChainDeaths.includes(currentBishopHolder) && !bishopResolved && !bishopSealedByNightDreamwalker;
   const bishopDiedExile = currentBishopHolder !== null &&
-    typeof exiledPlayer === 'number' && exiledPlayer === currentBishopHolder && !bishopResolved;
+    typeof resolvedExiledPlayer === 'number' && resolvedExiledPlayer === currentBishopHolder && !bishopResolved;
   const bishopLastWords = bishopInGame && currentBishopHolder !== null &&
     lastWordsPlayer === currentBishopHolder && !bishopResolved;
   const bishopDiedDayChain = bishopInGame && currentBishopHolder !== null &&
@@ -858,15 +866,15 @@ export default function DayScreen() {
 
   // 白痴第一次被票逐自動翻牌存活（強制，非選填）
   useEffect(() => {
-    if (step !== 4 || typeof exiledPlayer !== 'number') return;
+    if (step !== 4 || typeof resolvedExiledPlayer !== 'number') return;
     if (exileAbilityResolved || exileAbility !== 'none') return;
-    if (idiotFlippedPlayers.includes(exiledPlayer)) return;
-    const isIdiot = getActiveDayRole(exiledPlayer) === 'idiot';
+    if (idiotFlippedPlayers.includes(resolvedExiledPlayer)) return;
+    const isIdiot = getActiveDayRole(resolvedExiledPlayer) === 'idiot';
     if (isIdiot) {
       setExileAbility('idiot');
       setExileAbilityResolved(true);
     }
-  }, [step, exiledPlayer]);
+  }, [step, exiledPlayer, resolvedExiledPlayer]);
 
   // 血月延後死亡仍屬夜晚死亡，沿用夜晚的毒殺、木乃伊封印等技能判定。
   const bloodMoonDeathSkillTriggers = delayedDeathAnnouncementRequired
@@ -964,8 +972,8 @@ export default function DayScreen() {
         )
       : previewDeathState;
     const previewIdiotFlipped =
-      exileAbilityResolved && exileAbility === 'idiot' && typeof exiledPlayer === 'number'
-        ? [...new Set([...idiotFlippedPlayers, exiledPlayer])]
+      exileAbilityResolved && exileAbility === 'idiot' && typeof resolvedExiledPlayer === 'number'
+        ? [...new Set([...idiotFlippedPlayers, resolvedExiledPlayer])]
         : idiotFlippedPlayers;
     return computeWinResult({
       gameMode,
@@ -1092,8 +1100,8 @@ export default function DayScreen() {
   const MECH_GUN_TITLE = '🤖 機械狼（獵人）發動技能';
   const MECH_GUN_CAUSE = '機械狼（獵人）發動技能';
   const isMechGunExile = (): boolean =>
-    typeof exiledPlayer === 'number' &&
-    getActiveDayRole(exiledPlayer) === 'mech_wolf' &&
+    typeof resolvedExiledPlayer === 'number' &&
+    getActiveDayRole(resolvedExiledPlayer) === 'mech_wolf' &&
     getMechWolfSkillForRole(getMechWolfState(nightHistory, currentNight).activeRole) === 'gun';
 
   const selfDestructEndsDay = (n: number): boolean => {
@@ -2348,7 +2356,7 @@ export default function DayScreen() {
   // ── Step 4: 放逐結果 + 警徽處理 + 特殊技能 ───────────────────────────
   const renderResult = () => {
     const noVote       = exiledPlayer === undefined;
-    const sheriffExiled = !noVote && typeof exiledPlayer === 'number' && exiledPlayer === localSheriff;
+    const sheriffExiled = !noVote && typeof resolvedExiledPlayer === 'number' && resolvedExiledPlayer === localSheriff;
     const sheriffKilledByDayChain =
       localSheriff !== null &&
       dayChainDeaths.includes(localSheriff) &&
@@ -2360,7 +2368,7 @@ export default function DayScreen() {
       !sheriffExiled &&
       !sheriffKilledByDayChain;
     const resultSheriffDeathPlayer = sheriffExiled
-      ? exiledPlayer as number
+      ? resolvedExiledPlayer as number
       : sheriffKilledByDayChain
       ? localSheriff
       : sheriffKilledByBloodMoon
@@ -2372,16 +2380,16 @@ export default function DayScreen() {
       !(sheriffExiled && isIdiotFlip) &&
       !exileBadgeResolved;
     const targetNums   = aliveNums.filter(p =>
-      !completeDelayedNightDeaths.includes(p) && (isIdiotFlip || p !== exiledPlayer)
+      !completeDelayedNightDeaths.includes(p) && (isIdiotFlip || p !== resolvedExiledPlayer)
     );
     const canSelectExileAbilityTarget = (player: number) => targetNums.includes(player);
 
     const exileAbilityModes: ExileAbility[] = (() => {
-      if (noVote || typeof exiledPlayer !== 'number') return [];
-      const alreadyFlipped = idiotFlippedPlayers.includes(exiledPlayer);
-      if (dayChainDeaths.includes(exiledPlayer)) return [];
+      if (noVote || typeof resolvedExiledPlayer !== 'number') return [];
+      const alreadyFlipped = idiotFlippedPlayers.includes(resolvedExiledPlayer);
+      if (dayChainDeaths.includes(resolvedExiledPlayer)) return [];
       const modes: ExileAbility[] = [];
-      const role = getActiveDayRole(exiledPlayer);
+      const role = getActiveDayRole(resolvedExiledPlayer);
       if (role === 'hunter') modes.push('hunter');
       if (role === 'wolf_king') modes.push('wolfking');
       // 機械狼學到獵人（已生效）：被放逐時比照狼王帶人
@@ -2396,7 +2404,7 @@ export default function DayScreen() {
       if (deadPlayers.includes(p)) return false;
       if (resolvedDayDeaths.includes(p)) return false;
       if (completeDelayedNightDeaths.includes(p)) return false;
-      if (typeof exiledPlayer === 'number' && p === exiledPlayer) return false;
+      if (typeof resolvedExiledPlayer === 'number' && p === resolvedExiledPlayer) return false;
       return true;
     });
     const canSelectBloodMoonTarget = (player: number) => bloodMoonCandidates.includes(player);
@@ -2513,6 +2521,13 @@ export default function DayScreen() {
       return (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollPad}>
           {renderVoteHeader('')}
+          {tricksterExileRedirected && (
+            <View style={[styles.banner, { borderColor: '#e91e63' }]}>
+              <Text style={[styles.bannerText, { color: '#e91e63' }]}>
+                🃏 詭術師交換：投票 {exiledPlayer} 號 → 實際放逐 {resolvedExiledPlayer} 號
+              </Text>
+            </View>
+          )}
           {renderDeathRoundDetails(voteDeathRounds, 'result-day-chain')}
           {voteDeathRounds.length === 0 && (
             <View style={[styles.banner, styles.bannerNeutral]}>
@@ -2527,7 +2542,7 @@ export default function DayScreen() {
     }
 
     const voteSheriffDeathPlayer = sheriffExiled
-      ? exiledPlayer as number
+      ? resolvedExiledPlayer as number
       : sheriffKilledByDayChain
       ? localSheriff
       : null;
@@ -2720,7 +2735,7 @@ export default function DayScreen() {
 
             {exileAbility === 'idiot' && (
               <TouchableOpacity style={styles.confirmBtn} onPress={() => setExileAbilityResolved(true)}>
-                <Text style={styles.confirmBtnText}>確認：{exiledPlayer} 號翻牌存活，不失去投票權</Text>
+                <Text style={styles.confirmBtnText}>確認：{resolvedExiledPlayer} 號翻牌存活，不失去投票權</Text>
               </TouchableOpacity>
             )}
 
@@ -2731,13 +2746,20 @@ export default function DayScreen() {
           <View style={[styles.banner, { borderColor: Colors.warning }]}>
             <Text style={[styles.bannerText, { color: Colors.warning }]}>
               {exileAbility === 'idiot'
-                ? `😶  ${exiledPlayer} 號翻牌存活（不失去投票權）`
+                ? `😶  ${resolvedExiledPlayer} 號翻牌存活（不失去投票權）`
                 : isMechGunExile()
                 ? (exileAbilityTarget === null ? '🤖 機械狼（獵人）放棄發動技能' : `🤖 機械狼（獵人）帶走 ${exileAbilityTarget} 號`)
                 : exileAbilityTarget === null ? '👑 狼王放棄帶人' : `👑 狼王帶走 ${exileAbilityTarget} 號`}
             </Text>
           </View>
         )}
+          {tricksterExileRedirected && step === 4 && (
+            <View style={[styles.banner, { borderColor: '#e91e63' }]}>
+              <Text style={[styles.bannerText, { color: '#e91e63' }]}>
+                🃏 詭術師交換：投票 {exiledPlayer} 號 → 實際放逐 {resolvedExiledPlayer} 號
+              </Text>
+            </View>
+          )}
           {!needsResultDayDeathAnnouncement && renderDeathRoundDetails(voteDeathRounds, 'day-chain')}
 
         {/* 主教：放逐時觸發查驗傳承 */}
@@ -2818,7 +2840,7 @@ export default function DayScreen() {
       exileKills.push(exileAbilityTarget);
     }
     let finalSheriff = localSheriff;
-    const sheriffExiledNow = typeof exiledPlayer === 'number' && exiledPlayer === localSheriff;
+    const sheriffExiledNow = typeof resolvedExiledPlayer === 'number' && resolvedExiledPlayer === localSheriff;
     const sheriffKilledInDayChain = localSheriff !== null && dayChainDeaths.includes(localSheriff);
     const sheriffKilledInDelayedNight = delayedDeathAnnouncementRequired &&
       localSheriff !== null && completeDelayedNightDeaths.includes(localSheriff);
@@ -2841,7 +2863,7 @@ export default function DayScreen() {
   };
 
   const sheriffExiledAtResult =
-    typeof exiledPlayer === 'number' && exiledPlayer === localSheriff;
+    typeof resolvedExiledPlayer === 'number' && resolvedExiledPlayer === localSheriff;
   const sheriffKilledAtResult =
     localSheriff !== null &&
     (dayChainDeaths.includes(localSheriff) ||
@@ -2863,10 +2885,10 @@ export default function DayScreen() {
   const resultAbilityPending =
     !exileAbilityResolved && (exileAbility === 'hunter' || exileAbility === 'wolfking');
   const resultIdiotPending =
-    typeof exiledPlayer === 'number' &&
-    !idiotFlippedPlayers.includes(exiledPlayer) &&
+    typeof resolvedExiledPlayer === 'number' &&
+    !idiotFlippedPlayers.includes(resolvedExiledPlayer) &&
     !exileAbilityResolved &&
-    getActiveDayRole(exiledPlayer) === 'idiot';
+    getActiveDayRole(resolvedExiledPlayer) === 'idiot';
   const resultFlowComplete =
     step === 4 &&
     resultDayDeathsAnnounced &&
@@ -2900,7 +2922,7 @@ export default function DayScreen() {
           pendingDayDeathSkill.roleId === 'hunter' ? '獵人開槍' : pendingDayDeathSkill.viaMechWolf ? MECH_GUN_CAUSE : '狼王帶走',
         );
       }
-      if (pendingDayDeathSkill.player === exiledPlayer) {
+      if (pendingDayDeathSkill.player === resolvedExiledPlayer) {
         setExileAbility(pendingDayDeathSkill.roleId === 'hunter' ? 'hunter' : 'wolfking');
         setExileAbilityTarget(dayDeathSkillTarget);
         setExileAbilityResolved(true);
@@ -3029,9 +3051,12 @@ export default function DayScreen() {
       return;
     }
     if (step === 3) {
-      if (typeof exiledPlayer === 'number') {
-        const activeRole = getActiveDayRole(exiledPlayer);
-        if (activeRole !== 'idiot') appendDayDeathRounds([exiledPlayer], '投票放逐');
+      if (typeof resolvedExiledPlayer === 'number') {
+        const activeRole = getActiveDayRole(resolvedExiledPlayer);
+        if (activeRole !== 'idiot') appendDayDeathRounds(
+          [resolvedExiledPlayer],
+          tricksterExileRedirected ? `投票放逐（詭術師交換：投票 ${exiledPlayer} 號 → 實際放逐 ${resolvedExiledPlayer} 號）` : '投票放逐',
+        );
       }
       setStep(4);
       return;
@@ -3098,7 +3123,7 @@ export default function DayScreen() {
     if (step === 4) {
       const noVote = exiledPlayer === undefined;
       const isIdiotFlip = exileAbilityResolved && exileAbility === 'idiot';
-      const sheriffExiled = !noVote && typeof exiledPlayer === 'number' && exiledPlayer === localSheriff;
+      const sheriffExiled = !noVote && typeof resolvedExiledPlayer === 'number' && resolvedExiledPlayer === localSheriff;
       const sheriffKilledInDayChain = localSheriff !== null && dayChainDeaths.includes(localSheriff);
       const sheriffKilledInDelayedNight = delayedDeathAnnouncementRequired &&
         localSheriff !== null && completeDelayedNightDeaths.includes(localSheriff);

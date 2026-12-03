@@ -36,7 +36,7 @@ Android `versionCode` 目前仍為 `2`，與既有 `v1.0.1` APK 發布一致。�
 
 ## V0.1.007（2026-12-04）
 
-- 還原 `RULES.md` 至 v0.1.003 的內容，移除 agent 在 PR #7 寫入的通靈師章節、互動說明與夜晚順序表更正。`RULES.md` 屬朋友的文件，依 Leo 要求不再由我們修改；規則說明維持在 `RULES_GROK.md`。
+- 還原 `RULES.md` 至 v0.1.003 的內容，移除 agent 在 PR #7 寫入的通靈師章節、互動說明與夜晚順序表更正。`RULES.md` 屬 as87878721-hue 的文件，依 Leo 要求不再由我們修改；規則說明維持在 `RULES_GROK.md`。
 - 來源：[PR #14](https://github.com/s6113042-sudo/Werewolf/pull/14)
 - 作者：Honeycake_Werewolf（agent，依 Leo 要求）
 

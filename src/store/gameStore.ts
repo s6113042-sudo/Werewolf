@@ -42,6 +42,7 @@ export interface NightAction {
   witchHunterTarget?: number;
   tenguKillTargets?: number[];
   magicianSwap?: [number, number];
+  tricksterSwap?: [number, number];   // 詭術師交換（只影響當天白天放逐）
   sharpshooterDeclared?: boolean;
   sharpshooterTarget?: number;
   thiefRole?: string;
@@ -66,6 +67,7 @@ export interface NightAction {
   monkVoteTarget?: number;
   invalidatedByFireWolf?: boolean;
   invalidatedPlayers?: number[];
+  tricksterForcedSkip?: boolean;   // 詭術師被迫跳過（已死、被封印、沒有足夠合法目標）
 }
 
 export interface NightRecord {
@@ -1080,7 +1082,8 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     const isBloodMoonSealed =
       ruleOptions.bloodMoonMode === 'day_explode' &&
       bloodMoonSealedNight === currentNight;
-    const sanitizedAction = sanitizeBloodMoonSealedAction(
+    const sanitizedAction = sanitizeTricksterAction(
+      sanitizeBloodMoonSealedAction(
       sanitizeMagicianAction(
         sanitizeWitchHunterAction(
           sanitizeDreamwalkerAction(action),
@@ -1092,6 +1095,9 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
         currentNight,
       ),
       isBloodMoonSealed,
+      ),
+      nightHistory,
+      currentNight,
     );
     let updated = [...nightActions];
     updated[currentStep] = sanitizedAction;
@@ -1723,7 +1729,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   setMonkVoteTarget: (player) => set({ monkVoteTarget: player }),
   setMonkVoteCard: (card) => set({ monkVoteCard: card }),
 
-  endDay: ({ exiledPlayer, isIdiotFlip = false, nightChainDeaths, dayKills = [], deathCauses = {} }) => {
+  endDay: ({ exiledPlayer: votedExiledPlayer, isIdiotFlip = false, nightChainDeaths, dayKills = [], deathCauses = {} }) => {
     const dayCommitSnapshot = createPhaseTransitionSnapshot(get());
     const {
       nightActions, deadPlayers, upperDeadPlayers, gameMode,
@@ -1732,6 +1738,10 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       singleWinRule, selectedRoles, goldenBabyPlayers, fireWolfBurnedPlayers, fireWolfBurnRecords,
       currentNight, ruleOptions, bloodMoonSealedNight,
     } = get();
+    // 詭術師：白天投票選出的人若與另一人被交換號碼，實際被放逐的是另一人
+    const exiledPlayer = typeof votedExiledPlayer === 'number'
+      ? resolveTricksterExile(votedExiledPlayer, nightActions)
+      : votedExiledPlayer;
     const prevDreamwalkerTarget = getPreviousDreamwalkerTarget(nightHistory, currentNight);
     const computedNightDeaths = computeNightDeaths(nightActions, roleMembersMap, playerCardMap, upperDeadPlayers, prevDreamwalkerTarget, cupidLovers, gameMode, true, slaveTraderSlaves, fireWolfBurnRecords, ruleOptions.gargoyleMode);
     const nightDeaths = [...new Set(nightChainDeaths ?? computedNightDeaths)];
@@ -2097,8 +2107,68 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
 
 function fmt(n: number) { return `${n}號`; }
 
-export function getMagicSwap(actions: NightAction[]): [number, number] | undefined {
+/** 兩組交換是否為完全相同的兩人（不分先後） */
+export function isSameSwapPair(a?: [number, number], b?: [number, number]): boolean {
+  if (!a || !b || a.length !== 2 || b.length !== 2) return false;
+  return (a[0] === b[0] && a[1] === b[1]) || (a[0] === b[1] && a[1] === b[0]);
+}
+
+function rawMagicianSwap(actions: NightAction[]): [number, number] | undefined {
   return actions.find(a => a.roleId === 'magician')?.magicianSwap;
+}
+
+function rawTricksterSwap(actions: NightAction[]): [number, number] | undefined {
+  return actions.find(a => a.roleId === 'trickster')?.tricksterSwap;
+}
+
+/** 詭術師與魔術師同一晚交換完全相同的兩人 → 兩邊交換都失效 */
+export function areSwapRolesCancelled(actions: NightAction[]): boolean {
+  return isSameSwapPair(rawMagicianSwap(actions), rawTricksterSwap(actions));
+}
+
+/** 當晚有效的魔術師交換（與詭術師完全相同時失效） */
+export function getMagicSwap(actions: NightAction[]): [number, number] | undefined {
+  if (areSwapRolesCancelled(actions)) return undefined;
+  return rawMagicianSwap(actions);
+}
+
+/** 當晚有效的詭術師交換（只影響當天白天放逐；與魔術師完全相同時失效） */
+export function getTricksterExileSwap(actions: NightAction[]): [number, number] | undefined {
+  if (areSwapRolesCancelled(actions)) return undefined;
+  const swap = rawTricksterSwap(actions);
+  return swap?.length === 2 ? swap : undefined;
+}
+
+/** 白天投票選出的放逐者 → 實際被放逐的人（詭術師交換） */
+export function resolveTricksterExile(voted: number, actions: NightAction[]): number {
+  return applyMagicSwapTarget(voted, getTricksterExileSwap(actions))!;
+}
+
+/** 詭術師已換過的號碼（失效的交換不計入），只看 currentNight 之前的夜晚 */
+export function getTricksterSwappedPlayers(nightHistory: NightRecord[], currentNight?: number): number[] {
+  return uniqueNums(
+    nightHistory
+      .filter(night => currentNight === undefined || night.nightNumber < currentNight)
+      .filter(night => !areSwapRolesCancelled(night.actions))
+      .flatMap(night => {
+        const swap = rawTricksterSwap(night.actions);
+        return swap?.length === 2 ? swap : [];
+      }),
+  );
+}
+
+/**
+ * 詭術師上一晚是否「自願空過」：上一晚有詭術師步驟、沒有交換，而且不是被迫跳過。
+ * 為 true 時本晚必須交換。
+ * 不算自願空過：上一晚沒有詭術師步驟、被迫跳過（已死、被封印、沒有足夠合法目標）、
+ * 交換後因與魔術師交換同一對而失效（有嘗試交換）。
+ */
+export function didTricksterSkipPreviousNight(nightHistory: NightRecord[], currentNight: number): boolean {
+  const previous = nightHistory.find(night => night.nightNumber === currentNight - 1);
+  if (!previous) return false;
+  const action = previous.actions.find(a => a.roleId === 'trickster');
+  if (!action || action.tricksterForcedSkip) return false;
+  return action.tricksterSwap?.length !== 2;
 }
 
 export function applyMagicSwapTarget(target: number | undefined, magicSwap?: [number, number]): number | undefined {
@@ -2293,6 +2363,7 @@ export function getMagicianSwappedPlayers(
   return uniqueNums(
     nightHistory
       .filter(record => currentNight === undefined || record.nightNumber < currentNight)
+      .filter(record => !areSwapRolesCancelled(record.actions))
       .flatMap(record =>
         record.actions
           .filter(action => action.roleId === 'magician' && action.magicianSwap?.length === 2)
@@ -2315,6 +2386,19 @@ export function sanitizeMagicianAction(
     return action;
   }
   const { magicianSwap: _, ...rest } = action;
+  return rest;
+}
+
+/** 詭術師：交換用到之前已換過的號碼 → 移除交換（視為空過） */
+export function sanitizeTricksterAction(
+  action: NightAction,
+  nightHistory: NightRecord[] = [],
+  currentNight?: number,
+): NightAction {
+  if (action.roleId !== 'trickster' || !action.tricksterSwap) return action;
+  const swappedSet = new Set(getTricksterSwappedPlayers(nightHistory, currentNight));
+  if (!action.tricksterSwap.some(player => swappedSet.has(player))) return action;
+  const { tricksterSwap: _removed, ...rest } = action;
   return rest;
 }
 
@@ -3630,9 +3714,15 @@ export function buildNightSummary(
         break;
       case 'magician':
         if (a.magicianSwap)
-          lines.push(`${role.emoji} ${role.name}${who} → 互換 ${fmt(a.magicianSwap[0])} ↔ ${fmt(a.magicianSwap[1])}`);
+          lines.push(`${role.emoji} ${role.name}${who} → 互換 ${fmt(a.magicianSwap[0])} ↔ ${fmt(a.magicianSwap[1])}${areSwapRolesCancelled(actions) ? '（與詭術師交換相同，失效）' : ''}`);
         else
           lines.push(`${role.emoji} ${role.name}${who} → 未互換`);
+        break;
+      case 'trickster':
+        if (a.tricksterSwap)
+          lines.push(`${role.emoji} ${role.name}${who} → 交換 ${fmt(a.tricksterSwap[0])} ↔ ${fmt(a.tricksterSwap[1])}（只影響白天放逐）${areSwapRolesCancelled(actions) ? '（與魔術師交換相同，失效）' : ''}`);
+        else
+          lines.push(`${role.emoji} ${role.name}${who} → ${a.tricksterForcedSkip ? '被迫跳過（不算空過）' : '空過'}`);
         break;
       case 'thief':
         lines.push(`${role.emoji} ${role.name}${who} → ${a.thiefRole ? `選擇：${ROLES.find(r => r.id === a.thiefRole)?.name ?? a.thiefRole}` : '未選牌'}`);

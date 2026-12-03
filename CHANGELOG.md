@@ -12,6 +12,30 @@ Android `versionCode` 目前仍為 `2`，與既有 `v1.0.1` APK 發布一致。�
 
 舊有 Git 標籤 `v1.0.1` 是改用本規則之前的發布，不納入此編號序列。
 
+## V0.1.007（2026-12-04）
+
+- 還原 `RULES.md` 至 v0.1.003 的內容，移除 agent 在 PR #7 寫入的通靈師章節、互動說明與夜晚順序表更正。`RULES.md` 屬朋友的文件，依 Leo 要求不再由我們修改；規則說明維持在 `RULES_GROK.md`。
+- 來源：[PR #14](https://github.com/s6113042-sudo/Werewolf/pull/14)
+- 作者：Honeycake_Werewolf（agent，依 Leo 要求）
+
+## V0.1.006（2026-12-04）
+
+- 新增角色通靈師（medium）：好人陣營、神職。每晚可查驗一名玩家的具體身分，可重複查驗同一人；單身分、雙身分都可用。夜晚順序與預言家同為 defaultOrder 20，排在預言家之後。README、RULES.md、RULES_GROK.md 的角色數改為 38。
+- 來源：[PR #7](https://github.com/s6113042-sudo/Werewolf/pull/7)
+- 作者：Honeycake_Werewolf（agent）
+
+## V0.1.005（2026-12-04）
+
+- 角色設定頁改為點角色列或 ⓘ 開啟資訊卡，顯示陣營與完整規則；有進階規則的角色會列出全部版本，目前設定用橘色標示，預設另外加上「預設」標籤。資訊卡不再顯示主持台詞與夜晚行動，角色列上的「夜晚」標籤也已拿掉。
+- 來源：[PR #11](https://github.com/s6113042-sudo/Werewolf/pull/11)
+- 作者：Honeycake_Werewolf（agent）
+
+## V0.1.004（2026-12-04）
+
+- 角色設定頁拉開清單與已選角色底欄的間距，並補上安全區，避免最後一列貼齊底欄、系統手勢條擋住按鈕。
+- 來源：[PR #9](https://github.com/s6113042-sudo/Werewolf/pull/9)
+- 作者：Honeycake_Werewolf（agent）
+
 ## V0.1.003（2026-12-04）
 
 - 新增 GitHub Actions workflow，在每次開或更新 PR、以及推上 `main` 時自動跑 TypeScript 型別檢查；`package.json` 新增 `typecheck` 腳本。

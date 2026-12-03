@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Dimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
 import { Colors } from '../theme/colors';
 import { ROLES } from '../data/roles';
 import { useGameStore } from '../store/gameStore';
+import RoleInfoModal from '../components/RoleInfoModal';
+import { getRoleRuleGroups } from '../utils/roleInfoNotes';
 
 const WINDOW_HEIGHT = Dimensions.get('window').height;
 const DETAIL_BODY_MAX_HEIGHT = Math.max(160, Math.min(280, Math.round(WINDOW_HEIGHT * 0.32)));
@@ -57,8 +60,13 @@ export default function SetupScreen() {
     saveCurrentConfig,
   } = useGameStore();
   const [activeTab, setActiveTab] = useState<Tab>('wolf');
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [infoRoleId, setInfoRoleId] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
+  const insets = useSafeAreaInsets();
+  // 底欄是排在清單下方的一般版面，不是浮在清單上，所以清單只要在最後一列下方留空隙。
+  // 安全區 padding 加在底欄本身，避免系統手勢條擋住按鈕。
+  const footerBottomPad = Math.max(18, insets.bottom);
+  const listBottomPad = 16;
 
   const getCount = (roleId: string) =>
     selectedRoles.find(r => r.roleId === roleId)?.count ?? 0;
@@ -71,12 +79,6 @@ export default function SetupScreen() {
   const goldenRangeValid = gameMode === 'single' || goldenBabyConfig.min <= goldenBabyConfig.max;
   const canNext = playerCount >= 4 && roleCardCount === requiredCards && goldenRangeValid;
 
-  const toggleDesc = (id: string) =>
-    setExpanded(prev => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
 
   const setGoldenMin = (text: string) => {
     const min = clampCount(text, goldenBabyConfig.min);
@@ -100,6 +102,7 @@ export default function SetupScreen() {
     .filter(r => r.count > 0)
     .map(r => ({ def: ROLES.find(d => d.id === r.roleId), count: r.count }))
     .filter((r): r is { def: (typeof ROLES)[number]; count: number } => Boolean(r.def));
+  const infoRole = infoRoleId ? ROLES.find(r => r.id === infoRoleId) ?? null : null;
 
   return (
     <View style={styles.container}>
@@ -424,28 +427,33 @@ export default function SetupScreen() {
         })}
       </View>
 
-      <ScrollView style={styles.scrollArea} contentContainerStyle={styles.list}>
+      <ScrollView
+        style={styles.scrollArea}
+        contentContainerStyle={[styles.list, { paddingBottom: listBottomPad }]}
+        scrollIndicatorInsets={{ bottom: listBottomPad }}
+      >
         {roles.map(role => {
           const count = getCount(role.id);
-          const isOpen = expanded.has(role.id);
           return (
             <View key={role.id} style={[styles.row, count > 0 && { borderLeftColor: activeColor }]}>
-              <TouchableOpacity style={styles.emojiBtn} onPress={() => toggleDesc(role.id)} activeOpacity={0.6}>
-                <Text style={styles.emoji}>{role.emoji}</Text>
-                <Text style={styles.emojiHint}>{isOpen ? '收合' : '說明'}</Text>
-              </TouchableOpacity>
-
-              <View style={styles.info}>
-                <View style={styles.nameRow}>
-                  <Text style={styles.roleName}>{role.name}</Text>
-                  {role.hasNightAction && (
-                    <View style={styles.nightTag}>
-                      <Text style={styles.nightTagText}>夜晚</Text>
-                    </View>
-                  )}
+              <TouchableOpacity
+                style={styles.roleMain}
+                onPress={() => setInfoRoleId(role.id)}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={`查看${role.name}說明`}
+              >
+                <View style={styles.emojiBtn}>
+                  <Text style={styles.emoji}>{role.emoji}</Text>
                 </View>
-                {isOpen && <Text style={styles.desc}>{role.description}</Text>}
-              </View>
+
+                <View style={styles.info}>
+                  <View style={styles.nameRow}>
+                    <Text style={styles.roleName}>{role.name}</Text>
+                    <Text style={styles.infoMark}>ⓘ</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
 
               <View style={styles.counter}>
                 <TouchableOpacity
@@ -465,7 +473,7 @@ export default function SetupScreen() {
         })}
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, { paddingBottom: footerBottomPad }]}>
         {pickedRoles.length > 0 && (
           <View style={styles.summaryWrap}>
             {pickedRoles.map(({ def, count }) => {
@@ -495,6 +503,17 @@ export default function SetupScreen() {
           </TouchableOpacity>
         </View>
       </View>
+
+      <RoleInfoModal
+        visible={infoRole !== null}
+        role={infoRole}
+        ruleGroups={
+          infoRole
+            ? getRoleRuleGroups(infoRole.id, ruleOptions, gameMode, singleWinRule)
+            : []
+        }
+        onClose={() => setInfoRoleId(null)}
+      />
     </View>
   );
 }
@@ -620,7 +639,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tabBadgeText: { color: Colors.background, fontSize: 11, fontWeight: 'bold' },
-  scrollArea: { flex: 1 },
+  scrollArea: { flex: 1, minHeight: 0 },
   list: { paddingBottom: 4 },
   row: {
     flexDirection: 'row',
@@ -633,15 +652,13 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: 'transparent',
   },
+  roleMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   emojiBtn: { alignItems: 'center', width: 42 },
+  infoMark: { color: Colors.textMuted, fontSize: 14, fontWeight: 'bold' },
   emoji: { fontSize: 26, textAlign: 'center' },
-  emojiHint: { fontSize: 9, color: Colors.textMuted, marginTop: 1 },
   info: { flex: 1, gap: 4 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   roleName: { color: Colors.text, fontSize: 15, fontWeight: 'bold' },
-  nightTag: { backgroundColor: Colors.surfaceLight, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 2 },
-  nightTagText: { fontSize: 11, color: Colors.textDim },
-  desc: { color: Colors.textDim, fontSize: 12, lineHeight: 17 },
   counter: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cBtn: {
     width: 32,

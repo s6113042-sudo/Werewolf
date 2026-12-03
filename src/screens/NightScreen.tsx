@@ -51,6 +51,7 @@ const ROLE_CONFIG: Record<string, { memberHint: string; actions: ActionDef[] }> 
   gargoyle:    { memberHint: '點選石像鬼是誰',      actions: [{ key: 'ambush',       label: '🗿 偷襲神職',         maxTargets: 1, color: '#795548' }] },
   anubis:      { memberHint: '點選阿努比斯是誰',    actions: [{ key: 'scale',        label: '⚖️ 天秤（選2人）',   maxTargets: 2, color: '#ff9800' }] },
   seer:        { memberHint: '點選預言家是誰',      actions: [] },
+  medium:      { memberHint: '點選通靈師是誰',      actions: [{ key: 'mediumcheck', label: '🪞 查驗具體身分', maxTargets: 1, color: '#7e57c2' }] },
   witch_hunter:{ memberHint: '點選獵魔人是誰',      actions: [{ key: 'hunt',         label: '🗡️ 狩獵',            maxTargets: 1, color: Colors.village }] },
   witch:       { memberHint: '點選女巫是誰',        actions: [] },
   magician:    { memberHint: '點選魔術師是誰',      actions: [{ key: 'swap',         label: '🎩 互換目標（選2人）',maxTargets: 2, color: '#9c27b0' }] },
@@ -723,6 +724,8 @@ export default function NightScreen() {
       if (roleId === 'witch_hunter' && activeKey === 'hunt' && activeMembers.includes(num)) return;
       // 石像鬼（官方模式）不可查驗自己
       if (roleId === 'gargoyle' && activeKey === 'gargoylecheck' && activeMembers.includes(num)) return;
+      // 通靈師不可查驗自己
+      if (roleId === 'medium' && activeKey === 'mediumcheck' && activeMembers.includes(num)) return;
       // 魔術師：已換過的號碼整局不可再換
       if (roleId === 'magician' && activeKey === 'swap' && magicianLockedPlayers.includes(num)) return;
       // 守衛不可連續守同一人
@@ -790,6 +793,15 @@ export default function NightScreen() {
           action.gargoyleTarget = actionTargets['ambush']?.[0];
         }
         break;
+      case 'medium': {
+        const target = actionTargets['mediumcheck']?.[0];
+        if (target !== undefined) {
+          const effectiveTarget = applyMagicSwapTarget(target, currentMagicSwap);
+          action.mediumCheckTarget = target;
+          action.mediumCheckRole = effectiveTarget !== undefined ? getEffectiveRoleForPlayer(effectiveTarget) : undefined;
+        }
+        break;
+      }
       case 'bear_tamer':
         // bearTamerResult 由 finishNight 自動計算，此處不手動設定
         break;
@@ -1203,6 +1215,14 @@ export default function NightScreen() {
   const gargoyleCheckRoleDef = gargoyleCheckRoleId
     ? ROLES.find(r => r.id === gargoyleCheckRoleId)
     : undefined;
+  const mediumCheckTarget = actionTargets['mediumcheck']?.[0];
+  const effectiveMediumCheckTarget = applyMagicSwapTarget(mediumCheckTarget, currentMagicSwap);
+  const mediumCheckRoleId = effectiveMediumCheckTarget !== undefined
+    ? getEffectiveRoleForPlayer(effectiveMediumCheckTarget)
+    : undefined;
+  const mediumCheckRoleDef = mediumCheckRoleId
+    ? ROLES.find(r => r.id === mediumCheckRoleId)
+    : undefined;
   // 自動判斷查驗結果（需要狼人成員已記錄）
   const autoCheckResult: 'wolf' | 'good' | undefined =
     effectiveSeerCheckTarget !== undefined
@@ -1226,6 +1246,8 @@ export default function NightScreen() {
     gargoyleMode: ruleOptions.gargoyleMode,
     gargoyleTarget: gargoyleCheckTarget,
     gargoyleRoleName: gargoyleCheckRoleDef?.name,
+    mediumTarget: mediumCheckTarget,
+    mediumRoleName: mediumCheckRoleDef?.name,
     witchHunterBlocked: witchHunterNight1Blocked,
     magicianSwapOnce: ruleOptions.magicianSwapOncePerPlayer,
     deathAbilityStatuses,
@@ -1775,6 +1797,13 @@ export default function NightScreen() {
               <View style={[styles.checkResultCard, { borderColor: '#795548' }]}>
                 <Text style={[styles.checkResultText, { color: Colors.text }]}>
                   查驗結果：{gargoyleCheckTarget}號 → {gargoyleCheckRoleDef ? `${gargoyleCheckRoleDef.emoji} ${gargoyleCheckRoleDef.name}` : '未知'}
+                </Text>
+              </View>
+            )}
+            {roleId === 'medium' && mediumCheckTarget !== undefined && (
+              <View style={[styles.checkResultCard, { borderColor: '#7e57c2' }]}>
+                <Text style={[styles.checkResultText, { color: Colors.text }]}>
+                  查驗結果：{mediumCheckTarget}號 → {mediumCheckRoleDef ? `${mediumCheckRoleDef.emoji} ${mediumCheckRoleDef.name}` : '未知'}
                 </Text>
               </View>
             )}

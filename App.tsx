@@ -48,7 +48,7 @@ export default function App() {
           >
             <Stack.Screen name="Home" component={HomeScreen} options={{ title: '🐺 狼人殺主持' }} />
             <Stack.Screen name="Config" component={ConfigScreen} options={{ title: '選擇配置' }} />
-            <Stack.Screen name="Setup" component={SetupScreen} options={{ title: '腳色設定' }} />
+            <Stack.Screen name="Setup" component={SetupScreen} options={{ title: '角色設定' }} />
             <Stack.Screen name="Order" component={OrderScreen} options={{ title: '夜晚順序調整' }} />
             <Stack.Screen name="Night" component={NightScreen} options={{ headerBackVisible: false }} />
             <Stack.Screen name="Result" component={ResultScreen} options={{ headerBackVisible: false }} />

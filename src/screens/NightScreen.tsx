@@ -1005,7 +1005,7 @@ export default function NightScreen() {
     if (roleId === 'sharpshooter') return sharpshooterDeclared ? '🎯 技能已發動' : '選擇是否發動技能';
     if (roleId === 'thief') {
       const r = ROLES.find(x => x.id === thiefChosenRole);
-      return r ? `已選：${r.emoji} ${r.name}` : '選擇盜賊拿走的腳色牌';
+      return r ? `已選：${r.emoji} ${r.name}` : '選擇盜賊拿走的角色牌';
     }
     if (activeKey === null) return roleConfig.memberHint;
     const def = availableRoleActions.find(a => a.key === activeKey);
@@ -1202,7 +1202,7 @@ export default function NightScreen() {
         </View>
       )}
 
-      {/* ── 上半部：腳色 + 號碼格 ── */}
+      {/* ── 上半部：角色 + 號碼格 ── */}
       <View style={styles.topHalf}>
         <View style={styles.roleRow}>
           <Text style={styles.roleEmoji}>{role.emoji}</Text>
@@ -1605,7 +1605,7 @@ export default function NightScreen() {
 
         {canUseRoleSkill && roleId === 'thief' && (
           <>
-            <Text style={styles.noActionText}>選擇盜賊從入局腳色中拿走的腳色牌</Text>
+            <Text style={styles.noActionText}>選擇盜賊從入局角色中拿走的角色牌</Text>
             <View style={styles.thiefRoleGrid}>
               {selectedRoles.filter(r => r.roleId !== 'thief').map(r => ROLES.find(x => x.id === r.roleId)).filter(Boolean).map(r => r!).map(r => (
                 <TouchableOpacity
@@ -1626,7 +1626,7 @@ export default function NightScreen() {
           </>
         )}
 
-        {/* 通用行動按鈕（排除已有特殊 UI 的腳色） */}
+        {/* 通用行動按鈕（排除已有特殊 UI 的角色） */}
         {canUseRoleSkill && roleId !== 'witch' && roleId !== 'seer' && roleId !== 'hunter' && roleId !== 'wolf_king' &&
          roleId !== 'blood_moon' && roleId !== 'bear_tamer' && roleId !== 'gravedigger' &&
          roleId !== 'sharpshooter' && roleId !== 'thief' && roleId !== 'explorer' && roleId !== 'mummy' && (
@@ -1694,7 +1694,7 @@ export default function NightScreen() {
               </View>
             ) : availableRoleActions.length === 0 ? (
               <Text style={styles.noActionText}>
-                {witchHunterNight1Blocked ? '第一晚不能狩獵（第二晚起）' : '此腳色無夜間行動，確認後繼續'}
+                {witchHunterNight1Blocked ? '第一晚不能狩獵（第二晚起）' : '此角色無夜間行動，確認後繼續'}
               </Text>
             ) : null}
             {roleId === 'gargoyle' && ruleOptions.gargoyleMode === 'official' && gargoyleCheckTarget !== undefined && (

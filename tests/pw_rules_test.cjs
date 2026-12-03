@@ -894,10 +894,10 @@ async function endGame(page) {
   console.log('\n[T36] 盜賊選牌介面');
   try {
     await startGame(page,'single',[{tab:'神職',name:'盜賊'}]);
-    await waitT(page, '選擇盜賊拿走的腳色牌', 12000);  // thief getModeLabel early return
+    await waitT(page, '選擇盜賊拿走的角色牌', 12000);  // thief getModeLabel early return
     await clickP(page,10); await sleep(300);
     const ok = await see(page,'主持人出示兩張額外牌', 2000);
-    ok ? pass('T36','盜賊 → 顯示「主持人出示兩張額外牌，選擇盜賊拿走的腳色」')
+    ok ? pass('T36','盜賊 → 顯示「主持人出示兩張額外牌，選擇盜賊拿走的角色」')
        : fail('T36','盜賊選牌介面','未顯示');
     await page.screenshot({path:'t36.png'});
     await skipRest(page);

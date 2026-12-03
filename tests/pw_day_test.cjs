@@ -25,7 +25,7 @@ async function waitFor(page, text, timeout = 8000) {
   await sleep(500);
 
   // Setup → Order
-  await waitFor(page, '選擇本局腳色');
+  await waitFor(page, '選擇本局角色');
   await clickText(page, '下一步：調整夜晚順序 →');
   await sleep(500);
 

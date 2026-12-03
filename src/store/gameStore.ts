@@ -1955,9 +1955,9 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   setRoleMembersLegacy: (roleId, members) => {
     const { upperDeadPlayers, deadPlayers, playerCardMap } = get();
 
-    // 強制下牌腳色（第二張）：変形怪、神射手
+    // 強制下牌角色（第二張）：変形怪、神射手
     const FORCED_LOWER = new Set(['shapeshifter', 'sharpshooter']);
-    // 強制上牌腳色（第一張）：盜賊
+    // 強制上牌角色（第一張）：盜賊
     const FORCED_UPPER = new Set(['thief']);
 
     // 先清除舊有此 roleId 的 playerCardMap 記錄

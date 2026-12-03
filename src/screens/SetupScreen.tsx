@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Dimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
 import { Colors } from '../theme/colors';
 import { ROLES } from '../data/roles';
 import { useGameStore } from '../store/gameStore';
+
+const WINDOW_HEIGHT = Dimensions.get('window').height;
+const DETAIL_BODY_MAX_HEIGHT = Math.max(160, Math.min(280, Math.round(WINDOW_HEIGHT * 0.32)));
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Setup'>;
 type Tab = 'wolf' | 'special' | 'villager';
@@ -111,7 +114,13 @@ export default function SetupScreen() {
         </TouchableOpacity>
 
         {showDetails && (
-          <View style={styles.detailBody}>
+          <ScrollView
+            style={styles.detailBody}
+            contentContainerStyle={styles.detailBodyContent}
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator
+          >
             <View style={styles.configNameBox}>
               <Text style={styles.fieldLabel}>配置名稱</Text>
               <TextInput
@@ -388,7 +397,7 @@ export default function SetupScreen() {
                 {!goldenRangeValid && <Text style={styles.errorText}>金寶寶範圍錯誤</Text>}
               </>
             )}
-          </View>
+          </ScrollView>
         )}
       </View>
 
@@ -498,6 +507,8 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.surfaceLight,
     padding: 12,
     gap: 8,
+    maxHeight: '46%',
+    flexShrink: 1,
   },
   detailToggle: {
     flexDirection: 'row',
@@ -512,7 +523,12 @@ const styles = StyleSheet.create({
   },
   detailToggleText: { color: Colors.text, fontSize: 14, fontWeight: 'bold' },
   detailToggleMeta: { color: Colors.primary, fontSize: 12, fontWeight: 'bold' },
-  detailBody: { gap: 8 },
+  detailBody: {
+    maxHeight: DETAIL_BODY_MAX_HEIGHT,
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  detailBodyContent: { gap: 8, paddingBottom: 4 },
   configNameBox: { gap: 4 },
   fieldRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   fieldBlock: { width: 92, gap: 4 },

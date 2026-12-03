@@ -11,6 +11,7 @@ import {
   computeNightDeaths,
   getMagicSwap,
   applyMagicSwapTarget,
+  isRoleWolfForCampCheck,
   getEffectiveDreamwalkerTarget,
   getActiveNightRoleMembers,
   canAssignNightRolePosition,
@@ -74,6 +75,7 @@ const ROLE_CONFIG: Record<string, { memberHint: string; actions: ActionDef[] }> 
     { key: 'spiritsave', label: '💊 靈狼解藥', maxTargets: 1, color: Colors.village },
     { key: 'spiritpoison', label: '☠️ 靈狼毒藥', maxTargets: 1, color: Colors.danger },
   ] },
+  hidden_wolf: { memberHint: '選擇隱狼玩家', actions: [] },
   shaman: { memberHint: '選擇薩滿玩家', actions: [{ key: 'shaman', label: '🪬 指定目標', maxTargets: 1, color: Colors.village }] },
   slave_trader: { memberHint: '選擇奴隸販子玩家', actions: [{ key: 'enslave', label: '⛓️ 奴役', maxTargets: 1, color: Colors.warning }] },
   fire_wolf: { memberHint: '選擇火狼玩家', actions: [
@@ -335,12 +337,12 @@ export default function NightScreen() {
         const cards = playerCardMap[num];
         if (cards) {
           const activeRole = upperDeadPlayers.includes(num) ? cards.lower : cards.upper;
-          if (activeRole && (wolfTeamIds.has(activeRole) || activeRole === 'wild_child')) result.add(num);
+          if (isRoleWolfForCampCheck(activeRole)) result.add(num);
         }
       }
     } else {
       for (const [rid, ms] of Object.entries(roleMembersMap)) {
-        if (wolfTeamIds.has(rid) || rid === 'wild_child') {
+        if (isRoleWolfForCampCheck(rid)) {
           for (const m of (ms ?? [])) result.add(m);
         }
       }
@@ -440,6 +442,14 @@ export default function NightScreen() {
       fireWolfBurnRecords,
     );
   const getSingleRoleForPlayer = getEffectiveRoleForPlayer;
+  // 隱狼：開局起得知其他存活狼人號碼（不含自己；狼隊看不到隱狼）
+  const hiddenWolfTeamNumbers = roleId === 'hidden_wolf'
+    ? playerNums.filter(num => {
+        if (deadPlayers.includes(num) || activeMembers.includes(num)) return false;
+        const activeRole = getEffectiveRoleForPlayer(num);
+        return activeRole !== undefined && activeRole !== 'hidden_wolf' && ROLES.find(r => r.id === activeRole)?.team === 'wolf';
+      })
+    : [];
   const isGodRole = (rid: string | undefined) => {
     if (!rid || rid === 'villager' || rid === 'wild_child' || rid === 'golden_baby') return false;
     const def = ROLES.find(r => r.id === rid);
@@ -1730,9 +1740,23 @@ export default function NightScreen() {
               </View>
             ) : availableRoleActions.length === 0 ? (
               <Text style={styles.noActionText}>
-                {witchHunterNight1Blocked ? '第一晚不能狩獵（第二晚起）' : '此角色無夜間行動，確認後繼續'}
+                {witchHunterNight1Blocked
+                  ? '第一晚不能狩獵（第二晚起）'
+                  : roleId === 'hidden_wolf'
+                  ? '隱狼只需確認身分與狼隊號碼，不能刀人'
+                  : '此角色無夜間行動，確認後繼續'}
               </Text>
             ) : null}
+            {roleId === 'hidden_wolf' && (
+              <View style={[styles.infoCard, { borderColor: Colors.wolf }]}>
+                <Text style={[styles.infoCardTitle, { color: Colors.wolf }]}>
+                  🫥 狼隊號碼：{hiddenWolfTeamNumbers.length > 0 ? hiddenWolfTeamNumbers.map(n => `${n}號`).join('、') : '目前沒有其他存活的狼人'}
+                </Text>
+                <Text style={styles.infoCardBody}>
+                  開局起即可看到狼隊友；他們不會知道你是隱狼。全程沒有刀，也不能自爆。場上只剩隱狼時，狼人陣營失敗。
+                </Text>
+              </View>
+            )}
             {roleId === 'gargoyle' && ruleOptions.gargoyleMode === 'official' && gargoyleCheckTarget !== undefined && (
               <View style={[styles.checkResultCard, { borderColor: '#795548' }]}>
                 <Text style={[styles.checkResultText, { color: Colors.text }]}>

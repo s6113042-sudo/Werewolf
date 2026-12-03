@@ -299,6 +299,19 @@ export function computeWinResult({
       return { winner: 'wolf', reason: '所有金寶寶都已上下牌死亡' };
     }
 
+    const remainingWolfCards = wolfCards.filter(card =>
+      card.slot === 'upper'
+        ? !upperDeadPlayers.includes(card.player) && !deadPlayers.includes(card.player)
+        : !deadPlayers.includes(card.player)
+    );
+    const remainingKillingWolfCards = remainingWolfCards.filter(card => {
+      const roleId = card.slot === 'upper' ? playerCardMap[card.player]?.upper : playerCardMap[card.player]?.lower;
+      return !isNeverKillWolfRole(roleId);
+    });
+    if (remainingWolfCards.length > 0 && remainingKillingWolfCards.length === 0) {
+      return { winner: 'village', reason: '場上只剩隱狼（沒有能刀的狼人角色牌），狼人陣營失敗' };
+    }
+
     return null;
   }
 
@@ -339,6 +352,20 @@ export function computeWinResult({
       return { winner: 'wolf', reason: '所有神職玩家死亡' };
     }
     if (allDead(villagerPlayers)) return { winner: 'wolf', reason: '所有平民玩家死亡' };
+  }
+
+  // 隱狼全程沒有刀：屠邊／屠城尚未達成，且場上存活的狼人只剩「不能刀」的角色 → 好人勝
+  const livingWolfPlayers = wolfPlayers.filter(player => !deadPlayers.includes(player));
+  const livingKillingWolves = livingWolfPlayers.filter(player => {
+    for (const [roleId, members] of Object.entries(roleMembersMap)) {
+      if ((members ?? []).includes(player) && wolfRoleIds.includes(roleId)) {
+        return !isNeverKillWolfRole(roleId);
+      }
+    }
+    return false;
+  });
+  if (livingWolfPlayers.length > 0 && livingKillingWolves.length === 0) {
+    return { winner: 'village', reason: '場上只剩隱狼（沒有能刀的狼人），狼人陣營失敗' };
   }
 
   return null;
@@ -2060,6 +2087,21 @@ export function applyMagicSwapTargets(targets: number[] | undefined, magicSwap?:
   return targets?.map(t => applyMagicSwapTarget(t, magicSwap)!);
 }
 
+/** 全程不能刀的狼人角色（目前只有隱狼）。不加入狼刀，也不阻擋官方石像鬼等「其他狼死光才接手」的角色接手。 */
+export const NEVER_KILL_WOLF_IDS = new Set(['hidden_wolf']);
+
+/** 預言家、訓熊師等「陣營查驗」：隱狼顯示好人；野孩子顯示狼人。 */
+export function isRoleWolfForCampCheck(roleId: string | undefined): boolean {
+  if (!roleId) return false;
+  if (NEVER_KILL_WOLF_IDS.has(roleId)) return false;
+  if (roleId === 'wild_child') return true;
+  return ROLES.find(r => r.id === roleId)?.team === 'wolf';
+}
+
+function isNeverKillWolfRole(roleId: string | undefined): boolean {
+  return roleId !== undefined && NEVER_KILL_WOLF_IDS.has(roleId);
+}
+
 export function getGravediggerLowerInfo(
   lastDayExileInfo: { player: number; upperWasAlive: boolean } | null,
   playerCardMap: Record<number, { upper?: string; lower?: string }> = {},
@@ -2259,11 +2301,13 @@ export function getWolfNightParticipants(
     const hasLivingNonGargoyleWolf = Object.entries(roleMembersMap).some(([roleId, members]) =>
       wolfRoleIds.has(roleId) &&
       roleId !== 'gargoyle' &&
+      !isNeverKillWolfRole(roleId) &&
       (members ?? []).some(player => !deadPlayers.includes(player)),
     );
     const excludeGargoyle = gargoyleMode === 'official' && hasLivingNonGargoyleWolf;
     for (const [roleId, members] of Object.entries(roleMembersMap)) {
       if (!wolfRoleIds.has(roleId) && roleId !== 'wild_child') continue;
+      if (isNeverKillWolfRole(roleId)) continue;
       if (excludeGargoyle && roleId === 'gargoyle') continue;
       for (const player of members ?? []) {
         if (!deadPlayers.includes(player)) wolfPlayers.add(player);
@@ -2278,10 +2322,12 @@ export function getWolfNightParticipants(
     const upperNonGargoyleWolf = cards.upper !== undefined &&
       !upperDeadPlayers.includes(player) &&
       wolfRoleIds.has(cards.upper) &&
-      cards.upper !== 'gargoyle';
+      cards.upper !== 'gargoyle' &&
+      !isNeverKillWolfRole(cards.upper);
     const lowerNonGargoyleWolf = cards.lower !== undefined &&
       wolfRoleIds.has(cards.lower) &&
-      cards.lower !== 'gargoyle';
+      cards.lower !== 'gargoyle' &&
+      !isNeverKillWolfRole(cards.lower);
     return upperNonGargoyleWolf || lowerNonGargoyleWolf;
   });
   const excludeGargoyle = gargoyleMode === 'official' && hasLivingNonGargoyleWolf;
@@ -2292,9 +2338,11 @@ export function getWolfNightParticipants(
     const upperWolf = cards.upper !== undefined &&
       !upperDeadPlayers.includes(player) &&
       (wolfRoleIds.has(cards.upper) || cards.upper === 'wild_child') &&
+      !isNeverKillWolfRole(cards.upper) &&
       (!excludeGargoyle || cards.upper !== 'gargoyle');
     const lowerWolf = cards.lower !== undefined &&
       (wolfRoleIds.has(cards.lower) || cards.lower === 'wild_child') &&
+      !isNeverKillWolfRole(cards.lower) &&
       (!excludeGargoyle || cards.lower !== 'gargoyle');
     if (upperWolf || lowerWolf) {
       wolfPlayers.add(player);
@@ -3209,10 +3257,10 @@ export function computeBearTamerResult(
     const cards = playerCardMap[p];
     if (cards) {
       const activeRole = upperDeadPlayers.includes(p) ? cards.lower : cards.upper;
-      return activeRole !== undefined && (wolfTeamIds.has(activeRole) || activeRole === 'wild_child');
+      return isRoleWolfForCampCheck(activeRole);
     }
     for (const [rid, ms] of Object.entries(roleMembersMap)) {
-      if ((ms ?? []).includes(p) && (wolfTeamIds.has(rid) || rid === 'wild_child')) return true;
+      if ((ms ?? []).includes(p) && isRoleWolfForCampCheck(rid)) return true;
     }
     return false;
   };
@@ -3424,6 +3472,9 @@ export function buildNightSummary(
         break;
       case 'gravedigger':
         lines.push(`${role.emoji} ${role.name}${who} → 查看前日放逐牌的下牌陣營`);
+        break;
+      case 'hidden_wolf':
+        lines.push(`${role.emoji} ${role.name}${who} → 確認身分（無刀）`);
         break;
       default:
         lines.push(`${role.emoji} ${role.name}${who} → 無行動`);

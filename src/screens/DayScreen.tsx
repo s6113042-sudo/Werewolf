@@ -1062,6 +1062,8 @@ export default function DayScreen() {
     const role = getActiveDayRole(n);
     if (!role) return false;
     const def = ROLES.find(r => r.id === role);
+    // 隱狼不能自爆
+    if (role === 'hidden_wolf') return false;
     return def?.team === 'wolf' || role === 'old_rogue';
   };
 

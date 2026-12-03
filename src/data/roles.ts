@@ -131,6 +131,18 @@ export const ROLES: RoleDefinition[] = [
     category: 'wolf',
   },
   {
+    id: 'hidden_wolf',
+    name: '隱狼',
+    emoji: '🫥',
+    defaultOrder: 14.5,
+    hasNightAction: true,
+    actionPrompt: '隱狼請睜眼（單獨確認，不與狼隊見面、全程沒有刀）。開局起即可得知狼隊號碼，狼隊不會知道你是隱狼。',
+    actionType: 'none',
+    description: '獨狼，不入狼隊刀人，全程沒有刀，不能自爆。開局起知道狼隊友號碼，狼隊友不知道隱狼是誰。預言家查驗顯示好人；鄰座的訓熊師不會因此叫。若場上只剩隱狼（沒有其他能刀的狼人），狼人陣營失敗、好人獲勝。屠邊時仍算狼人。',
+    team: 'wolf',
+    category: 'wolf',
+  },
+  {
     id: 'werewolf',
     name: '狼人',
     emoji: '🐺',

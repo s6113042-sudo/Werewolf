@@ -2088,8 +2088,30 @@ export function getMechWolfSkillForRole(roleId: string | undefined): MechWolfSki
   if (roleId === 'witch') return 'poison';
   if (roleId === 'hunter') return 'gun';
   if (roleId === 'guard') return 'protect';
+  // 隱狼自己沒有刀，機械狼學到隱狼也沒有技能
+  if (roleId === 'hidden_wolf') return 'none';
   if (ROLES.find(r => r.id === roleId)?.team === 'wolf') return 'pierce_kill';
   return 'none';
+}
+
+/**
+ * 石像鬼、靈狼、通靈師等「具體身分查驗」看到某玩家時應顯示的角色：
+ * 目標是機械狼且其學習已生效 → 所學身分；否則原樣顯示。
+ */
+export function getExactCheckDisplayedRole(
+  target: number | undefined,
+  actualRole: string | undefined,
+  nightHistory: NightRecord[],
+  currentNight: number,
+  gameMode: GameMode,
+  roleMembersMap: Record<string, number[]>,
+  playerCardMap: Record<number, { upper?: string; lower?: string }> = {},
+  upperDeadPlayers: number[] = [],
+): string | undefined {
+  if (target === undefined) return actualRole;
+  const targetRole = actualRole ?? getActiveRoleAtPhaseStart(target, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers);
+  if (targetRole !== 'mech_wolf') return actualRole;
+  return getMechWolfDisguisedRole(getMechWolfState(nightHistory, currentNight));
 }
 
 export interface MechWolfState {

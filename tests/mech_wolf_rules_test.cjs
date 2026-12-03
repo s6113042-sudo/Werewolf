@@ -26,6 +26,7 @@ const {
   getMechWolfState,
   getMechWolfDisguisedRole,
   getWolfNightParticipants,
+  getExactCheckDisplayedRole,
   getMechWolfLabel,
   getMechWolfCampCheckOverrides,
   computeBearTamerResult,
@@ -56,8 +57,16 @@ expectEqual('normalize keeps reflect', normalizeRuleOptions({ mechWolfGuardPoiso
 expectEqual('normalize rejects invalid value', normalizeRuleOptions({ mechWolfGuardPoisonMode: 'x' }).mechWolfGuardPoisonMode, 'block');
 
 // ── 技能對照 ──
-expectEqual('skill mapping', ['seer', 'medium', 'witch', 'hunter', 'guard', 'werewolf', 'gargoyle', 'villager', 'idiot', undefined].map(getMechWolfSkillForRole),
-  ['check_camp', 'check_exact', 'poison', 'gun', 'protect', 'pierce_kill', 'pierce_kill', 'none', 'none', 'none']);
+expectEqual('skill mapping', ['seer', 'medium', 'witch', 'hunter', 'guard', 'werewolf', 'gargoyle', 'villager', 'idiot', 'hidden_wolf', undefined].map(getMechWolfSkillForRole),
+  ['check_camp', 'check_exact', 'poison', 'gun', 'protect', 'pierce_kill', 'pierce_kill', 'none', 'none', 'none', 'none']);
+
+// ── 具體身分查驗（石像鬼／靈狼／通靈師）看到機械狼 ──
+const exact = (history, night, target, roles) => getExactCheckDisplayedRole(target, Object.entries(roles).find(([, m]) => m.includes(target))?.[0], history, night, 'single', roles);
+const learnedGuardHistory = [{ nightNumber: 1, actions: [{ roleId: 'mech_wolf', members: [3], mechWolfLearnTarget: 5, mechWolfLearnRole: 'guard' }], summary: [] }];
+expectEqual('exact check before learning shows 機械狼', exact([], 2, 3, { mech_wolf: [3], guard: [5] }), 'mech_wolf');
+expectEqual('exact check on learn night itself still shows 機械狼', exact(learnedGuardHistory, 1, 3, { mech_wolf: [3], guard: [5] }), 'mech_wolf');
+expectEqual('exact check after learning active shows learned role', exact(learnedGuardHistory, 2, 3, { mech_wolf: [3], guard: [5] }), 'guard');
+expectEqual('exact check of non-mech player unchanged', exact(learnedGuardHistory, 2, 5, { mech_wolf: [3], guard: [5] }), 'guard');
 
 // ── 學習狀態：學習當晚不生效，下一晚起生效；整局只學一次 ──
 const history = [

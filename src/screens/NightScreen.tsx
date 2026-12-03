@@ -14,6 +14,7 @@ import {
   getMechWolfState,
   getMechWolfCampCheckOverrides,
   getMechWolfSkillForRole,
+  getExactCheckDisplayedRole,
   getEffectiveDreamwalkerTarget,
   getActiveNightRoleMembers,
   canAssignNightRolePosition,
@@ -799,7 +800,9 @@ export default function NightScreen() {
           if (target !== undefined) {
             const effectiveTarget = applyMagicSwapTarget(target, currentMagicSwap);
             action.gargoyleCheckTarget = target;
-            action.gargoyleCheckRole = effectiveTarget !== undefined ? getEffectiveRoleForPlayer(effectiveTarget) : undefined;
+            action.gargoyleCheckRole = effectiveTarget !== undefined
+              ? getExactCheckDisplayedRole(effectiveTarget, getEffectiveRoleForPlayer(effectiveTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
+              : undefined;
           }
         } else {
           action.gargoyleTarget = actionTargets['ambush']?.[0];
@@ -839,7 +842,11 @@ export default function NightScreen() {
         action.spiritWolfSaveTarget = actionTargets['spiritsave']?.[0];
         action.spiritWolfPoisonTarget = actionTargets['spiritpoison']?.[0];
         if (action.spiritWolfCheckTarget !== undefined) {
-          action.spiritWolfCheckRole = getEffectiveRoleForPlayer(action.spiritWolfCheckTarget);
+          action.spiritWolfCheckRole = getExactCheckDisplayedRole(
+            action.spiritWolfCheckTarget,
+            getEffectiveRoleForPlayer(action.spiritWolfCheckTarget),
+            nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers,
+          );
         }
         action.spiritWolfMimicRole = spiritWolfMimic?.availableNight !== undefined && spiritWolfMimic.availableNight <= currentNight
           ? spiritWolfMimic.roleId
@@ -858,7 +865,7 @@ export default function NightScreen() {
           const effectiveCheckTarget = applyMagicSwapTarget(checkTarget, currentMagicSwap) ?? checkTarget;
           action.mechWolfCheckTarget = checkTarget;
           if (mechState.skill === 'check_exact') {
-            action.mechWolfCheckRole = getEffectiveRoleForPlayer(effectiveCheckTarget);
+            action.mechWolfCheckRole = getExactCheckDisplayedRole(effectiveCheckTarget, getEffectiveRoleForPlayer(effectiveCheckTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers);
           } else {
             action.mechWolfCheckResult = wolfCheckPlayers.includes(effectiveCheckTarget) ? 'wolf' : 'good';
           }
@@ -1239,7 +1246,7 @@ export default function NightScreen() {
   const gargoyleCheckTarget = actionTargets['gargoylecheck']?.[0];
   const effectiveGargoyleCheckTarget = applyMagicSwapTarget(gargoyleCheckTarget, currentMagicSwap);
   const gargoyleCheckRoleId = effectiveGargoyleCheckTarget !== undefined
-    ? getEffectiveRoleForPlayer(effectiveGargoyleCheckTarget)
+    ? getExactCheckDisplayedRole(effectiveGargoyleCheckTarget, getEffectiveRoleForPlayer(effectiveGargoyleCheckTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
     : undefined;
   const gargoyleCheckRoleDef = gargoyleCheckRoleId
     ? ROLES.find(r => r.id === gargoyleCheckRoleId)
@@ -1658,7 +1665,7 @@ export default function NightScreen() {
             <Text style={styles.infoCardBody}>
               {actionTargets['spiritcheck'][0]}號：
               {ROLES.find(r => r.id === (
-                getEffectiveRoleForPlayer(actionTargets['spiritcheck'][0])
+                getExactCheckDisplayedRole(actionTargets['spiritcheck'][0], getEffectiveRoleForPlayer(actionTargets['spiritcheck'][0]), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
               ))?.name ?? '未知'}
             </Text>
           </View>
@@ -1848,7 +1855,7 @@ export default function NightScreen() {
                     <View style={[styles.checkResultCard, { borderColor: '#9c27b0' }]}>
                       <Text style={[styles.checkResultText, { color: Colors.text }]}>
                         查驗結果：{checkTarget}號 → {mechState.skill === 'check_exact'
-                          ? roleLabel(getEffectiveRoleForPlayer(effectiveOf(checkTarget)))
+                          ? roleLabel(getExactCheckDisplayedRole(effectiveOf(checkTarget), getEffectiveRoleForPlayer(effectiveOf(checkTarget)), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers))
                           : (wolfCheckPlayers.includes(effectiveOf(checkTarget)) ? '狼人 🐺' : '好人 ✅')}
                       </Text>
                     </View>

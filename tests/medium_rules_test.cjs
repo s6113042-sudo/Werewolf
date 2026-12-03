@@ -20,6 +20,7 @@ const {
   buildNightSummary,
   computeNightDeaths,
   getActiveRoleAtPhaseStart,
+  getExactCheckDisplayedRole,
 } = require('../src/store/gameStore.ts');
 
 const tests = [];
@@ -142,6 +143,59 @@ expectEqual(
     [],
   ).filter(line => line.includes('通靈師')),
   ['🪞 通靈師（1號） → 未查驗'],
+);
+
+
+const learnedGuardHistory = [{
+  nightNumber: 1,
+  actions: [{ roleId: 'mech_wolf', members: [3], mechWolfLearnTarget: 5, mechWolfLearnRole: 'guard' }],
+  summary: [],
+}];
+const mechRoles = { medium: [1], mech_wolf: [3], guard: [5] };
+
+expectEqual(
+  'medium exact check before mech wolf learns shows 機械狼',
+  getExactCheckDisplayedRole(3, 'mech_wolf', [], 2, 'single', mechRoles),
+  'mech_wolf',
+);
+expectEqual(
+  'medium exact check on the learn night still shows 機械狼',
+  getExactCheckDisplayedRole(3, 'mech_wolf', learnedGuardHistory, 1, 'single', mechRoles),
+  'mech_wolf',
+);
+expectEqual(
+  'medium exact check after learning is active shows learned role',
+  getExactCheckDisplayedRole(3, 'mech_wolf', learnedGuardHistory, 2, 'single', mechRoles),
+  'guard',
+);
+
+expectEqual(
+  'medium summary before learning logs 機械狼',
+  buildNightSummary(
+    [{ roleId: 'medium', members: [1], mediumCheckTarget: 3, mediumCheckRole: getExactCheckDisplayedRole(3, 'mech_wolf', [], 2, 'single', mechRoles) }],
+    mechRoles,
+    {},
+    [],
+    undefined,
+    null,
+    'single',
+    [],
+  ).filter(line => line.includes('通靈師')),
+  ['🪞 通靈師（1號） → 查驗 3號 → 機械狼'],
+);
+expectEqual(
+  'medium summary after learning is active logs learned role',
+  buildNightSummary(
+    [{ roleId: 'medium', members: [1], mediumCheckTarget: 3, mediumCheckRole: getExactCheckDisplayedRole(3, 'mech_wolf', learnedGuardHistory, 2, 'single', mechRoles) }],
+    mechRoles,
+    {},
+    [],
+    undefined,
+    null,
+    'single',
+    [],
+  ).filter(line => line.includes('通靈師')),
+  ['🪞 通靈師（1號） → 查驗 3號 → 守衛'],
 );
 
 expectEqual('magician swap redirects 1 to 2', applyMagicSwapTarget(1, [1, 2]), 2);

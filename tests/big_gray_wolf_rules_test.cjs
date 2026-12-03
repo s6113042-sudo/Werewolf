@@ -99,6 +99,24 @@ expectEqual('same target: guard + antidote still 奶穿', deaths([
   { roleId: 'guard', members: [5], protectTarget: 6 },
   { roleId: 'witch', members: [4], saveTarget: 6 },
 ], roles), [6]);
+const specialRoles = { ...roles, shaman: [9], tengu: [10], spirit_wolf: [11] };
+expectEqual('same target: 薩滿刀 + 追刀, guard saves (no 刀穿)', deaths([
+  { roleId: 'shaman', members: [9], shamanMode: 'knife', shamanTarget: 6 },
+  { roleId: 'big_gray_wolf', members: [3], bigGrayWolfKillTarget: 6 },
+  { roleId: 'guard', members: [5], protectTarget: 6 },
+], specialRoles), []);
+expectEqual('same target: 天狗刀 + 追刀, antidote saves (no 刀穿)', deaths([
+  { roleId: 'tengu', members: [10], tenguKillTargets: [6] },
+  { roleId: 'big_gray_wolf', members: [3], bigGrayWolfKillTarget: 6 },
+  { roleId: 'witch', members: [4], saveTarget: 6 },
+], specialRoles), []);
+expectEqual('same target: 靈狼刀 + 追刀 unguarded kills once', deaths([
+  { roleId: 'spirit_wolf', members: [11], spiritWolfKillTarget: 6 },
+  { roleId: 'big_gray_wolf', members: [3], bigGrayWolfKillTarget: 6 },
+], specialRoles), [6]);
+expectEqual('big gray wolf can be wolf-knifed', deaths([
+  { roleId: 'werewolf', members: [1], killTarget: 3 },
+], roles), [3]);
 expectEqual('pierce death cause label', getNightDeathCauseMap([[6]], [
   { roleId: 'big_gray_wolf', members: [3], bigGrayWolfKillTarget: 6 },
 ], roles)[6], '大灰狼追刀');

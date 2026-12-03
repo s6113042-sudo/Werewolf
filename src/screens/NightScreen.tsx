@@ -26,7 +26,6 @@ import {
   getGravediggerSingleInfo,
   getMagicianSwappedPlayers,
   getTricksterSwappedPlayers,
-  didTricksterSkipPreviousNight,
   canBigGrayWolfPierce,
   isBigGrayWolfPierceUsed,
   getTenguKillAllowance,
@@ -245,12 +244,6 @@ export default function NightScreen() {
       : [];
   // 詭術師：已換過的號碼整局不可再換（只算詭術師自己的交換）
   const tricksterLockedPlayers = roleId === 'trickster' ? getTricksterSwappedPlayers(nightHistory, currentNight) : [];
-  // 詭術師：上一晚空過 → 本晚必須交換（不能連續兩晚空過）
-  const tricksterMustSwap = roleId === 'trickster' && didTricksterSkipPreviousNight(nightHistory, currentNight);
-  // 詭術師本晚可選的號碼數（存活且之前沒被詭術師換過）；少於 2 個代表沒有合法目標 → 被迫跳過
-  const tricksterEligibleTargetCount = roleId === 'trickster'
-    ? playerNums.filter(num => !deadPlayers.includes(num) && !tricksterLockedPlayers.includes(num)).length
-    : 0;
   // 大灰狼：追刀第二夜起、整局一次
   const bigGrayCanPierce = roleId === 'big_gray_wolf' && canBigGrayWolfPierce(nightHistory, currentNight);
   const bigGrayPierceUsed = roleId === 'big_gray_wolf' && isBigGrayWolfPierceUsed(nightHistory, currentNight);
@@ -831,7 +824,6 @@ export default function NightScreen() {
         members: (sealedByMummy || sealedByBloodMoon) ? skillMembers : [],
         invalidatedByFireWolf: burnedByFireWolf,
         invalidatedPlayers: burnedByFireWolf ? skillMembersRaw.filter(isBurnedByFireWolf) : undefined,
-        ...(roleId === 'trickster' ? { tricksterForcedSkip: true } : {}),
       });
       nextStep();
       return;
@@ -977,12 +969,8 @@ export default function NightScreen() {
         if ((actionTargets['scale'] ?? []).length === 2) action.anubisTargets = actionTargets['scale'] as [number, number];
         if (roleId === 'magician' && (actionTargets['swap'] ?? []).length === 2)
           action.magicianSwap = actionTargets['swap'] as [number, number];
-        if (roleId === 'trickster') {
-          if ((actionTargets['trickswap'] ?? []).length === 2)
-            action.tricksterSwap = actionTargets['trickswap'] as [number, number];
-          else if (tricksterEligibleTargetCount < 2)
-            action.tricksterForcedSkip = true;
-        }
+        if (roleId === 'trickster' && (actionTargets['trickswap'] ?? []).length === 2)
+          action.tricksterSwap = actionTargets['trickswap'] as [number, number];
         break;
     }
     recordAction(action);
@@ -1352,10 +1340,6 @@ export default function NightScreen() {
   const goldenBabyCountInvalid =
     roleId === 'golden_baby' &&
     (selectedRoleMembers.length < goldenBabyConfig.min || selectedRoleMembers.length > goldenBabyConfig.max);
-  // 詭術師連續空過：上一晚空過且本晚未選滿 2 人 → 不能進入下一步
-  const tricksterSwapMissing =
-    tricksterMustSwap && canUseRoleSkill && tricksterEligibleTargetCount >= 2 &&
-    (actionTargets['trickswap'] ?? []).length !== 2;
   const narration = getNightNarration(roleId, {
     isFirstStep: currentStep === 0,
     skillUnavailable: !canUseRoleSkill && (sealedByMummy || sealedByBloodMoon || burnedByFireWolf || hasSelectedRolePosition),
@@ -1908,10 +1892,9 @@ export default function NightScreen() {
                       )}
                       {roleId === 'trickster' && def.key === 'trickswap' && (
                         <Text style={styles.actionSubText}>
-                          {tricksterEligibleTargetCount < 2
-                            ? '沒有足夠的合法目標，本晚被迫跳過（不算空過）'
-                            : tricksterMustSwap ? '⚠️ 上一晚已空過，本晚必須交換' : '可空過，但不能連續兩晚空過'}
-                          {tricksterLockedPlayers.length > 0 ? `；⛔ 已被換過的號碼不能再換（${tricksterLockedPlayers.join('、')}號）` : ''}
+                          {tricksterLockedPlayers.length > 0
+                            ? `每晚都可以空過；⛔ 已被換過的號碼不能再換（${tricksterLockedPlayers.join('、')}號）`
+                            : '每晚都可以空過'}
                         </Text>
                       )}
                       {targets.length > 0 && (
@@ -2042,7 +2025,7 @@ export default function NightScreen() {
             }
             handleNext();
           }}
-          disabled={goldenBabyCountInvalid || tricksterSwapMissing}
+          disabled={goldenBabyCountInvalid}
         >
           <Text style={styles.nextBtnText}>
             {displayedWinResult

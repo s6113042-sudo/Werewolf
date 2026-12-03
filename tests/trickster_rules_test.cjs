@@ -22,7 +22,6 @@ const {
   resolveTricksterExile,
   getTricksterSwappedPlayers,
   getMagicianSwappedPlayers,
-  didTricksterSkipPreviousNight,
   areSwapRolesCancelled,
   sanitizeTricksterAction,
   getWolfNightParticipants,
@@ -96,18 +95,12 @@ const history = [
   { nightNumber: 2, actions: [mag([3, 4]), tri([3, 4])], summary: [] }, // cancelled
   { nightNumber: 3, actions: [tri()], summary: [] },                     // skip
 ];
-expectEqual('trickster locked list excludes cancelled swap', getTricksterSwappedPlayers(history, 4), [1, 2]);
+expectEqual('trickster locked list includes cancelled swap', getTricksterSwappedPlayers(history, 4), [1, 2, 3, 4]);
 expectEqual('magician locked list excludes cancelled swap', getMagicianSwappedPlayers(history, 4), []);
-expectEqual('previous night skipped → must swap', didTricksterSkipPreviousNight(history, 4), true);
-expectEqual('previous night swapped → may skip', didTricksterSkipPreviousNight(history, 2), false);
-expectEqual('previous night cancelled is NOT a voluntary skip', didTricksterSkipPreviousNight(history, 3), false);
-const forcedHistory = [
-  { nightNumber: 1, actions: [{ roleId: 'trickster', members: [], tricksterForcedSkip: true }], summary: [] },
-];
-expectEqual('previous night forced skip is NOT a voluntary skip', didTricksterSkipPreviousNight(forcedHistory, 2), false);
-expectEqual('no previous night → may skip', didTricksterSkipPreviousNight(history, 1), false);
-expectEqual('sanitize removes reused number',
+expectEqual('sanitize removes reused number from an earlier swap',
   sanitizeTricksterAction(tri([2, 5]), history, 4).tricksterSwap, undefined);
+expectEqual('sanitize removes reused number from a cancelled swap',
+  sanitizeTricksterAction(tri([3, 5]), history, 4).tricksterSwap, undefined);
 expectEqual('sanitize keeps fresh swap',
   sanitizeTricksterAction(tri([5, 6]), history, 4).tricksterSwap, [5, 6]);
 

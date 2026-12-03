@@ -161,7 +161,7 @@ function actionLinesFor(roleId: string, name: string, ctx: NarrationContext): st
     case 'sharpshooter':
       return ['你是否要發動技能？（一次性技能）'];
     case 'trickster':
-      return ['請選擇兩名玩家交換號碼。每個號碼整局只能被你換一次；可以空過，但不能連續兩晚空過。交換只影響今天白天的放逐結果。'];
+      return ['請選擇兩名玩家交換號碼。每個號碼整局只能被你換一次；每晚都可以空過。交換只影響今天白天的放逐結果。'];
     case 'hidden_wolf':
       return ['（僅第一晚）請確認身分。我會告訴你狼隊的號碼，他們不會知道你是隱狼。你全程沒有刀。'];
     case 'spirit_wolf':

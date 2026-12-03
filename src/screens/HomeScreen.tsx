@@ -7,6 +7,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import { Colors } from '../theme/colors';
 import { useGameStore, GameMode } from '../store/gameStore';
 import { archiveCurrentGame, gameHasSavableProgress } from '../store/gameHistory';
+import { APP_VERSION_DISPLAY } from '../version';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 
@@ -85,6 +86,7 @@ export default function HomeScreen() {
       </View>
 
       <Text style={styles.tip}>設定腳色 → 調整夜晚順序 → 逐步引導行動 → 公布結果</Text>
+      <Text style={styles.version}>{APP_VERSION_DISPLAY}</Text>
 
       <ConfirmModal
         visible={pendingMode !== null}
@@ -187,5 +189,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 48,
     lineHeight: 20,
+  },
+  version: {
+    color: Colors.textMuted,
+    fontSize: 11,
+    marginTop: 16,
+    opacity: 0.8,
   },
 });

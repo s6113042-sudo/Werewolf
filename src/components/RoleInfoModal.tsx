@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../theme/colors';
 import { ROLE_CATEGORY_LABELS, RoleDefinition, Team } from '../data/roles';
+import { RoleRuleGroup } from '../utils/roleInfoNotes';
 
 const TEAM_LABELS: Record<Team, string> = {
   wolf: '狼人陣營',
@@ -29,14 +30,14 @@ const SINGLE_ONLY_ROLE_IDS = new Set(['spirit_wolf', 'shaman', 'slave_trader']);
 interface RoleInfoModalProps {
   role: RoleDefinition | null;
   visible: boolean;
-  optionNotes?: string[];
+  ruleGroups?: RoleRuleGroup[];
   onClose: () => void;
 }
 
 export default function RoleInfoModal({
   role,
   visible,
-  optionNotes = [],
+  ruleGroups = [],
   onClose,
 }: RoleInfoModalProps) {
   const insets = useSafeAreaInsets();
@@ -83,14 +84,9 @@ export default function RoleInfoModal({
                         </Text>
                       </View>
                     )}
-                    {role.hasNightAction && (
-                      <View style={styles.nightChip}>
-                        <Text style={styles.nightChipText}>夜晚行動</Text>
-                      </View>
-                    )}
                     {SINGLE_ONLY_ROLE_IDS.has(role.id) && (
-                      <View style={styles.nightChip}>
-                        <Text style={styles.nightChipText}>單身分限定</Text>
+                      <View style={styles.limitChip}>
+                        <Text style={styles.limitChipText}>單身分限定</Text>
                       </View>
                     )}
                   </View>
@@ -115,18 +111,52 @@ export default function RoleInfoModal({
                 <Text style={styles.section}>角色規則</Text>
                 <Text style={styles.bodyText}>{role.description}</Text>
 
-                {role.actionPrompt.trim() !== '' && (
+                {ruleGroups.length > 0 && (
                   <>
-                    <Text style={styles.section}>主持台詞</Text>
-                    <Text style={styles.bodyText}>{role.actionPrompt}</Text>
-                  </>
-                )}
-
-                {optionNotes.length > 0 && (
-                  <>
-                    <Text style={styles.section}>目前進階規則</Text>
-                    {optionNotes.map((note, index) => (
-                      <Text key={index} style={styles.noteText}>{note}</Text>
+                    <Text style={styles.section}>規則版本</Text>
+                    {ruleGroups.map(group => (
+                      <View key={group.title} style={styles.group}>
+                        <Text style={styles.groupTitle}>{group.title}</Text>
+                        {group.variants.map(variant => (
+                          <View
+                            key={variant.id}
+                            style={[
+                              styles.variant,
+                              variant.isSelected && styles.variantSelected,
+                            ]}
+                          >
+                            <View style={styles.variantHead}>
+                              <Text
+                                style={[
+                                  styles.variantLabel,
+                                  variant.isSelected && styles.variantLabelSelected,
+                                ]}
+                              >
+                                {variant.label}
+                              </Text>
+                              {variant.isDefault && (
+                                <View style={[
+                                  styles.defaultTag,
+                                  variant.isSelected && styles.defaultTagOnSelected,
+                                ]}>
+                                  <Text style={[
+                                    styles.defaultTagText,
+                                    variant.isSelected && styles.defaultTagTextOnSelected,
+                                  ]}>預設</Text>
+                                </View>
+                              )}
+                            </View>
+                            <Text
+                              style={[
+                                styles.variantExplain,
+                                variant.isSelected && styles.variantExplainSelected,
+                              ]}
+                            >
+                              {variant.explanation}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
                     ))}
                   </>
                 )}
@@ -195,13 +225,13 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   chipText: { fontSize: 12, fontWeight: 'bold' },
-  nightChip: {
+  limitChip: {
     backgroundColor: Colors.surfaceLight,
     borderRadius: 12,
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
-  nightChipText: { color: Colors.textDim, fontSize: 12, fontWeight: 'bold' },
+  limitChipText: { color: Colors.textDim, fontSize: 12, fontWeight: 'bold' },
   closeBtn: {
     borderWidth: 1,
     borderColor: Colors.surfaceLight,
@@ -215,5 +245,34 @@ const styles = StyleSheet.create({
   bodyContent: { gap: 8, paddingTop: 8, paddingBottom: 12 },
   section: { color: Colors.primary, fontSize: 12, fontWeight: 'bold', marginTop: 4 },
   bodyText: { color: Colors.text, fontSize: 14, lineHeight: 22 },
-  noteText: { color: Colors.warning, fontSize: 13, lineHeight: 20 },
+  group: { gap: 8, marginBottom: 4 },
+  groupTitle: { color: Colors.textDim, fontSize: 13, fontWeight: 'bold' },
+  variant: {
+    borderWidth: 1,
+    borderColor: Colors.surfaceLight,
+    backgroundColor: Colors.background,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 4,
+  },
+  variantSelected: {
+    borderColor: Colors.warning,
+    backgroundColor: '#2a1c0a',
+  },
+  variantHead: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  variantLabel: { color: Colors.text, fontSize: 14, fontWeight: 'bold', flexShrink: 1 },
+  variantLabelSelected: { color: Colors.warning },
+  variantExplain: { color: Colors.textDim, fontSize: 13, lineHeight: 19 },
+  variantExplainSelected: { color: '#ffcc80' },
+  defaultTag: {
+    borderWidth: 1,
+    borderColor: Colors.textMuted,
+    borderRadius: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  defaultTagOnSelected: { borderColor: Colors.warning },
+  defaultTagText: { color: Colors.textMuted, fontSize: 10, fontWeight: 'bold' },
+  defaultTagTextOnSelected: { color: Colors.warning },
 });

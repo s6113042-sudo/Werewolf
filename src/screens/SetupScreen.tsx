@@ -8,7 +8,7 @@ import { Colors } from '../theme/colors';
 import { ROLES } from '../data/roles';
 import { useGameStore } from '../store/gameStore';
 import RoleInfoModal from '../components/RoleInfoModal';
-import { getRoleOptionNotes } from '../utils/roleInfoNotes';
+import { getRoleRuleGroups } from '../utils/roleInfoNotes';
 
 const WINDOW_HEIGHT = Dimensions.get('window').height;
 const DETAIL_BODY_MAX_HEIGHT = Math.max(160, Math.min(280, Math.round(WINDOW_HEIGHT * 0.32)));
@@ -512,9 +512,9 @@ export default function SetupScreen() {
       <RoleInfoModal
         visible={infoRole !== null}
         role={infoRole}
-        optionNotes={
+        ruleGroups={
           infoRole
-            ? getRoleOptionNotes(infoRole.id, ruleOptions, gameMode, singleWinRule)
+            ? getRoleRuleGroups(infoRole.id, ruleOptions, gameMode, singleWinRule)
             : []
         }
         onClose={() => setInfoRoleId(null)}

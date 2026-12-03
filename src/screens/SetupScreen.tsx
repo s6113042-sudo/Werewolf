@@ -209,7 +209,8 @@ export default function SetupScreen() {
               getCount('witch_hunter') > 0 ||
               getCount('dreamwalker') > 0 ||
               getCount('magician') > 0 ||
-              getCount('mech_wolf') > 0) && (
+              getCount('mech_wolf') > 0 ||
+              getCount('big_gray_wolf') > 0) && (
               <View style={styles.winRuleBox}>
                 <Text style={styles.fieldLabel}>進階規則</Text>
 
@@ -342,6 +343,29 @@ export default function SetupScreen() {
                           activeOpacity={0.75}
                         >
                           <Text style={[styles.winRuleText, ruleOptions.dreamwalkerDeathSealsSkills === val && styles.winRuleTextActive]}>
+                            {label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                )}
+
+                {getCount('big_gray_wolf') > 0 && (
+                  <>
+                    <Text style={styles.winRuleHint}>大灰狼｜自爆</Text>
+                    <View style={styles.winRuleRow}>
+                      {([
+                        [true, '可以自爆（預設）'],
+                        [false, '不能自爆'],
+                      ] as const).map(([val, label]) => (
+                        <TouchableOpacity
+                          key={String(val)}
+                          style={[styles.winRuleBtn, ruleOptions.bigGrayWolfCanSelfDestruct === val && styles.winRuleBtnActive]}
+                          onPress={() => setRuleOption('bigGrayWolfCanSelfDestruct', val)}
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.winRuleText, ruleOptions.bigGrayWolfCanSelfDestruct === val && styles.winRuleTextActive]}>
                             {label}
                           </Text>
                         </TouchableOpacity>

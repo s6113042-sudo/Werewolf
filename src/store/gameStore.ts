@@ -58,6 +58,7 @@ export interface NightAction {
   slaveTarget?: number;
   fireWolfTarget?: number;
   fireWolfKillTarget?: number;
+  bigGrayWolfKillTarget?: number;   // 大灰狼追刀（整局一次，女巫看不到）
   blindSwordsmanMode?: 'monk_vote' | 'kill';
   blindSwordsmanTarget?: number;
   explorerResult?: number | 'unknown';
@@ -101,6 +102,7 @@ export interface RuleOptions {
   gargoyleMode: GargoyleRuleMode;        // 預設 'official'（Phase 2 實作行為）
   bloodMoonMode: BloodMoonRuleMode;      // 預設 'day_explode'（Phase 2 實作行為）
   witchHunterFromNight2: boolean;        // 獵魔人第二晚起才能狩獵；預設 false（第一晚就能狩獵＝現行）
+  bigGrayWolfCanSelfDestruct: boolean;   // 大灰狼可否自爆；預設 true（巴哈：未特別說明的狼人皆可自爆）
   dreamwalkerDeathSealsSkills: boolean;  // 因攝夢死亡的神職/狼王不能發動死亡技能；預設 true
   magicianSwapOncePerPlayer: boolean;    // 每個號碼整局只能被魔術師換一次；預設 true
   mechWolfGuardPoisonMode: MechWolfGuardPoisonMode; // 機械狼學守衛：女巫毒藥擋下（預設 block）或反彈給女巫（reflect）
@@ -112,6 +114,7 @@ export const DEFAULT_RULE_OPTIONS: RuleOptions = {
   gargoyleMode: 'official',
   bloodMoonMode: 'day_explode',
   witchHunterFromNight2: false,
+  bigGrayWolfCanSelfDestruct: true,
   dreamwalkerDeathSealsSkills: true,
   magicianSwapOncePerPlayer: true,
   mechWolfGuardPoisonMode: 'block',
@@ -138,6 +141,9 @@ export function normalizeRuleOptions(value: unknown): RuleOptions {
     witchHunterFromNight2: typeof raw.witchHunterFromNight2 === 'boolean'
       ? raw.witchHunterFromNight2
       : DEFAULT_RULE_OPTIONS.witchHunterFromNight2,
+    bigGrayWolfCanSelfDestruct: typeof raw.bigGrayWolfCanSelfDestruct === 'boolean'
+      ? raw.bigGrayWolfCanSelfDestruct
+      : DEFAULT_RULE_OPTIONS.bigGrayWolfCanSelfDestruct,
     dreamwalkerDeathSealsSkills: typeof raw.dreamwalkerDeathSealsSkills === 'boolean'
       ? raw.dreamwalkerDeathSealsSkills
       : DEFAULT_RULE_OPTIONS.dreamwalkerDeathSealsSkills,
@@ -2384,8 +2390,8 @@ export function getWolfNightParticipants(
   const wolfRoleIds = new Set(ROLES.filter(role => role.team === 'wolf').map(role => role.id));
   const wolfPlayers = new Set<number>();
 
-  // 單獨行動、其他狼人全部出局後才加入狼刀的角色：官方石像鬼、機械狼
-  const soloWolfIds = new Set<string>(['mech_wolf', ...(gargoyleMode === 'official' ? ['gargoyle'] : [])]);
+  // 單獨行動、其他狼人全部出局後才加入狼刀的角色：官方石像鬼、機械狼、大灰狼
+  const soloWolfIds = new Set<string>(['mech_wolf', 'big_gray_wolf', ...(gargoyleMode === 'official' ? ['gargoyle'] : [])]);
 
   if (gameMode === 'single') {
     const hasLivingNonSoloWolf = Object.entries(roleMembersMap).some(([roleId, members]) =>
@@ -2711,6 +2717,7 @@ export function getNightDeathCauseMap(
     }
     if (action.roleId === 'shaman' && action.shamanMode === 'knife') addTarget(action.shamanTarget, '薩滿刀');
     if (action.roleId === 'tengu') action.tenguKillTargets?.forEach(target => addTarget(target, '天狗刀'));
+    if (action.roleId === 'big_gray_wolf') addTarget(action.bigGrayWolfKillTarget, '大灰狼追刀');
     if (action.roleId === 'fire_wolf') addTarget(action.fireWolfKillTarget, '火狼刀');
     if (action.roleId === 'mech_wolf') {
       addTarget(action.mechWolfKillTarget, `${getMechWolfLabel(action.mechWolfActiveRole)}穿盾刀`);
@@ -3275,6 +3282,13 @@ export function computeNightDeaths(
       addKnife(t);
     }
 
+    // 大灰狼追刀：算一刀，守衛可擋。與其他刀（狼刀、天狗刀、薩滿刀、靈狼刀、火狼刀）同一目標時
+    // 不疊成多刀：和其他刀一樣，守衛或解藥任一都可以救（沒有刀穿）
+    if (a.roleId === 'big_gray_wolf' && a.bigGrayWolfKillTarget !== undefined) {
+      const grayKill = applyMagicSwapTarget(a.bigGrayWolfKillTarget, magicSwap)!;
+      if ((knifeCounts.get(grayKill) ?? 0) === 0) addKnife(grayKill);
+    }
+
     if (a.roleId === 'blind_swordsman') {
       const monkPlayers = gameMode === 'dual'
         ? Object.keys(playerCardMap).map(Number)
@@ -3377,6 +3391,20 @@ export function computeNightDeaths(
   }
 
   return resolvedDeaths;
+}
+
+// ── 大灰狼 big_gray_wolf ──────────────────────────────────────────────────────
+/** 追刀整局限一次：依已結束的夜晚紀錄判斷是否已使用。 */
+export function isBigGrayWolfPierceUsed(nightHistory: NightRecord[], currentNight: number): boolean {
+  return nightHistory.some(night =>
+    night.nightNumber < currentNight &&
+    night.actions.some(action => action.roleId === 'big_gray_wolf' && action.bigGrayWolfKillTarget !== undefined),
+  );
+}
+
+/** 追刀：第二夜起、整局一次。 */
+export function canBigGrayWolfPierce(nightHistory: NightRecord[], currentNight: number): boolean {
+  return currentNight >= 2 && !isBigGrayWolfPierceUsed(nightHistory, currentNight);
 }
 
 export function computeBearTamerResult(
@@ -3621,6 +3649,9 @@ export function buildNightSummary(
         lines.push(`${role.emoji} ${role.name}${who} → ${actionsTaken.join('；') || '未發動技能'}`);
         break;
       }
+      case 'big_gray_wolf':
+        lines.push(`${role.emoji} ${role.name}${who} → ${a.bigGrayWolfKillTarget !== undefined ? `追刀 ${fmt(a.bigGrayWolfKillTarget)}` : '未追刀'}`);
+        break;
       case 'blind_swordsman':
         if (a.blindSwordsmanMode === 'monk_vote') {
           lines.push(`${role.emoji} ${role.name}${who} → ${

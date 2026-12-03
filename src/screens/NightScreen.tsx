@@ -24,6 +24,8 @@ import {
   getGravediggerLowerInfo,
   getGravediggerSingleInfo,
   getMagicianSwappedPlayers,
+  canBigGrayWolfPierce,
+  isBigGrayWolfPierceUsed,
   getTenguKillAllowance,
   computeWinResult,
   projectDeathState,
@@ -88,6 +90,9 @@ const ROLE_CONFIG: Record<string, { memberHint: string; actions: ActionDef[] }> 
   ] },
   shaman: { memberHint: '選擇薩滿玩家', actions: [{ key: 'shaman', label: '🪬 指定目標', maxTargets: 1, color: Colors.village }] },
   slave_trader: { memberHint: '選擇奴隸販子玩家', actions: [{ key: 'enslave', label: '⛓️ 奴役', maxTargets: 1, color: Colors.warning }] },
+  big_gray_wolf: { memberHint: '選擇大灰狼玩家', actions: [
+    { key: 'graykill', label: '🐺 追刀（整局一次）', maxTargets: 1, color: Colors.primary },
+  ] },
   fire_wolf: { memberHint: '選擇火狼玩家', actions: [
     { key: 'burn', label: '🔥 燒成平民', maxTargets: 1, color: Colors.wolf },
     { key: 'firekill', label: '🔪 代替狼刀', maxTargets: 1, color: Colors.primary },
@@ -233,8 +238,13 @@ export default function NightScreen() {
     roleId === 'magician' && ruleOptions.magicianSwapOncePerPlayer
       ? getMagicianSwappedPlayers(nightHistory, currentNight)
       : [];
+  // 大灰狼：追刀第二夜起、整局一次
+  const bigGrayCanPierce = roleId === 'big_gray_wolf' && canBigGrayWolfPierce(nightHistory, currentNight);
+  const bigGrayPierceUsed = roleId === 'big_gray_wolf' && isBigGrayWolfPierceUsed(nightHistory, currentNight);
   const baseAvailableRoleActions = roleId === 'fire_wolf'
     ? roleConfig.actions.filter(action => !fireWolfUsed && action.key === 'burn')
+    : roleId === 'big_gray_wolf'
+    ? (bigGrayCanPierce ? roleConfig.actions : [])
     : witchHunterNight1Blocked
     ? roleConfig.actions.filter(action => action.key !== 'hunt')
     : roleId === 'gargoyle' && ruleOptions.gargoyleMode === 'official'
@@ -478,6 +488,14 @@ export default function NightScreen() {
       fireWolfBurnRecords,
     );
   const getSingleRoleForPlayer = getEffectiveRoleForPlayer;
+  // 大灰狼：得知其他存活狼人（狼隊）的號碼
+  const bigGrayWolfTeamNumbers = roleId === 'big_gray_wolf'
+    ? playerNums.filter(num => {
+        if (deadPlayers.includes(num)) return false;
+        const activeRole = getEffectiveRoleForPlayer(num);
+        return activeRole !== undefined && activeRole !== 'big_gray_wolf' && ROLES.find(r => r.id === activeRole)?.team === 'wolf';
+      })
+    : [];
   const isGodRole = (rid: string | undefined) => {
     if (!rid || rid === 'villager' || rid === 'wild_child' || rid === 'golden_baby') return false;
     const def = ROLES.find(r => r.id === rid);
@@ -895,6 +913,9 @@ export default function NightScreen() {
       case 'fire_wolf':
         action.fireWolfTarget = actionTargets['burn']?.[0];
         action.fireWolfKillTarget = actionTargets['firekill']?.[0];
+        break;
+      case 'big_gray_wolf':
+        action.bigGrayWolfKillTarget = bigGrayCanPierce ? actionTargets['graykill']?.[0] : undefined;
         break;
       case 'blind_swordsman':
         action.blindSwordsmanMode = activeKey === 'monkstrike' ? 'monk_vote' : activeKey === 'swordkill' ? 'kill' : undefined;
@@ -1839,7 +1860,11 @@ export default function NightScreen() {
               </View>
             ) : availableRoleActions.length === 0 ? (
               <Text style={styles.noActionText}>
-                {witchHunterNight1Blocked ? '第一晚不能狩獵（第二晚起）' : '此角色無夜間行動，確認後繼續'}
+                {witchHunterNight1Blocked
+                  ? '第一晚不能狩獵（第二晚起）'
+                  : roleId === 'big_gray_wolf'
+                  ? (bigGrayPierceUsed ? '追刀已用完，確認後繼續' : '首夜不能追刀（第二夜起），確認後繼續')
+                  : '此角色無夜間行動，確認後繼續'}
               </Text>
             ) : null}
             {roleId === 'mech_wolf' && (() => {
@@ -1914,6 +1939,19 @@ export default function NightScreen() {
                 </View>
               );
             })()}
+            {roleId === 'big_gray_wolf' && (
+              <View style={[styles.infoCard, { borderColor: Colors.wolf }]}>
+                <Text style={[styles.infoCardTitle, { color: Colors.wolf }]}>
+                  🐺 狼隊號碼：{bigGrayWolfTeamNumbers.length > 0 ? bigGrayWolfTeamNumbers.map(n => `${n}號`).join('、') : '沒有其他存活的狼人'}
+                </Text>
+                <Text style={styles.infoCardBody}>
+                  {currentNight <= 1
+                    ? '首夜：請與小狼互相確認身分後閉眼（只認人，不能交談）。'
+                    : '單獨睜眼，只告知狼隊號碼，不互通訊息。'}
+                  {bigGrayCanPierce ? ' 追刀整局一次，女巫看不到刀口，守衛可守。' : ''}
+                </Text>
+              </View>
+            )}
           </>
         )}
 

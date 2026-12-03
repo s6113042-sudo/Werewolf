@@ -12,6 +12,16 @@ Android `versionCode` 目前仍為 `2`，與既有 `v1.0.1` APK 發布一致。�
 
 舊有 Git 標籤 `v1.0.1` 是改用本規則之前的發布，不納入此編號序列。
 
+## V0.1.008（2026-12-04）
+
+- 新增三個狼人角色，合併為一次發布：
+  - 機械狼（mech_wolf，僅單身分）：第一晚選擇一名玩家學習其身分，下一晚起依所學身分行動。學習前，通靈師、石像鬼、靈狼等具體身分查驗顯示「機械狼」；學習生效後顯示所學身分。
+  - 大灰狼（big_gray_wolf）：其他能刀的狼人全部出局後才加入狼刀；第二夜起可追刀，追刀可被守衛擋住。預設可以自爆，進階規則可改為不能自爆。
+  - 隱狼（hidden_wolf）：全程不能刀人，只在第一晚醒來確認身分與狼隊號碼。若狼人中只剩隱狼，狼人陣營落敗。陣營查驗時隱狼顯示為好人。
+  - 通靈師的具體身分查驗改接 `getExactCheckDisplayedRole`。README 與 `RULES_GROK.md` 的角色數改為 41（狼人陣營 16）。`RULES.md` 維持 v0.1.003 內容，未修改。
+- 來源：[PR #8](https://github.com/s6113042-sudo/Werewolf/pull/8)、[PR #10](https://github.com/s6113042-sudo/Werewolf/pull/10)、[PR #12](https://github.com/s6113042-sudo/Werewolf/pull/12)
+- 作者：Honeycake_Werewolf（agent）
+
 ## V0.1.007（2026-12-04）
 
 - 還原 `RULES.md` 至 v0.1.003 的內容，移除 agent 在 PR #7 寫入的通靈師章節、互動說明與夜晚順序表更正。`RULES.md` 屬朋友的文件，依 Leo 要求不再由我們修改；規則說明維持在 `RULES_GROK.md`。

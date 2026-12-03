@@ -239,6 +239,18 @@ export const ROLES: RoleDefinition[] = [
     category: 'god',
   },
   {
+    id: 'medium',
+    name: '通靈師',
+    emoji: '🪞',
+    defaultOrder: 20,
+    hasNightAction: true,
+    actionPrompt: '通靈師請睜眼，選擇一名其他玩家查驗其具體身分（可以重複查驗同一人）',
+    actionType: 'check_player',
+    description: '神職。每晚查驗一名其他玩家的具體身分（不是只查陣營），可以重複查驗同一人。野孩子顯示為「野孩子」；雙身分顯示當前活躍角色牌。',
+    team: 'village',
+    category: 'god',
+  },
+  {
     id: 'witch_hunter',
     name: '獵魔人',
     emoji: '🗡️',

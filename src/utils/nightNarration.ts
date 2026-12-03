@@ -29,6 +29,9 @@ export interface NarrationContext {
   gargoyleMode?: 'official' | 'ambush';
   gargoyleTarget?: number;
   gargoyleRoleName?: string;
+  // 通靈師
+  mediumTarget?: number;
+  mediumRoleName?: string;
   // 獵魔人 / 魔術師規則選項
   witchHunterBlocked?: boolean;
   magicianSwapOnce?: boolean;
@@ -115,6 +118,13 @@ function actionLinesFor(roleId: string, name: string, ctx: NarrationContext): st
       const lines = ['請選擇要查驗的玩家。'];
       if (ctx.gargoyleTarget !== undefined) {
         lines.push(`${ctx.gargoyleTarget} 號，他的具體身分是——${ctx.gargoyleRoleName ?? '未知'}。`);
+      }
+      return lines;
+    }
+    case 'medium': {
+      const lines = ['請選擇要查驗的玩家。', '（可以重複查驗同一人；結果是具體身分。）'];
+      if (ctx.mediumTarget !== undefined) {
+        lines.push(`${ctx.mediumTarget} 號，他的具體身分是——${ctx.mediumRoleName ?? '未知'}。`);
       }
       return lines;
     }

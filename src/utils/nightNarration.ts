@@ -149,7 +149,7 @@ function actionLinesFor(roleId: string, name: string, ctx: NarrationContext): st
     case 'sharpshooter':
       return ['你是否要發動技能？（一次性技能）'];
     case 'hidden_wolf':
-      return ['請確認身分。我會告訴你狼隊的號碼，他們不會知道你是隱狼。你全程沒有刀。'];
+      return ['（僅第一晚）請確認身分。我會告訴你狼隊的號碼，他們不會知道你是隱狼。你全程沒有刀。'];
     case 'spirit_wolf':
       return ['請選擇要模仿的出局玩家，或使用已模仿的技能。'];
     case 'shaman':

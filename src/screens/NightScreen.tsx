@@ -549,6 +549,20 @@ export default function NightScreen() {
       headerRight: () => null,
     });
   }, [navigation, currentNight, resetGameProgress]);
+  // 隱狼只在第一晚睜眼確認身分與狼隊號碼，之後的夜晚自動跳過（依前進／後退方向跳過）
+  const nightStepDirectionRef = useRef({ step: currentStep, back: false });
+  useEffect(() => {
+    const previous = nightStepDirectionRef.current;
+    const goingBack = currentStep < previous.step || (currentStep === previous.step && previous.back);
+    nightStepDirectionRef.current = { step: currentStep, back: goingBack };
+    if (roleId !== 'hidden_wolf' || currentNight <= 1) return;
+    if (goingBack) {
+      if (currentStep > 0) rewindNightStep(currentStep - 1);
+    } else {
+      nextStep();
+    }
+  }, [currentStep, currentNight, roleId]);
+
   // 盜賊僅第一晚出現，後續夜晚自動跳過
   useEffect(() => {
     const savedMembers = roleId === 'golden_baby'

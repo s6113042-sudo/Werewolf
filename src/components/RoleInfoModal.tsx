@@ -1,0 +1,219 @@
+import React from 'react';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Colors } from '../theme/colors';
+import { ROLE_CATEGORY_LABELS, RoleDefinition, Team } from '../data/roles';
+
+const TEAM_LABELS: Record<Team, string> = {
+  wolf: '狼人陣營',
+  village: '好人陣營',
+  neutral: '中立陣營',
+};
+
+const CATEGORY_COLORS = {
+  wolf: Colors.wolf,
+  god: Colors.warning,
+  villager: Colors.village,
+} as const;
+
+const SINGLE_ONLY_ROLE_IDS = new Set(['spirit_wolf', 'shaman', 'slave_trader']);
+
+interface RoleInfoModalProps {
+  role: RoleDefinition | null;
+  visible: boolean;
+  optionNotes?: string[];
+  onClose: () => void;
+}
+
+export default function RoleInfoModal({
+  role,
+  visible,
+  optionNotes = [],
+  onClose,
+}: RoleInfoModalProps) {
+  const insets = useSafeAreaInsets();
+  const categoryColor = role ? CATEGORY_COLORS[role.category] : Colors.textDim;
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <View style={styles.root} pointerEvents="box-none">
+        <Pressable
+          style={styles.backdrop}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="關閉角色說明"
+        />
+        <View
+          style={[styles.sheet, { paddingBottom: Math.max(16, insets.bottom + 8) }]}
+          accessibilityViewIsModal
+        >
+          {role && (
+            <>
+              <View style={styles.handleWrap}>
+                <View style={styles.handle} />
+              </View>
+
+              <View style={styles.header}>
+                <Text style={styles.emoji}>{role.emoji}</Text>
+                <View style={styles.headerText}>
+                  <Text style={styles.name}>{role.name}</Text>
+                  <View style={styles.chips}>
+                    <View style={[styles.chip, { borderColor: categoryColor }]}>
+                      <Text style={[styles.chipText, { color: categoryColor }]}>
+                        {ROLE_CATEGORY_LABELS[role.category]}
+                      </Text>
+                    </View>
+                    {(role.category !== 'wolf' || role.team !== 'wolf') && (
+                      <View style={[styles.chip, { borderColor: teamChipColor(role.team) }]}>
+                        <Text style={[styles.chipText, { color: teamChipColor(role.team) }]}>
+                          {TEAM_LABELS[role.team]}
+                        </Text>
+                      </View>
+                    )}
+                    {role.hasNightAction && (
+                      <View style={styles.nightChip}>
+                        <Text style={styles.nightChipText}>夜晚行動</Text>
+                      </View>
+                    )}
+                    {SINGLE_ONLY_ROLE_IDS.has(role.id) && (
+                      <View style={styles.nightChip}>
+                        <Text style={styles.nightChipText}>單身分限定</Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
+                <TouchableOpacity
+                  style={styles.closeBtn}
+                  onPress={onClose}
+                  accessibilityRole="button"
+                  accessibilityLabel="關閉"
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.closeText}>關閉</Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView
+                style={styles.body}
+                contentContainerStyle={styles.bodyContent}
+                showsVerticalScrollIndicator
+                keyboardShouldPersistTaps="handled"
+              >
+                <Text style={styles.section}>角色規則</Text>
+                <Text style={styles.bodyText}>{role.description}</Text>
+
+                {role.actionPrompt.trim() !== '' && (
+                  <>
+                    <Text style={styles.section}>主持台詞</Text>
+                    <Text style={styles.bodyText}>{role.actionPrompt}</Text>
+                  </>
+                )}
+
+                {optionNotes.length > 0 && (
+                  <>
+                    <Text style={styles.section}>目前進階規則</Text>
+                    {optionNotes.map((note, index) => (
+                      <Text key={index} style={styles.noteText}>{note}</Text>
+                    ))}
+                  </>
+                )}
+              </ScrollView>
+            </>
+          )}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function teamChipColor(team: Team): string {
+  if (team === 'wolf') return Colors.wolf;
+  if (team === 'village') return Colors.village;
+  return Colors.neutral;
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: '#00000099',
+  },
+  sheet: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 430,
+    maxHeight: '82%',
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    borderWidth: 1,
+    borderColor: Colors.surfaceLight,
+    borderBottomWidth: 0,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    gap: 8,
+  },
+  handleWrap: { alignItems: 'center', paddingVertical: 4 },
+  handle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.surfaceLight,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.surfaceLight,
+  },
+  emoji: { fontSize: 36, lineHeight: 44, width: 48, textAlign: 'center' },
+  headerText: { flex: 1, gap: 6, paddingTop: 2 },
+  name: { color: Colors.text, fontSize: 20, fontWeight: 'bold' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: {
+    borderWidth: 1.5,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  chipText: { fontSize: 12, fontWeight: 'bold' },
+  nightChip: {
+    backgroundColor: Colors.surfaceLight,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  nightChipText: { color: Colors.textDim, fontSize: 12, fontWeight: 'bold' },
+  closeBtn: {
+    borderWidth: 1,
+    borderColor: Colors.surfaceLight,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginTop: 2,
+  },
+  closeText: { color: Colors.textDim, fontSize: 13, fontWeight: 'bold' },
+  body: { maxHeight: 440 },
+  bodyContent: { gap: 8, paddingTop: 8, paddingBottom: 12 },
+  section: { color: Colors.primary, fontSize: 12, fontWeight: 'bold', marginTop: 4 },
+  bodyText: { color: Colors.text, fontSize: 14, lineHeight: 22 },
+  noteText: { color: Colors.warning, fontSize: 13, lineHeight: 20 },
+});

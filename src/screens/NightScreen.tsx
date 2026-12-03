@@ -25,6 +25,8 @@ import {
   getGravediggerLowerInfo,
   getGravediggerSingleInfo,
   getMagicianSwappedPlayers,
+  getTricksterSwappedPlayers,
+  didTricksterSkipPreviousNight,
   canBigGrayWolfPierce,
   isBigGrayWolfPierceUsed,
   getTenguKillAllowance,
@@ -61,6 +63,7 @@ const ROLE_CONFIG: Record<string, { memberHint: string; actions: ActionDef[] }> 
   witch_hunter:{ memberHint: '點選獵魔人是誰',      actions: [{ key: 'hunt',         label: '🗡️ 狩獵',            maxTargets: 1, color: Colors.village }] },
   witch:       { memberHint: '點選女巫是誰',        actions: [] },
   magician:    { memberHint: '點選魔術師是誰',      actions: [{ key: 'swap',         label: '🎩 互換目標（選2人）',maxTargets: 2, color: '#9c27b0' }] },
+  trickster:   { memberHint: '點選詭術師是誰',      actions: [{ key: 'trickswap',    label: '🃏 交換號碼（選2人，可空過）', maxTargets: 2, color: '#e91e63' }] },
   white_wolf:  { memberHint: '點選白狼王是誰',      actions: [] },
   hunter:      { memberHint: '點選獵人是誰',        actions: [] },
   blood_moon:  { memberHint: '點選血月使徒是誰',    actions: [] },
@@ -240,6 +243,10 @@ export default function NightScreen() {
     roleId === 'magician' && ruleOptions.magicianSwapOncePerPlayer
       ? getMagicianSwappedPlayers(nightHistory, currentNight)
       : [];
+  // 詭術師：已換過的號碼整局不可再換（只算詭術師自己的交換）
+  const tricksterLockedPlayers = roleId === 'trickster' ? getTricksterSwappedPlayers(nightHistory, currentNight) : [];
+  // 詭術師：上一晚空過 → 本晚必須交換（不能連續兩晚空過）
+  const tricksterMustSwap = roleId === 'trickster' && didTricksterSkipPreviousNight(nightHistory, currentNight);
   // 大灰狼：追刀第二夜起、整局一次
   const bigGrayCanPierce = roleId === 'big_gray_wolf' && canBigGrayWolfPierce(nightHistory, currentNight);
   const bigGrayPierceUsed = roleId === 'big_gray_wolf' && isBigGrayWolfPierceUsed(nightHistory, currentNight);
@@ -782,6 +789,8 @@ export default function NightScreen() {
       if (roleId === 'medium' && activeKey === 'mediumcheck' && activeMembers.includes(num)) return;
       // 魔術師：已換過的號碼整局不可再換
       if (roleId === 'magician' && activeKey === 'swap' && magicianLockedPlayers.includes(num)) return;
+      // 詭術師：已換過的號碼整局不可再換
+      if (roleId === 'trickster' && activeKey === 'trickswap' && tricksterLockedPlayers.includes(num)) return;
       // 守衛不可連續守同一人
       if (roleId === 'guard' && activeKey === 'protect' && num === lastGuardProtect) return;
       // 機械狼：不可學習自己；機械守護不可連續守同一人
@@ -961,7 +970,10 @@ export default function NightScreen() {
         action.witchHunterTarget = actionTargets['hunt']?.[0];
         if ((actionTargets['link'] ?? []).length === 2) action.linkTargets = actionTargets['link'];
         if ((actionTargets['scale'] ?? []).length === 2) action.anubisTargets = actionTargets['scale'] as [number, number];
-        if ((actionTargets['swap'] ?? []).length === 2) action.magicianSwap = actionTargets['swap'] as [number, number];
+        if (roleId === 'magician' && (actionTargets['swap'] ?? []).length === 2)
+          action.magicianSwap = actionTargets['swap'] as [number, number];
+        if (roleId === 'trickster' && (actionTargets['trickswap'] ?? []).length === 2)
+          action.tricksterSwap = actionTargets['trickswap'] as [number, number];
         break;
     }
     recordAction(action);
@@ -1035,6 +1047,9 @@ export default function NightScreen() {
       return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
     // 魔術師：已換過號碼 → 灰暗禁止
     if (roleId === 'magician' && activeKey === 'swap' && magicianLockedPlayers.includes(num))
+      return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
+    // 詭術師：已換過號碼 → 灰暗禁止
+    if (roleId === 'trickster' && activeKey === 'trickswap' && tricksterLockedPlayers.includes(num))
       return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
     // 阿努比斯：已上過天平且仍存活的角色牌禁止再選 → 灰暗禁止
     if (roleId === 'anubis' && activeKey === 'scale' && isAnubisScaledTargetLocked(num))
@@ -1328,6 +1343,9 @@ export default function NightScreen() {
   const goldenBabyCountInvalid =
     roleId === 'golden_baby' &&
     (selectedRoleMembers.length < goldenBabyConfig.min || selectedRoleMembers.length > goldenBabyConfig.max);
+  // 詭術師連續空過：上一晚空過且本晚未選滿 2 人 → 不能進入下一步
+  const tricksterSwapMissing =
+    tricksterMustSwap && canUseRoleSkill && (actionTargets['trickswap'] ?? []).length !== 2;
   const narration = getNightNarration(roleId, {
     isFirstStep: currentStep === 0,
     skillUnavailable: !canUseRoleSkill && (sealedByMummy || sealedByBloodMoon || burnedByFireWolf || hasSelectedRolePosition),
@@ -1423,6 +1441,10 @@ export default function NightScreen() {
               roleId === 'magician' &&
               activeKey === 'swap' &&
               magicianLockedPlayers.includes(num);
+            const tricksterSwappedDisabled =
+              roleId === 'trickster' &&
+              activeKey === 'trickswap' &&
+              tricksterLockedPlayers.includes(num);
             const knownRoleMarker =
               !isDualMode &&
               knownRoleMembers.includes(num) &&
@@ -1446,7 +1468,7 @@ export default function NightScreen() {
                 upperRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'upper') ? Colors.danger : undefined}
                 lowerRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'lower') ? Colors.danger : undefined}
                 upperDead={isDualMode && upperDeadPlayers.includes(num)}
-                disabled={positionUnavailable || dreamwalkerSelfDisabled || witchHunterSelfDisabled || gargoyleSelfDisabled || magicianSwappedDisabled}
+                disabled={positionUnavailable || dreamwalkerSelfDisabled || witchHunterSelfDisabled || gargoyleSelfDisabled || magicianSwappedDisabled || tricksterSwappedDisabled}
                 onPress={() => togglePlayer(num)}
               />
             );
@@ -1874,6 +1896,12 @@ export default function NightScreen() {
                             : '⛔ 已被換過的號碼不能再換'}
                         </Text>
                       )}
+                      {roleId === 'trickster' && def.key === 'trickswap' && (
+                        <Text style={styles.actionSubText}>
+                          {tricksterMustSwap ? '⚠️ 上一晚已空過，本晚必須交換' : '可空過，但不能連續兩晚空過'}
+                          {tricksterLockedPlayers.length > 0 ? `；⛔ 已被換過的號碼不能再換（${tricksterLockedPlayers.join('、')}號）` : ''}
+                        </Text>
+                      )}
                       {targets.length > 0 && (
                         <Text style={styles.actionSubText}>目標：{targets.map(n => `${n}號`).join(' / ')}</Text>
                       )}
@@ -2002,7 +2030,7 @@ export default function NightScreen() {
             }
             handleNext();
           }}
-          disabled={goldenBabyCountInvalid}
+          disabled={goldenBabyCountInvalid || tricksterSwapMissing}
         >
           <Text style={styles.nextBtnText}>
             {displayedWinResult

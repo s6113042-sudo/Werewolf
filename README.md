@@ -10,7 +10,7 @@
 
 | 檔案 | 誰維護 | 說明 |
 |------|--------|------|
-| `RULES.md` | [as87878721-hue](https://github.com/as87878721-hue)（朋友） | 朋友的規則文件。Agent 與 Grok **不可修改** 此檔。內容可能比程式舊，改規則時不要同步改它。 |
+| `RULES.md` | [as87878721-hue](https://github.com/as87878721-hue) | as87878721-hue 的規則文件。Agent 與 Grok **不可修改** 此檔。內容可能比程式舊，改規則時不要同步改它。 |
 | `RULES_GROK.md` | Grok／agent | 依目前程式整理的規則查詢手冊（角色、可調規則、預設值、勝利條件）。新增或修改角色時，只更新這一份。 |
 
 ## 功能
@@ -28,27 +28,28 @@
 
 ## 支援角色
 
-以下 41 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同，並依 `ROLES` 陣列順序排列）。`initNightOrder` 只會把 `hasNightAction === true` 且本局有選到的角色排進夜晚順序。
+以下 42 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同，並依 `ROLES` 陣列順序排列）。`initNightOrder` 只會把 `hasNightAction === true` 且本局有選到的角色排進夜晚順序。
 
-**狼人陣營（16）**
+**狼人陣營（17）**
 
 | 預設順序 | 角色 |
 |---------|------|
 | 2 | 木乃伊 |
-| 6 | 血月使徒 |
-| 7 | 烏鴉 |
-| 8 | 變形怪 |
-| 9 | 阿努比斯 |
-| 10 | 白狼王 |
-| 11 | 天狗 |
-| 12 | 石像鬼 |
-| 13 | 科學怪人 |
-| 14 | 火狼、靈狼 |
-| 14.5 | 隱狼 |
-| 15 | 狼人 |
-| 15.5 | 機械狼 |
-| 15.6 | 大灰狼 |
-| 34 | 狼王 |
+| 4 | 詭術師 |
+| 7 | 血月使徒 |
+| 8 | 烏鴉 |
+| 9 | 變形怪 |
+| 10 | 阿努比斯 |
+| 11 | 白狼王 |
+| 12 | 天狗 |
+| 13 | 石像鬼 |
+| 14 | 科學怪人 |
+| 15 | 火狼、靈狼 |
+| 16 | 隱狼 |
+| 17 | 狼人 |
+| 18 | 機械狼 |
+| 19 | 大灰狼 |
+| 31 | 狼王 |
 
 **好人陣營（24）**
 
@@ -57,20 +58,20 @@
 | 0 | 盜賊 |
 | 2 | 金寶寶 |
 | 3 | 魔術師 |
-| 4 | 攝夢人、薩滿 |
-| 5 | 守衛 |
-| 16 | 女巫 |
-| 17 | 野孩子 |
-| 18 | 守墓人 |
-| 19 | 訓熊師 |
-| 20 | 預言家、通靈師 |
-| 21 | 奴隸販子 |
-| 25 | 獵魔人 |
-| 29 | 僧侶 |
-| 30 | 盲人武士 |
-| 31 | 探險家 |
-| 33 | 神射手 |
-| 35 | 獵人 |
+| 5 | 攝夢人、薩滿 |
+| 6 | 守衛 |
+| 20 | 女巫 |
+| 21 | 野孩子 |
+| 22 | 守墓人 |
+| 23 | 訓熊師 |
+| 24 | 預言家、通靈師 |
+| 25 | 奴隸販子 |
+| 26 | 獵魔人 |
+| 27 | 僧侶 |
+| 28 | 盲人武士 |
+| 29 | 探險家 |
+| 30 | 神射手 |
+| 32 | 獵人 |
 | 999 | 主教、村民、白痴、老流氓、騎士 |
 
 **中立（1）**：丘比特（預設順序 1）。
@@ -180,13 +181,13 @@ node tests/pw_t37_quick.cjs
 ├── app.json                    # Expo 設定（含顯示用 semver）
 ├── package.json
 ├── CHANGELOG.md                # 每次合進 main 的版本紀錄
-├── RULES.md                    # 朋友維護的規則文件（請勿由 agent 修改）
+├── RULES.md                    # as87878721-hue 維護的規則文件（請勿由 agent 修改）
 ├── RULES_GROK.md               # Grok／agent 維護的規則查詢手冊
 ├── AGENTS.md                   # 給程式助理的開發指引
 ├── assets/                     # 圖示與 splash
 ├── src/
 │   ├── components/             # 選單、玩家按鈕、角色資訊卡、台詞卡等
-│   ├── data/roles.ts           # 角色定義（41 種）與 defaultOrder（預設夜晚順序）
+│   ├── data/roles.ts           # 角色定義（42 種）與 defaultOrder（預設夜晚順序）
 │   ├── screens/
 │   │   ├── HomeScreen.tsx      # 首頁
 │   │   ├── ConfigScreen.tsx    # 選擇配置
@@ -224,7 +225,7 @@ node tests/pw_t37_quick.cjs
 
 建議檢查清單：
 
-1. **`src/data/roles.ts`**：新增一筆（`id`、`name`、`emoji`、`defaultOrder`、`hasNightAction`、`actionPrompt`、`actionType`、`description`、`team`、`category`）。`defaultOrder` 決定預設夜晚順序；數字可與現有角色相同（此時依陣列順序排列，例如預言家與通靈師都是 20，通靈師排在預言家之後）。
+1. **`src/data/roles.ts`**：新增一筆（`id`、`name`、`emoji`、`defaultOrder`、`hasNightAction`、`actionPrompt`、`actionType`、`description`、`team`、`category`）。`defaultOrder` 決定預設夜晚順序；數字可與現有角色相同（此時依陣列順序排列，例如預言家與通靈師都是 24，通靈師排在預言家之後）。
 2. **夜晚順序**：確認 `hasNightAction` 與 `defaultOrder` 正確。只需確認身分、沒有夜間技能的角色，也要想好要不要排進夜晚順序。
 3. **狼刀參與**：若是狼人，檢查 `getWolfNightParticipants`。獨狼（其他能刀的狼人還在時不一起刀）加進 `soloWolfIds`（目前有機械狼、大灰狼，以及官方模式的石像鬼）。全程不能刀的角色加進 `NEVER_KILL_WOLF_IDS`（隱狼必須永遠排除在狼刀之外，不可漏改）。
 4. **單身分限定**：若雙身分局不顯示也不使用，把 id 加進 `SetupScreen.tsx` 與 `RoleInfoModal.tsx` 的 `SINGLE_ONLY_ROLE_IDS`。
@@ -253,7 +254,7 @@ node tests/pw_t37_quick.cjs
 
 同時打 git tag `v0.1.xxx`（小寫 `v`，例如 `v0.1.010`）。**絕對不要打 `android-v*` 開頭的標籤**，那會觸發 Android APK 打包流程。
 
-每次推上或合併進 `main`，都要在 `CHANGELOG.md` 加一筆，內容包含：版本號、日期、改了什麼、來源是哪個 PR、誰改的（Leo、朋友 as87878721-hue，或是哪個 agent）。
+每次推上或合併進 `main`，都要在 `CHANGELOG.md` 加一筆，內容包含：版本號、日期、改了什麼、來源是哪個 PR、誰改的（Leo、as87878721-hue，或是哪個 agent）。
 
 ## 授權與來源
 

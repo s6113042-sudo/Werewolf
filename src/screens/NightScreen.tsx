@@ -11,15 +11,22 @@ import {
   computeNightDeaths,
   getMagicSwap,
   applyMagicSwapTarget,
+  getMechWolfState,
+  getMechWolfCampCheckOverrides,
+  getMechWolfSkillForRole,
+  getExactCheckDisplayedRole,
   getEffectiveDreamwalkerTarget,
   getActiveNightRoleMembers,
   canAssignNightRolePosition,
+  isRoleWolfForCampCheck,
   getWolfNightParticipants,
   getNightDeathAbilityStatus,
   getActiveRoleAtPhaseStart,
   getGravediggerLowerInfo,
   getGravediggerSingleInfo,
   getMagicianSwappedPlayers,
+  canBigGrayWolfPierce,
+  isBigGrayWolfPierceUsed,
   getTenguKillAllowance,
   computeWinResult,
   projectDeathState,
@@ -75,8 +82,19 @@ const ROLE_CONFIG: Record<string, { memberHint: string; actions: ActionDef[] }> 
     { key: 'spiritsave', label: '💊 靈狼解藥', maxTargets: 1, color: Colors.village },
     { key: 'spiritpoison', label: '☠️ 靈狼毒藥', maxTargets: 1, color: Colors.danger },
   ] },
+  mech_wolf: { memberHint: '選擇機械狼玩家', actions: [
+    { key: 'mechlearn', label: '🤖 學習身分（整局一次）', maxTargets: 1, color: Colors.wolf },
+    { key: 'mechcheck', label: '🔮 機械查驗', maxTargets: 1, color: '#9c27b0' },
+    { key: 'mechprotect', label: '🛡️ 機械守護', maxTargets: 1, color: Colors.village },
+    { key: 'mechpoison', label: '☠️ 機械毒藥', maxTargets: 1, color: Colors.danger },
+    { key: 'mechkill', label: '🔪 穿盾刀', maxTargets: 1, color: Colors.primary },
+  ] },
+  hidden_wolf: { memberHint: '選擇隱狼玩家', actions: [] },
   shaman: { memberHint: '選擇薩滿玩家', actions: [{ key: 'shaman', label: '🪬 指定目標', maxTargets: 1, color: Colors.village }] },
   slave_trader: { memberHint: '選擇奴隸販子玩家', actions: [{ key: 'enslave', label: '⛓️ 奴役', maxTargets: 1, color: Colors.warning }] },
+  big_gray_wolf: { memberHint: '選擇大灰狼玩家', actions: [
+    { key: 'graykill', label: '🐺 追刀（整局一次）', maxTargets: 1, color: Colors.primary },
+  ] },
   fire_wolf: { memberHint: '選擇火狼玩家', actions: [
     { key: 'burn', label: '🔥 燒成平民', maxTargets: 1, color: Colors.wolf },
     { key: 'firekill', label: '🔪 代替狼刀', maxTargets: 1, color: Colors.primary },
@@ -194,6 +212,26 @@ export default function NightScreen() {
     }
     return new Set<string>();
   })();
+  // 機械狼：依歷史夜晚推算學習狀態；學習當晚只能學習，下一晚起才能用學到的技能
+  const mechState = getMechWolfState(nightHistory, currentNight);
+  const mechAllowedActionKeys = (() => {
+    if (roleId !== 'mech_wolf') return null;
+    if (mechState.learnNight === undefined) return new Set(['mechlearn']);
+    switch (mechState.skill) {
+      case 'check_camp':
+      case 'check_exact':
+        return new Set(['mechcheck']);
+      case 'protect':
+        return new Set(['mechprotect']);
+      case 'poison':
+        return new Set(mechState.poisonUsed ? [] : ['mechpoison']);
+      case 'pierce_kill':
+        return new Set(mechState.pierceUsed ? [] : ['mechkill']);
+      default:
+        return new Set<string>();
+    }
+  })();
+  const mechLearnedRoleDef = mechState.learnedRole ? ROLES.find(r => r.id === mechState.learnedRole) : undefined;
   const witchHunterNight1Blocked =
     roleId === 'witch_hunter' &&
     ruleOptions.witchHunterFromNight2 &&
@@ -202,8 +240,13 @@ export default function NightScreen() {
     roleId === 'magician' && ruleOptions.magicianSwapOncePerPlayer
       ? getMagicianSwappedPlayers(nightHistory, currentNight)
       : [];
+  // 大灰狼：追刀第二夜起、整局一次
+  const bigGrayCanPierce = roleId === 'big_gray_wolf' && canBigGrayWolfPierce(nightHistory, currentNight);
+  const bigGrayPierceUsed = roleId === 'big_gray_wolf' && isBigGrayWolfPierceUsed(nightHistory, currentNight);
   const baseAvailableRoleActions = roleId === 'fire_wolf'
     ? roleConfig.actions.filter(action => !fireWolfUsed && action.key === 'burn')
+    : roleId === 'big_gray_wolf'
+    ? (bigGrayCanPierce ? roleConfig.actions : [])
     : witchHunterNight1Blocked
     ? roleConfig.actions.filter(action => action.key !== 'hunt')
     : roleId === 'gargoyle' && ruleOptions.gargoyleMode === 'official'
@@ -211,6 +254,8 @@ export default function NightScreen() {
     : roleConfig.actions;
   const availableRoleActions = spiritAllowedActionKeys
     ? baseAvailableRoleActions.filter(action => spiritAllowedActionKeys.has(action.key))
+    : mechAllowedActionKeys
+    ? baseAvailableRoleActions.filter(action => mechAllowedActionKeys.has(action.key))
     : baseAvailableRoleActions;
   const maxMembers = roleId === 'golden_baby'
     ? goldenBabyConfig.max
@@ -326,9 +371,8 @@ export default function NightScreen() {
   const hasSelectedRolePosition =
     rolePositionKnown || selectedRoleMembers.length > 0 || (roleId === 'werewolf' && wolfNightParticipants.length > 0);
   const shapeshifterMembers = roleMembersMap['shapeshifter'] ?? [];
-  // 預言家查驗：依 active card 判斷（上牌存活→上牌，上牌死→下牌），野孩子視為狼
+  // 預言家查驗：依 active card 判斷（上牌存活→上牌，上牌死→下牌），野孩子視為狼；隱狼顯示好人
   const wolfCheckPlayers = (() => {
-    const wolfTeamIds = new Set(ROLES.filter(r => r.team === 'wolf').map(r => r.id));
     const result = new Set<number>();
     if (isDualMode) {
       for (const num of playerNums) {
@@ -336,14 +380,18 @@ export default function NightScreen() {
         const cards = playerCardMap[num];
         if (cards) {
           const activeRole = upperDeadPlayers.includes(num) ? cards.lower : cards.upper;
-          if (activeRole && (wolfTeamIds.has(activeRole) || activeRole === 'wild_child')) result.add(num);
+          if (isRoleWolfForCampCheck(activeRole)) result.add(num);
         }
       }
     } else {
       for (const [rid, ms] of Object.entries(roleMembersMap)) {
-        if (wolfTeamIds.has(rid) || rid === 'wild_child') {
+        if (isRoleWolfForCampCheck(rid)) {
           for (const m of (ms ?? [])) result.add(m);
         }
+      }
+      // 機械狼學習生效後，被陣營查驗時顯示所學身分的陣營（學獵人 → 好人）
+      for (const [player, isWolf] of Object.entries(getMechWolfCampCheckOverrides(nightHistory, currentNight, roleMembersMap))) {
+        if (isWolf) result.add(Number(player)); else result.delete(Number(player));
       }
     }
     return [...result];
@@ -441,6 +489,22 @@ export default function NightScreen() {
       fireWolfBurnRecords,
     );
   const getSingleRoleForPlayer = getEffectiveRoleForPlayer;
+  // 大灰狼：得知其他存活狼人（狼隊）的號碼
+  const bigGrayWolfTeamNumbers = roleId === 'big_gray_wolf'
+    ? playerNums.filter(num => {
+        if (deadPlayers.includes(num)) return false;
+        const activeRole = getEffectiveRoleForPlayer(num);
+        return activeRole !== undefined && activeRole !== 'big_gray_wolf' && ROLES.find(r => r.id === activeRole)?.team === 'wolf';
+      })
+    : [];
+  // 隱狼：開局起得知其他存活狼人號碼（不含自己；狼隊看不到隱狼）
+  const hiddenWolfTeamNumbers = roleId === 'hidden_wolf'
+    ? playerNums.filter(num => {
+        if (deadPlayers.includes(num) || activeMembers.includes(num)) return false;
+        const activeRole = getEffectiveRoleForPlayer(num);
+        return activeRole !== undefined && activeRole !== 'hidden_wolf' && ROLES.find(r => r.id === activeRole)?.team === 'wolf';
+      })
+    : [];
   const isGodRole = (rid: string | undefined) => {
     if (!rid || rid === 'villager' || rid === 'wild_child' || rid === 'golden_baby') return false;
     const def = ROLES.find(r => r.id === rid);
@@ -540,6 +604,20 @@ export default function NightScreen() {
       headerRight: () => null,
     });
   }, [navigation, currentNight, resetGameProgress]);
+  // 隱狼只在第一晚睜眼確認身分與狼隊號碼，之後的夜晚自動跳過（依前進／後退方向跳過）
+  const nightStepDirectionRef = useRef({ step: currentStep, back: false });
+  useEffect(() => {
+    const previous = nightStepDirectionRef.current;
+    const goingBack = currentStep < previous.step || (currentStep === previous.step && previous.back);
+    nightStepDirectionRef.current = { step: currentStep, back: goingBack };
+    if (roleId !== 'hidden_wolf' || currentNight <= 1) return;
+    if (goingBack) {
+      if (currentStep > 0) rewindNightStep(currentStep - 1);
+    } else {
+      nextStep();
+    }
+  }, [currentStep, currentNight, roleId]);
+
   // 盜賊僅第一晚出現，後續夜晚自動跳過
   useEffect(() => {
     const savedMembers = roleId === 'golden_baby'
@@ -706,6 +784,9 @@ export default function NightScreen() {
       if (roleId === 'magician' && activeKey === 'swap' && magicianLockedPlayers.includes(num)) return;
       // 守衛不可連續守同一人
       if (roleId === 'guard' && activeKey === 'protect' && num === lastGuardProtect) return;
+      // 機械狼：不可學習自己；機械守護不可連續守同一人
+      if (roleId === 'mech_wolf' && activeKey === 'mechlearn' && activeMembers.includes(num)) return;
+      if (roleId === 'mech_wolf' && activeKey === 'mechprotect' && num === mechState.lastProtectTarget) return;
       // 阿努比斯：已上過天平且仍存活的角色牌不可再選
       if (roleId === 'anubis' && activeKey === 'scale' && isAnubisScaledTargetLocked(num)) return;
       const effectiveMax = roleId === 'tengu' && activeKey === 'kill' ? tenguMaxKills : def.maxTargets;
@@ -763,7 +844,9 @@ export default function NightScreen() {
           if (target !== undefined) {
             const effectiveTarget = applyMagicSwapTarget(target, currentMagicSwap);
             action.gargoyleCheckTarget = target;
-            action.gargoyleCheckRole = effectiveTarget !== undefined ? getEffectiveRoleForPlayer(effectiveTarget) : undefined;
+            action.gargoyleCheckRole = effectiveTarget !== undefined
+              ? getExactCheckDisplayedRole(effectiveTarget, getEffectiveRoleForPlayer(effectiveTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
+              : undefined;
           }
         } else {
           action.gargoyleTarget = actionTargets['ambush']?.[0];
@@ -774,7 +857,9 @@ export default function NightScreen() {
         if (target !== undefined) {
           const effectiveTarget = applyMagicSwapTarget(target, currentMagicSwap);
           action.mediumCheckTarget = target;
-          action.mediumCheckRole = effectiveTarget !== undefined ? getEffectiveRoleForPlayer(effectiveTarget) : undefined;
+          action.mediumCheckRole = effectiveTarget !== undefined
+            ? getExactCheckDisplayedRole(effectiveTarget, getEffectiveRoleForPlayer(effectiveTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
+            : undefined;
         }
         break;
       }
@@ -812,15 +897,48 @@ export default function NightScreen() {
         action.spiritWolfSaveTarget = actionTargets['spiritsave']?.[0];
         action.spiritWolfPoisonTarget = actionTargets['spiritpoison']?.[0];
         if (action.spiritWolfCheckTarget !== undefined) {
-          action.spiritWolfCheckRole = getEffectiveRoleForPlayer(action.spiritWolfCheckTarget);
+          action.spiritWolfCheckRole = getExactCheckDisplayedRole(
+            action.spiritWolfCheckTarget,
+            getEffectiveRoleForPlayer(action.spiritWolfCheckTarget),
+            nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers,
+          );
         }
         action.spiritWolfMimicRole = spiritWolfMimic?.availableNight !== undefined && spiritWolfMimic.availableNight <= currentNight
           ? spiritWolfMimic.roleId
           : undefined;
         break;
+      case 'mech_wolf': {
+        const learnTarget = actionTargets['mechlearn']?.[0];
+        if (learnTarget !== undefined && mechState.learnNight === undefined) {
+          const effectiveLearnTarget = applyMagicSwapTarget(learnTarget, currentMagicSwap) ?? learnTarget;
+          action.mechWolfLearnTarget = learnTarget;
+          action.mechWolfLearnRole = getEffectiveRoleForPlayer(effectiveLearnTarget) ?? 'villager';
+        }
+        action.mechWolfActiveRole = mechState.activeRole;
+        const checkTarget = actionTargets['mechcheck']?.[0];
+        if (checkTarget !== undefined) {
+          const effectiveCheckTarget = applyMagicSwapTarget(checkTarget, currentMagicSwap) ?? checkTarget;
+          action.mechWolfCheckTarget = checkTarget;
+          if (mechState.skill === 'check_exact') {
+            action.mechWolfCheckRole = getExactCheckDisplayedRole(effectiveCheckTarget, getEffectiveRoleForPlayer(effectiveCheckTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers);
+          } else {
+            action.mechWolfCheckResult = wolfCheckPlayers.includes(effectiveCheckTarget) ? 'wolf' : 'good';
+          }
+        }
+        action.mechWolfProtectTarget = actionTargets['mechprotect']?.[0];
+        if (action.mechWolfProtectTarget !== undefined) {
+          action.mechWolfReflectPoison = ruleOptions.mechWolfGuardPoisonMode === 'reflect';
+        }
+        action.mechWolfPoisonTarget = actionTargets['mechpoison']?.[0];
+        action.mechWolfKillTarget = actionTargets['mechkill']?.[0];
+        break;
+      }
       case 'fire_wolf':
         action.fireWolfTarget = actionTargets['burn']?.[0];
         action.fireWolfKillTarget = actionTargets['firekill']?.[0];
+        break;
+      case 'big_gray_wolf':
+        action.bigGrayWolfKillTarget = bigGrayCanPierce ? actionTargets['graykill']?.[0] : undefined;
         break;
       case 'blind_swordsman':
         action.blindSwordsmanMode = activeKey === 'monkstrike' ? 'monk_vote' : activeKey === 'swordkill' ? 'kill' : undefined;
@@ -1186,7 +1304,7 @@ export default function NightScreen() {
   const gargoyleCheckTarget = actionTargets['gargoylecheck']?.[0];
   const effectiveGargoyleCheckTarget = applyMagicSwapTarget(gargoyleCheckTarget, currentMagicSwap);
   const gargoyleCheckRoleId = effectiveGargoyleCheckTarget !== undefined
-    ? getEffectiveRoleForPlayer(effectiveGargoyleCheckTarget)
+    ? getExactCheckDisplayedRole(effectiveGargoyleCheckTarget, getEffectiveRoleForPlayer(effectiveGargoyleCheckTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
     : undefined;
   const gargoyleCheckRoleDef = gargoyleCheckRoleId
     ? ROLES.find(r => r.id === gargoyleCheckRoleId)
@@ -1194,7 +1312,7 @@ export default function NightScreen() {
   const mediumCheckTarget = actionTargets['mediumcheck']?.[0];
   const effectiveMediumCheckTarget = applyMagicSwapTarget(mediumCheckTarget, currentMagicSwap);
   const mediumCheckRoleId = effectiveMediumCheckTarget !== undefined
-    ? getEffectiveRoleForPlayer(effectiveMediumCheckTarget)
+    ? getExactCheckDisplayedRole(effectiveMediumCheckTarget, getEffectiveRoleForPlayer(effectiveMediumCheckTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
     : undefined;
   const mediumCheckRoleDef = mediumCheckRoleId
     ? ROLES.find(r => r.id === mediumCheckRoleId)
@@ -1228,6 +1346,7 @@ export default function NightScreen() {
     magicianSwapOnce: ruleOptions.magicianSwapOncePerPlayer,
     deathAbilityStatuses,
     deathAbilityPending: deathAbilityStatusPending,
+    mechWolfGun: roleId === 'mech_wolf' && getMechWolfSkillForRole(mechState.activeRole) === 'gun',
     gravediggerInfo,
     hasLastExile: lastDayExileInfo !== null && lastDayExileInfo !== undefined,
   });
@@ -1614,7 +1733,7 @@ export default function NightScreen() {
             <Text style={styles.infoCardBody}>
               {actionTargets['spiritcheck'][0]}號：
               {ROLES.find(r => r.id === (
-                getEffectiveRoleForPlayer(actionTargets['spiritcheck'][0])
+                getExactCheckDisplayedRole(actionTargets['spiritcheck'][0], getEffectiveRoleForPlayer(actionTargets['spiritcheck'][0]), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
               ))?.name ?? '未知'}
             </Text>
           </View>
@@ -1736,6 +1855,18 @@ export default function NightScreen() {
                       {roleId === 'gargoyle' && def.key === 'gargoylecheck' && (
                         <Text style={styles.actionSubText}>⛔ 石像鬼不可查驗自己</Text>
                       )}
+                      {roleId === 'mech_wolf' && def.key === 'mechlearn' && (
+                        <Text style={styles.actionSubText}>⛔ 不可學習自己；學到的技能下一晚起生效</Text>
+                      )}
+                      {roleId === 'mech_wolf' && def.key === 'mechprotect' && (
+                        <Text style={styles.actionSubText}>
+                          {mechState.lastProtectTarget !== undefined ? `⛔ ${mechState.lastProtectTarget}號 本晚不可再守；` : ''}
+                          {ruleOptions.mechWolfGuardPoisonMode === 'reflect' ? '女巫毒藥會反彈給女巫' : '可擋下女巫毒藥'}
+                        </Text>
+                      )}
+                      {roleId === 'mech_wolf' && def.key === 'mechkill' && (
+                        <Text style={styles.actionSubText}>整局一次，無視守衛，女巫看不到也救不了</Text>
+                      )}
                       {roleId === 'magician' && def.key === 'swap' && ruleOptions.magicianSwapOncePerPlayer && (
                         <Text style={styles.actionSubText}>
                           {magicianLockedPlayers.length > 0
@@ -1752,9 +1883,70 @@ export default function NightScreen() {
               </View>
             ) : availableRoleActions.length === 0 ? (
               <Text style={styles.noActionText}>
-                {witchHunterNight1Blocked ? '第一晚不能狩獵（第二晚起）' : '此角色無夜間行動，確認後繼續'}
+                {witchHunterNight1Blocked
+                  ? '第一晚不能狩獵（第二晚起）'
+                  : roleId === 'big_gray_wolf'
+                  ? (bigGrayPierceUsed ? '追刀已用完，確認後繼續' : '首夜不能追刀（第二夜起），確認後繼續')
+                  : roleId === 'hidden_wolf'
+                  ? '隱狼只需確認身分與狼隊號碼，不能刀人'
+                  : '此角色無夜間行動，確認後繼續'}
               </Text>
             ) : null}
+            {roleId === 'mech_wolf' && (() => {
+              const learnTarget = actionTargets['mechlearn']?.[0];
+              const checkTarget = actionTargets['mechcheck']?.[0];
+              const roleLabel = (id?: string) => {
+                const def = id ? ROLES.find(r => r.id === id) : undefined;
+                return def ? `${def.emoji} ${def.name}` : '未知';
+              };
+              const effectiveOf = (target: number) => applyMagicSwapTarget(target, currentMagicSwap) ?? target;
+              return (
+                <>
+                  {mechState.learnNight !== undefined && (
+                    <View style={[styles.infoCard, { borderColor: Colors.wolf }]}>
+                      <Text style={[styles.infoCardTitle, { color: Colors.wolf }]}>
+                        🤖 第 {mechState.learnNight} 晚已學習 {mechState.learnTarget}號：{mechLearnedRoleDef ? `${mechLearnedRoleDef.emoji} ${mechLearnedRoleDef.name}` : '未知'}
+                      </Text>
+                      <Text style={styles.infoCardBody}>
+                        {mechState.skill === 'check_camp' ? '每晚可查驗一名玩家陣營'
+                          : mechState.skill === 'check_exact' ? '每晚可查驗一名玩家具體身分'
+                          : mechState.skill === 'protect' ? '每晚可守護一名玩家（擋狼刀；不可連續守同一人）'
+                          : mechState.skill === 'poison' ? (mechState.poisonUsed ? '毒藥已用完' : '有一瓶毒藥（沒有解藥）')
+                          : mechState.skill === 'pierce_kill' ? (mechState.pierceUsed ? '穿盾刀已用完' : '有一次穿盾刀')
+                          : mechState.skill === 'gun' ? '死亡時可開槍帶走一名玩家（被毒死不能開槍），夜間無動作'
+                          : '學到的身分沒有可用技能'}
+                      </Text>
+                    </View>
+                  )}
+                  {learnTarget !== undefined && (
+                    <View style={[styles.checkResultCard, { borderColor: Colors.wolf }]}>
+                      <Text style={[styles.checkResultText, { color: Colors.text }]}>
+                        學習結果：{learnTarget}號 → {roleLabel(getEffectiveRoleForPlayer(effectiveOf(learnTarget)) ?? 'villager')}（下一晚生效）
+                      </Text>
+                    </View>
+                  )}
+                  {checkTarget !== undefined && (
+                    <View style={[styles.checkResultCard, { borderColor: '#9c27b0' }]}>
+                      <Text style={[styles.checkResultText, { color: Colors.text }]}>
+                        查驗結果：{checkTarget}號 → {mechState.skill === 'check_exact'
+                          ? roleLabel(getExactCheckDisplayedRole(effectiveOf(checkTarget), getEffectiveRoleForPlayer(effectiveOf(checkTarget)), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers))
+                          : (wolfCheckPlayers.includes(effectiveOf(checkTarget)) ? '狼人 🐺' : '好人 ✅')}
+                      </Text>
+                    </View>
+                  )}
+                </>
+              );
+            })()}
+            {roleId === 'hidden_wolf' && (
+              <View style={[styles.infoCard, { borderColor: Colors.wolf }]}>
+                <Text style={[styles.infoCardTitle, { color: Colors.wolf }]}>
+                  🫥 狼隊號碼：{hiddenWolfTeamNumbers.length > 0 ? hiddenWolfTeamNumbers.map(n => `${n}號`).join('、') : '目前沒有其他存活的狼人'}
+                </Text>
+                <Text style={styles.infoCardBody}>
+                  開局起即可看到狼隊友；他們不會知道你是隱狼。全程沒有刀，也不能自爆。場上只剩隱狼時，狼人陣營失敗。
+                </Text>
+              </View>
+            )}
             {roleId === 'gargoyle' && ruleOptions.gargoyleMode === 'official' && gargoyleCheckTarget !== undefined && (
               <View style={[styles.checkResultCard, { borderColor: '#795548' }]}>
                 <Text style={[styles.checkResultText, { color: Colors.text }]}>
@@ -1782,6 +1974,19 @@ export default function NightScreen() {
                 </View>
               );
             })()}
+            {roleId === 'big_gray_wolf' && (
+              <View style={[styles.infoCard, { borderColor: Colors.wolf }]}>
+                <Text style={[styles.infoCardTitle, { color: Colors.wolf }]}>
+                  🐺 狼隊號碼：{bigGrayWolfTeamNumbers.length > 0 ? bigGrayWolfTeamNumbers.map(n => `${n}號`).join('、') : '沒有其他存活的狼人'}
+                </Text>
+                <Text style={styles.infoCardBody}>
+                  {currentNight <= 1
+                    ? '首夜：請與小狼互相確認身分後閉眼（只認人，不能交談）。'
+                    : '單獨睜眼，只告知狼隊號碼，不互通訊息。'}
+                  {bigGrayCanPierce ? ' 追刀整局一次，女巫看不到刀口，守衛可守。' : ''}
+                </Text>
+              </View>
+            )}
           </>
         )}
 

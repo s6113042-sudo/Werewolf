@@ -24,7 +24,7 @@ const TAB_CONFIG: { key: Tab; label: string; color: string }[] = [
 
 const VILLAGER_IDS = new Set(['villager', 'wild_child']);
 const EXTRA_OPTION_IDS = new Set(['golden_baby']);
-const SINGLE_ONLY_ROLE_IDS = new Set(['spirit_wolf', 'shaman', 'slave_trader']);
+const SINGLE_ONLY_ROLE_IDS = new Set(['spirit_wolf', 'shaman', 'slave_trader', 'mech_wolf']);
 
 const TAB_ROLES: Record<Tab, typeof ROLES> = {
   wolf: ROLES.filter(r => r.team === 'wolf'),
@@ -208,7 +208,9 @@ export default function SetupScreen() {
               getCount('blood_moon') > 0 ||
               getCount('witch_hunter') > 0 ||
               getCount('dreamwalker') > 0 ||
-              getCount('magician') > 0) && (
+              getCount('magician') > 0 ||
+              getCount('mech_wolf') > 0 ||
+              getCount('big_gray_wolf') > 0) && (
               <View style={styles.winRuleBox}>
                 <Text style={styles.fieldLabel}>進階規則</Text>
 
@@ -349,6 +351,29 @@ export default function SetupScreen() {
                   </>
                 )}
 
+                {getCount('big_gray_wolf') > 0 && (
+                  <>
+                    <Text style={styles.winRuleHint}>大灰狼｜自爆</Text>
+                    <View style={styles.winRuleRow}>
+                      {([
+                        [true, '可以自爆（預設）'],
+                        [false, '不能自爆'],
+                      ] as const).map(([val, label]) => (
+                        <TouchableOpacity
+                          key={String(val)}
+                          style={[styles.winRuleBtn, ruleOptions.bigGrayWolfCanSelfDestruct === val && styles.winRuleBtnActive]}
+                          onPress={() => setRuleOption('bigGrayWolfCanSelfDestruct', val)}
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.winRuleText, ruleOptions.bigGrayWolfCanSelfDestruct === val && styles.winRuleTextActive]}>
+                            {label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                )}
+
                 {getCount('magician') > 0 && (
                   <>
                     <Text style={styles.winRuleHint}>魔術師</Text>
@@ -364,6 +389,29 @@ export default function SetupScreen() {
                           activeOpacity={0.75}
                         >
                           <Text style={[styles.winRuleText, ruleOptions.magicianSwapOncePerPlayer === val && styles.winRuleTextActive]}>
+                            {label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                )}
+
+                {getCount('mech_wolf') > 0 && (
+                  <>
+                    <Text style={styles.winRuleHint}>機械狼｜學守衛時遇到女巫毒藥</Text>
+                    <View style={styles.winRuleRow}>
+                      {([
+                        ['block', '擋毒（預設）'],
+                        ['reflect', '反彈毒（女巫死亡）'],
+                      ] as const).map(([val, label]) => (
+                        <TouchableOpacity
+                          key={val}
+                          style={[styles.winRuleBtn, ruleOptions.mechWolfGuardPoisonMode === val && styles.winRuleBtnActive]}
+                          onPress={() => setRuleOption('mechWolfGuardPoisonMode', val)}
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.winRuleText, ruleOptions.mechWolfGuardPoisonMode === val && styles.winRuleTextActive]}>
                             {label}
                           </Text>
                         </TouchableOpacity>

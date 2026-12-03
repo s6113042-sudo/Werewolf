@@ -131,7 +131,7 @@ Android 套件名稱為 `com.as87878721.werewolfhost`（見 `app.json`）。
 ├── assets/                 # 圖示與 splash
 ├── src/
 │   ├── components/         # 選單、玩家按鈕、紀錄與隨機工具等
-│   ├── data/roles.ts       # 角色定義（37 種）與預設夜晚順序
+│   ├── data/roles.ts       # 角色定義（38 種）與預設夜晚順序
 │   ├── screens/            # Home / Config / Setup / Order / Night / Result / Day
 │   ├── store/              # Zustand 遊戲狀態與本機 persist
 │   ├── theme/colors.ts

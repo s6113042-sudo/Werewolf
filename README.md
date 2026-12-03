@@ -2,7 +2,7 @@
 
 協助主持人引導狼人殺流程的輔助 App（Expo / React Native）。畫面標題為「🐺 狼人殺主持」／「狼人殺主持輔助」，用來設定角色、調整夜晚順序、逐步執行夜間行動、公布結果，並進入白天階段。
 
-目前顯示版本為 `V0.1.009`（見 `src/version.ts`）。`app.json` 與 `package.json` 的 semver 為 `0.1.9`。編號規則見下方「版本編號」與 `CHANGELOG.md`。
+目前顯示版本為 `V0.1.010`（見 `src/version.ts`）。`app.json` 與 `package.json` 的 semver 為 `0.1.10`。編號規則見下方「版本編號」與 `CHANGELOG.md`。
 
 > 原始專案來自 [as87878721-hue/werewolf-host](https://github.com/as87878721-hue/werewolf-host)。本倉庫是整理後的複本。`src/data/roles.ts` 裡沒有吸血鬼（Vampire）、太陽騎士（Sun Knight）、處刑者（Executioner）。實作請以 `src/data/roles.ts` 與 `src/store/gameStore.ts` 為準。
 
@@ -243,15 +243,15 @@ node tests/pw_t37_quick.cjs
 
 ## 版本編號
 
-格式為 `V0.1.xxx`（例如目前的 `V0.1.009`）：
+格式為 `V0.1.xxx`（例如目前的 `V0.1.010`）：
 
 - **V0** 代表測試版。
 - **中間的數字**只在大版本更新時才改。
 - **最後一碼**（固定三位數）只有在改動被推上或合併進 `main` 時才加 1。
 
-對應檔案要一起改：`src/version.ts` 的 `APP_VERSION_DISPLAY`（`V0.1.xxx`）與 `APP_VERSION_SEMVER`，以及 `app.json`、`package.json` 的 semver（不能保留前導零，例如 `V0.1.009` → `0.1.9`）。
+對應檔案要一起改：`src/version.ts` 的 `APP_VERSION_DISPLAY`（`V0.1.xxx`）與 `APP_VERSION_SEMVER`，以及 `app.json`、`package.json` 的 semver（不能保留前導零，例如 `V0.1.010` → `0.1.10`）。
 
-同時打 git tag `v0.1.xxx`（小寫 `v`，例如 `v0.1.009`）。**絕對不要打 `android-v*` 開頭的標籤**，那會觸發 Android APK 打包流程。
+同時打 git tag `v0.1.xxx`（小寫 `v`，例如 `v0.1.010`）。**絕對不要打 `android-v*` 開頭的標籤**，那會觸發 Android APK 打包流程。
 
 每次推上或合併進 `main`，都要在 `CHANGELOG.md` 加一筆，內容包含：版本號、日期、改了什麼、來源是哪個 PR、誰改的（Leo、朋友 as87878721-hue，或是哪個 agent）。
 

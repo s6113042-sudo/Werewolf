@@ -12,6 +12,12 @@ Android `versionCode` 目前仍為 `2`，與既有 `v1.0.1` APK 發布一致。�
 
 舊有 Git 標籤 `v1.0.1` 是改用本規則之前的發布，不納入此編號序列。
 
+## V0.1.010（2026-12-04）
+
+- 更新 README，寫清楚環境與啟動、型別檢查與測試、專案結構、新增角色檢查清單、規則文件分工、貢獻流程與版本編號，方便協作者改專案。沒有加入 APK 下載或安裝說明。`RULES.md` 未修改。
+- 來源：[PR #15](https://github.com/s6113042-sudo/Werewolf/pull/15)
+- 作者：Honeycake_Werewolf（agent）
+
 ## V0.1.009（2026-12-04）
 
 - 刪除過時的 `CLAUDE.md`，保留 `AGENTS.md`。

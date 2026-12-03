@@ -2,15 +2,22 @@
 
 協助主持人引導狼人殺流程的輔助 App（Expo / React Native）。畫面標題為「🐺 狼人殺主持」／「狼人殺主持輔助」，用來設定角色、調整夜晚順序、逐步執行夜間行動、公布結果，並進入白天階段。
 
-目前顯示版本為 `V0.1.000`（見 `src/version.ts`）。`app.json` 與 `package.json` 的 semver 為 `0.1.0`。編號規則見 `CHANGELOG.md`。
+目前顯示版本為 `V0.1.009`（見 `src/version.ts`）。`app.json` 與 `package.json` 的 semver 為 `0.1.9`。編號規則見下方「版本編號」與 `CHANGELOG.md`。
 
-> 原始專案來自 [as87878721-hue/werewolf-host](https://github.com/as87878721-hue/werewolf-host)。本倉庫是整理後的複本。`src/data/roles.ts` 裡沒有吸血鬼（Vampire）、太陽騎士（Sun Knight）、處刑者（Executioner）。`RULES.md` 是較完整的規則說明，但部分夜晚順序與角色清單已比程式舊，實作請以 `src/data/roles.ts` 與 `src/store/gameStore.ts` 為準。
+> 原始專案來自 [as87878721-hue/werewolf-host](https://github.com/as87878721-hue/werewolf-host)。本倉庫是整理後的複本。`src/data/roles.ts` 裡沒有吸血鬼（Vampire）、太陽騎士（Sun Knight）、處刑者（Executioner）。實作請以 `src/data/roles.ts` 與 `src/store/gameStore.ts` 為準。
+
+## 規則文件分工
+
+| 檔案 | 誰維護 | 說明 |
+|------|--------|------|
+| `RULES.md` | [as87878721-hue](https://github.com/as87878721-hue)（朋友） | 朋友的規則文件。Agent 與 Grok **不可修改** 此檔。內容可能比程式舊，改規則時不要同步改它。 |
+| `RULES_GROK.md` | Grok／agent | 依目前程式整理的規則查詢手冊（角色、可調規則、預設值、勝利條件）。新增或修改角色時，只更新這一份。 |
 
 ## 功能
 
 - **單身分／雙身分**：首頁可選「每人一張身分牌」或「每人兩張身分牌，上下各一」。
 - **配置管理**：進入「選擇配置」後可使用預設配置、上一輪配置，或在角色設定頁儲存後出現的自訂配置。單身分預設 9 人、勝利條件預設屠邊，另內建「12 人預女獵白」（12 人、屠邊、雙爆吞警徽）；雙身分另有 9 人預設配置。
-- **角色設定**：調整玩家人數與各角色數量。單身分可選屠邊／屠城，以及警徽相關規則。雙身分可設定金寶寶數量區間（金寶寶不算角色牌）。靈狼、薩滿、奴隸販子僅在單身分模式出現於角色列表。
+- **角色設定**：調整玩家人數與各角色數量。單身分可選屠邊／屠城，以及警徽相關規則。雙身分可設定金寶寶數量區間（金寶寶不算角色牌）。靈狼、薩滿、奴隸販子、機械狼僅在單身分模式出現於角色列表，雙身分局不顯示、也不使用。
 - **夜晚順序**：可依預設順序調整當局夜間行動順序。
 - **夜間逐步引導與結算**：依順序執行各角色行動，再公布夜晚結果。
 - **白天流程**：夜晚結束後進入白天畫面。
@@ -21,7 +28,7 @@
 
 ## 支援角色
 
-以下 41 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同）。
+以下 41 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同，並依 `ROLES` 陣列順序排列）。`initNightOrder` 只會把 `hasNightAction === true` 且本局有選到的角色排進夜晚順序。
 
 **狼人陣營（16）**
 
@@ -64,30 +71,31 @@
 | 31 | 探險家 |
 | 33 | 神射手 |
 | 35 | 獵人 |
-| 999 | 主教、老流氓、白痴、騎士、村民 |
+| 999 | 主教、村民、白痴、老流氓、騎士 |
 
 **中立（1）**：丘比特（預設順序 1）。
 
-村民在資料裡 `hasNightAction` 為 `false`；其餘多數角色為 `true`。更細的能力與互動見 `RULES.md`，並對照原始碼確認。
+村民在資料裡 `hasNightAction` 為 `false`；其餘多數角色為 `true`。更細的能力與互動見 `RULES_GROK.md`，並對照原始碼確認。屠邊勝負看的是 `category`（`wolf`／`god`／`villager`），不是 `team`。
 
 ## 技術棧
 
 | 項目 | 版本／套件（見 `package.json`） |
 |------|------------------------------|
+| 執行環境 | Node.js 20（與 `.github/workflows/typecheck.yml`、Expo SDK 56 相同） |
 | 框架 | Expo SDK 56、React Native 0.85.3、React 19.2.3 |
-| 語言 | TypeScript |
+| 語言 | TypeScript（`npm run typecheck` 執行 `tsc --noEmit`） |
 | 狀態 | Zustand 5（含 persist） |
 | 導航 | React Navigation native stack |
 | 本機儲存 | `@react-native-async-storage/async-storage` |
 | 其他 | `react-native-gesture-handler`、`react-native-reanimated`、`react-native-screens`、`react-native-safe-area-context`、`react-native-draggable-flatlist`、`react-native-web` |
 | 開發 | Playwright（瀏覽器規則測試）、TypeScript、gh-pages（網頁匯出部署） |
 
-## 安裝與執行
+## 環境需求與啟動
 
-需安裝與 Expo SDK 56 相容的 Node.js。
+請使用 **Node.js 20**，然後在倉庫根目錄安裝相依套件並啟動：
 
 ```bash
-npm ci          # 或 npm install
+npm ci          # 依 package-lock.json 安裝，建議優先使用
 npx expo start  # 開發伺服器；可用 Expo Go 掃碼
 ```
 
@@ -99,77 +107,57 @@ npm run android  # expo start --android
 npm run ios      # expo start --ios
 ```
 
-網頁匯出與部署指令為 `npm run predeploy`（`expo export -p web`）與 `npm run deploy`（將 `dist/` 推到 gh-pages）。`app.json` 的 web `baseUrl` 設為 `/werewolf-host`。
+網頁匯出指令為 `npm run predeploy`（`expo export -p web`）。`app.json` 的 web `baseUrl` 設為 `/werewolf-host`。
 
-## 建置 Android APK
+## 型別檢查與測試
 
-有兩種已寫在倉庫裡的途徑。
+請在**倉庫根目錄**執行。`package.json` 沒有 `test` script。
 
-**GitHub Actions（`.github/workflows/android-apk.yml`）**
+### 型別檢查
 
-- **不會**在一般 `git push` 到 `main` 時自動執行。
-- 觸發條件只有兩種：在 GitHub 上手動執行（`workflow_dispatch`），或推送符合 `android-v*` 的 tag。
-- 流程：Checkout → Node.js 20、`npm ci` → Java 17（Temurin）→ `npx expo prebuild --platform android --non-interactive` → 在 `android/` 執行 `./gradlew assembleRelease` → 上傳 artifact `werewolf-host-android`（`app-release.apk`）。
-- 若是由 tag 觸發，還會用 `gh release create` 建立 GitHub Release，標題為「狼人殺主持 Android \<tag\>」。
-
-**EAS（`eas.json`）**
-
-- 要求 EAS CLI `>= 16.0.1`。
-- `preview`：`distribution` 為 `internal`，Android 建置類型為 `apk`。
-- `production`：Android 建置類型為 `app-bundle`。
-
-Android 套件名稱為 `com.as87878721.werewolfhost`（見 `app.json`）。
-
-## 專案結構
-
-```text
-.
-├── App.tsx                 # Navigation 根畫面
-├── index.ts                # Expo 進入點
-├── app.json                # Expo 設定
-├── eas.json                # EAS 建置設定
-├── package.json
-├── RULES.md                # 規則與角色互動說明（部分內容可能較舊）
-├── AGENTS.md / CLAUDE.md   # 給程式助理的開發指引（須留在根目錄）
-├── assets/                 # 圖示與 splash
-├── src/
-│   ├── components/         # 選單、玩家按鈕、紀錄與隨機工具等
-│   ├── data/roles.ts       # 角色定義（41 種）與預設夜晚順序
-│   ├── screens/            # Home / Config / Setup / Order / Night / Result / Day
-│   ├── store/              # Zustand 遊戲狀態與本機 persist
-│   ├── theme/colors.ts
-│   └── utils/dayBackState.ts
-├── tests/                  # 規則單元測試與 Playwright 測試
-└── .github/workflows/android-apk.yml
-```
-
-## 如何執行測試
-
-測試已移到 `tests/`。請在**倉庫根目錄**執行（單元測試以相對路徑載入 `../src/...`；Playwright 截圖檔名是相對路徑，從根目錄執行才會寫到倉庫根目錄）。`package.json` 沒有 `test` script。
-
-先安裝依賴（單元測試需要 `typescript`，Playwright 測試需要 `playwright`）：
+每次開或更新 PR、以及推上 `main` 時，GitHub Actions（`.github/workflows/typecheck.yml`）會自動跑：
 
 ```bash
-npm ci
+npm run typecheck    # tsc --noEmit
 ```
 
-規則／邏輯測試（直接載入 TypeScript 原始碼，不需先啟動 App）：
+PR 必須通過這項檢查才能合併。
+
+### 單元測試
+
+單元測試是 `tests/` 底下、檔名不是 `pw_` 開頭的 `.cjs` 檔。它們直接用 TypeScript 編譯器載入 `../src/...` 原始碼，不必先啟動 App。請一次執行一個檔案（不要寫 `node tests/*.cjs`，shell 展開後會把其他檔案當成參數傳給第一個測試）：
 
 ```bash
 node tests/role_rules_regression_test.cjs
-node tests/death_chain_rules_test.cjs
-node tests/death_ability_status_test.cjs
-node tests/dreamwalker_rules_test.cjs
-node tests/magic_rules_test.cjs
-node tests/night_role_activation_test.cjs
-node tests/witch_potion_persistence_test.cjs
-node tests/undo_high_risk_regression_test.cjs
-node tests/day_back_state_test.cjs
+node tests/mech_wolf_rules_test.cjs
+# 其餘同理，例如：
+# node tests/hidden_wolf_rules_test.cjs
+# node tests/medium_rules_test.cjs
+# node tests/big_gray_wolf_rules_test.cjs
 ```
 
-Playwright 測試會開啟 `http://localhost:8082`（路徑寫在測試檔裡），需先讓網頁版跑在該位址。啟動網頁版可用 `npm run web` 或 `npx expo start --web`；若預設埠不是 8082，請自行改到該埠後再測。
+一次跑完全部單元測試：
 
-啟動後於另一個終端機執行（範例）：
+```bash
+for f in tests/*.cjs; do
+  case "$f" in tests/pw_*) continue ;; esac
+  echo "=== $f ==="
+  node "$f" || break
+done
+```
+
+目前的單元測試檔還包括：`death_chain_rules_test.cjs`、`death_ability_status_test.cjs`、`dreamwalker_rules_test.cjs`、`magic_rules_test.cjs`、`night_role_activation_test.cjs`、`witch_potion_persistence_test.cjs`、`undo_high_risk_regression_test.cjs`、`day_back_state_test.cjs`、`game_history_test.cjs`、`gargoyle_blood_moon_rules_test.cjs`、`night_narration_test.cjs`、`preset_12_standard_test.cjs`、`role_info_notes_test.cjs`、`rule_options_test.cjs`。
+
+### Playwright 測試（`tests/pw_*.cjs`）
+
+這些測試會用 Playwright 開啟瀏覽器，並連到寫死在測試檔裡的 `http://localhost:8082`。請先安裝瀏覽器、再讓網頁版跑在 8082：
+
+```bash
+npx playwright install chromium
+npx expo start --web --port 8082
+```
+
+測試預設 `headless: false`（會跳出視窗）。另開一個終端機執行，例如：
 
 ```bash
 node tests/pw_rules_test.cjs
@@ -181,7 +169,91 @@ node tests/pw_t11_quick.cjs
 node tests/pw_t37_quick.cjs
 ```
 
-測試產生的 `ss_*.png`、`t*.png`、`debug_*.png`、`test_output*.txt` 已被 `.gitignore` 忽略。
+若開發伺服器不在 8082，請自行改到該埠後再測。測試產生的 `ss_*.png`、`t*.png`、`debug_*.png`、`test_output*.txt` 已被 `.gitignore` 忽略。
+
+## 專案結構
+
+```text
+.
+├── App.tsx                     # Navigation 根畫面
+├── index.ts                    # Expo 進入點
+├── app.json                    # Expo 設定（含顯示用 semver）
+├── package.json
+├── CHANGELOG.md                # 每次合進 main 的版本紀錄
+├── RULES.md                    # 朋友維護的規則文件（請勿由 agent 修改）
+├── RULES_GROK.md               # Grok／agent 維護的規則查詢手冊
+├── AGENTS.md                   # 給程式助理的開發指引
+├── assets/                     # 圖示與 splash
+├── src/
+│   ├── components/             # 選單、玩家按鈕、角色資訊卡、台詞卡等
+│   ├── data/roles.ts           # 角色定義（41 種）與 defaultOrder（預設夜晚順序）
+│   ├── screens/
+│   │   ├── HomeScreen.tsx      # 首頁
+│   │   ├── ConfigScreen.tsx    # 選擇配置
+│   │   ├── SetupScreen.tsx     # 角色設定（含單身分限定清單）
+│   │   ├── OrderScreen.tsx     # 夜晚順序調整
+│   │   ├── NightScreen.tsx     # 夜晚行動
+│   │   ├── ResultScreen.tsx    # 公布夜晚結果
+│   │   ├── DayScreen.tsx       # 白天流程
+│   │   ├── HistoryListScreen.tsx
+│   │   └── HistoryDetailScreen.tsx
+│   ├── store/
+│   │   ├── gameStore.ts        # Zustand 遊戲狀態、結算、狼刀名單
+│   │   └── gameHistory.ts      # 歷史對局
+│   ├── theme/colors.ts
+│   ├── utils/
+│   │   ├── nightNarration.ts   # 夜晚主持台詞（睜眼／行動／閉眼）
+│   │   ├── roleInfoNotes.ts    # 角色資訊卡的規則選項說明
+│   │   └── dayBackState.ts
+│   └── version.ts              # 畫面顯示版本 V0.1.xxx
+├── tests/                      # 規則單元測試與 Playwright 測試
+└── .github/workflows/
+    └── typecheck.yml           # 開 PR 或推上 main 時自動跑型別檢查
+```
+
+關鍵邏輯多半在這幾個檔：
+
+- `src/data/roles.ts`：`ROLES`、`defaultOrder`、`team`（狼／好人／中立）、`category`（屠邊用的狼人／神職／平民）。
+- `src/store/gameStore.ts`：夜晚順序初始化、`getWolfNightParticipants`（狼刀參與者；`soloWolfIds` 為獨狼、其他能刀的狼人死光才加入）、`NEVER_KILL_WOLF_IDS`（目前為隱狼，永遠不加入狼刀）、`computeWinResult`（勝負）、查驗與技能結算。
+- `src/utils/nightNarration.ts`：`getNightNarration`，依角色與規則選項產生主持台詞。
+- `src/screens/SetupScreen.tsx`、`src/components/RoleInfoModal.tsx`：`SINGLE_ONLY_ROLE_IDS`（目前：靈狼、薩滿、奴隸販子、機械狼）在兩處各寫一份，雙身分局要一起改。
+
+## 如何新增角色
+
+請開獨立 PR，不要直接推 `main`。新增前先對照現有角色與規則選項做衝突檢查，並在 PR 說明列出檢查結果與處理方式；不確定的請先問 Leo。至少檢查：夜晚順序、技能互擋或疊加、查驗結果（陣營／具體身分）、屠邊分類、雙身分互動。
+
+建議檢查清單：
+
+1. **`src/data/roles.ts`**：新增一筆（`id`、`name`、`emoji`、`defaultOrder`、`hasNightAction`、`actionPrompt`、`actionType`、`description`、`team`、`category`）。`defaultOrder` 決定預設夜晚順序；數字可與現有角色相同（此時依陣列順序排列，例如預言家與通靈師都是 20，通靈師排在預言家之後）。
+2. **夜晚順序**：確認 `hasNightAction` 與 `defaultOrder` 正確。只需確認身分、沒有夜間技能的角色，也要想好要不要排進夜晚順序。
+3. **狼刀參與**：若是狼人，檢查 `getWolfNightParticipants`。獨狼（其他能刀的狼人還在時不一起刀）加進 `soloWolfIds`（目前有機械狼、大灰狼，以及官方模式的石像鬼）。全程不能刀的角色加進 `NEVER_KILL_WOLF_IDS`（隱狼必須永遠排除在狼刀之外，不可漏改）。
+4. **單身分限定**：若雙身分局不顯示也不使用，把 id 加進 `SetupScreen.tsx` 與 `RoleInfoModal.tsx` 的 `SINGLE_ONLY_ROLE_IDS`。
+5. **勝利條件**：`category` 會影響屠邊（狼人全滅／神職全滅／平民全滅）。中立或特殊敗北條件（例如場上只剩隱狼則狼人敗）要在 `computeWinResult` 處理。
+6. **查驗與互動**：陣營查驗、具體身分查驗、訓熊師、守衛、解藥、決鬥類技能等，都要確認新角色不會跟現有規則打架。
+7. **夜晚畫面與台詞**：在 `NightScreen.tsx` 補操作介面（若有夜間行動），並在 `src/utils/nightNarration.ts` 補睜眼／行動／閉眼台詞。
+8. **測試**：在 `tests/` 新增對應的 `*_rules_test.cjs`，並視需要更新既有回歸測試。在根目錄跑 `npm run typecheck` 與相關 `node tests/*.cjs`。
+9. **文件**：更新 `RULES_GROK.md` 與本 README 的角色表／角色數。**不要改 `RULES.md`。**
+
+## 貢獻流程
+
+- 一律開 Pull Request，不要直接推 `main`。
+- PR 的 Typecheck CI 必須通過。
+- 只有 Leo 可以合併。請等 Leo 在對話裡說「合併」後再合；其他人（含 agent）不可自行合併。
+- 合併進 `main` 時才遞增版本號、打 git tag，並在 `CHANGELOG.md` 加一筆紀錄（見下一節）。功能分支與尚未合併的 PR 不改版本號。
+
+## 版本編號
+
+格式為 `V0.1.xxx`（例如目前的 `V0.1.009`）：
+
+- **V0** 代表測試版。
+- **中間的數字**只在大版本更新時才改。
+- **最後一碼**（固定三位數）只有在改動被推上或合併進 `main` 時才加 1。
+
+對應檔案要一起改：`src/version.ts` 的 `APP_VERSION_DISPLAY`（`V0.1.xxx`）與 `APP_VERSION_SEMVER`，以及 `app.json`、`package.json` 的 semver（不能保留前導零，例如 `V0.1.009` → `0.1.9`）。
+
+同時打 git tag `v0.1.xxx`（小寫 `v`，例如 `v0.1.009`）。**絕對不要打 `android-v*` 開頭的標籤**，那會觸發 Android APK 打包流程。
+
+每次推上或合併進 `main`，都要在 `CHANGELOG.md` 加一筆，內容包含：版本號、日期、改了什麼、來源是哪個 PR、誰改的（Leo、朋友 as87878721-hue，或是哪個 agent）。
 
 ## 授權與來源
 

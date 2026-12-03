@@ -143,6 +143,18 @@ export const ROLES: RoleDefinition[] = [
     category: 'wolf',
   },
   {
+    id: 'mech_wolf',
+    name: '機械狼',
+    emoji: '🤖',
+    defaultOrder: 15.5,
+    hasNightAction: true,
+    actionPrompt: '機械狼請睜眼（單獨行動，不與狼隊見面）。整局限一次，可選擇一名其他存活玩家學習並得知其身分，學到的技能下一晚起生效。',
+    actionType: 'none',
+    description: '單身分限定。不與狼隊見面、不能自爆；整局限一次，任一夜可學習一名其他存活玩家並得知其身分，技能下一晚起生效（預言家：查陣營；通靈師：查具體身分；女巫：一瓶毒藥；獵人：死亡時帶人；守衛：每晚守護、擋狼刀並擋毒或反彈毒；狼人陣營：一次穿盾刀；其他：無技能）。普通狼人全部出局後接手狼刀。',
+    team: 'wolf',
+    category: 'wolf',
+  },
+  {
     id: 'shapeshifter',
     name: '變形怪',
     emoji: '👾',

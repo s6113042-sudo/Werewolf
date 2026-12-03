@@ -150,6 +150,8 @@ function actionLinesFor(roleId: string, name: string, ctx: NarrationContext): st
       return ['你是否要發動技能？（一次性技能）'];
     case 'spirit_wolf':
       return ['請選擇要模仿的出局玩家，或使用已模仿的技能。'];
+    case 'mech_wolf':
+      return ['若尚未學習，請選擇一名玩家學習，我會告訴你他的身分；若已學習，請使用學到的技能。'];
     case 'shaman':
       return ['請指定一名目標。'];
     case 'slave_trader':

@@ -18,6 +18,8 @@ import {
   getDeathSkillTriggers,
   isDreamwalkerDeathForPlayer,
   getActiveRoleAtPhaseStart,
+  getMechWolfState,
+  getMechWolfSkillForRole,
   getNightDeathAbilityStatus,
   resolveTimedDeathSkillTarget,
   computeWinResult,
@@ -1062,6 +1064,8 @@ export default function DayScreen() {
     const role = getActiveDayRole(n);
     if (!role) return false;
     const def = ROLES.find(r => r.id === role);
+    // 機械狼不能自爆
+    if (role === 'mech_wolf') return false;
     return def?.team === 'wolf' || role === 'old_rogue';
   };
 
@@ -2351,6 +2355,11 @@ export default function DayScreen() {
       const role = getActiveDayRole(exiledPlayer);
       if (role === 'hunter') modes.push('hunter');
       if (role === 'wolf_king') modes.push('wolfking');
+      // 機械狼學到獵人（已生效）：被放逐時比照狼王帶人
+      if (
+        role === 'mech_wolf' &&
+        getMechWolfSkillForRole(getMechWolfState(nightHistory, currentNight).activeRole) === 'gun'
+      ) modes.push('wolfking');
       if (role === 'idiot' && !alreadyFlipped) modes.push('idiot');
       return modes;
     })();

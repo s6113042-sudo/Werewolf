@@ -21,9 +21,9 @@
 
 ## 支援角色
 
-以下 37 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同）。
+以下 38 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同）。
 
-**狼人陣營（13）**
+**狼人陣營（14）**
 
 | 預設順序 | 角色 |
 |---------|------|
@@ -38,6 +38,7 @@
 | 13 | 科學怪人 |
 | 14 | 火狼、靈狼 |
 | 15 | 狼人 |
+| 15.5 | 機械狼 |
 | 34 | 狼王 |
 
 **好人陣營（23）**
@@ -131,7 +132,7 @@ Android 套件名稱為 `com.as87878721.werewolfhost`（見 `app.json`）。
 ├── assets/                 # 圖示與 splash
 ├── src/
 │   ├── components/         # 選單、玩家按鈕、紀錄與隨機工具等
-│   ├── data/roles.ts       # 角色定義（37 種）與預設夜晚順序
+│   ├── data/roles.ts       # 角色定義（38 種）與預設夜晚順序
 │   ├── screens/            # Home / Config / Setup / Order / Night / Result / Day
 │   ├── store/              # Zustand 遊戲狀態與本機 persist
 │   ├── theme/colors.ts

@@ -34,6 +34,8 @@ import HeaderMenuButton from '../components/HeaderMenuButton';
 import ConfirmModal from '../components/ConfirmModal';
 import { archiveCurrentGame } from '../store/gameHistory';
 import { hasNightDeathStepTransientState } from '../utils/dayBackState';
+import PhaseAmbience from '../components/PhaseAmbience';
+import PhaseTransition from '../components/PhaseTransition';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Day'>;
 type NightAbility = 'none' | 'hunter' | 'wolfking';
@@ -3199,6 +3201,7 @@ export default function DayScreen() {
 
   return (
     <View style={styles.container}>
+      <PhaseAmbience phase="day" />
       {/* 進度條 */}
       <View style={styles.progressBar}>
         <View style={[styles.progressFill, { width: `${(step / 4) * 100}%` as any }]} />
@@ -3213,6 +3216,7 @@ export default function DayScreen() {
             <Text style={styles.sheriffLine}>⭐ 警長：{localSheriff} 號</Text>
           )}
         </View>
+        <Text style={styles.headerSun}>☀️</Text>
         <HeaderMenuButton onBack={handleBack} />
       </View>
 
@@ -3291,6 +3295,7 @@ export default function DayScreen() {
           });
         }}
       />
+      <PhaseTransition phase="day" />
     </View>
   );
 }
@@ -3322,10 +3327,11 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    backgroundColor: Colors.surface,
+    backgroundColor: Colors.dayTop,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.surfaceLight,
+    borderBottomColor: Colors.warning + '55',
   },
+  headerSun: { fontSize: 18 },
   headerEmoji: { fontSize: 24 },
   headerTitle: { color: Colors.text, fontSize: 15, fontWeight: 'bold' },
   sheriffLine: { color: Colors.warning, fontSize: 11, marginTop: 2 },

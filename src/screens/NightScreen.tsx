@@ -29,6 +29,10 @@ import PlayerButton, { RoleInfo } from '../components/PlayerButton';
 import HeaderMenuButton from '../components/HeaderMenuButton';
 import ConfirmModal from '../components/ConfirmModal';
 import { archiveCurrentGame } from '../store/gameHistory';
+import PhaseAmbience from '../components/PhaseAmbience';
+import PhaseTransition from '../components/PhaseTransition';
+import NarrationCard from '../components/NarrationCard';
+import { getNightNarration, NarrationStage, NIGHT_END_LINE } from '../utils/nightNarration';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Night'>;
 
@@ -139,6 +143,12 @@ export default function NightScreen() {
   // ── 盜賊 ──
   const [thiefChosenRole, setThiefChosenRole] = useState<string | null>(null);
   const [mummySelectedRole, setMummySelectedRole] = useState<string | null>(null);
+
+  // ── 上帝台詞階段（睜眼 / 行動 / 閉眼），換角色時回到睜眼 ──
+  const [narrationStage, setNarrationStage] = useState<NarrationStage>('wake');
+  useEffect(() => { setNarrationStage('wake'); }, [currentStep]);
+  // 剛進入夜晚（第一位角色）才顯示「天黑請閉眼」轉場
+  const showNightEntry = useRef(currentStep === 0).current;
 
   const isDone = currentStep >= nightOrder.length;
   const roleId = nightOrder[currentStep];
@@ -1118,7 +1128,8 @@ export default function NightScreen() {
     return (
       <View style={styles.doneContainer}>
         <Text style={styles.doneEmoji}>🌙</Text>
-        <Text style={styles.doneTitle}>夜晚行動完成</Text>
+        <Text style={[styles.doneTitle, displayedWinResult && { marginBottom: 40 }]}>夜晚行動完成</Text>
+        {!displayedWinResult && <Text style={styles.doneScript}>🎙️ {NIGHT_END_LINE}</Text>}
         {displayedWinResult && (
           <View style={[
             styles.winCard,
@@ -1179,9 +1190,29 @@ export default function NightScreen() {
   const goldenBabyCountInvalid =
     roleId === 'golden_baby' &&
     (selectedRoleMembers.length < goldenBabyConfig.min || selectedRoleMembers.length > goldenBabyConfig.max);
+  const narration = getNightNarration(roleId, {
+    isFirstStep: currentStep === 0,
+    skillUnavailable: !canUseRoleSkill && (sealedByMummy || sealedByBloodMoon || burnedByFireWolf || hasSelectedRolePosition),
+    wolfKillTarget,
+    saveUsed,
+    poisonUsed,
+    witchSelfSaveBlocked,
+    seerTarget: seerCheckTarget,
+    seerResult: autoCheckResult,
+    gargoyleMode: ruleOptions.gargoyleMode,
+    gargoyleTarget: gargoyleCheckTarget,
+    gargoyleRoleName: gargoyleCheckRoleDef?.name,
+    witchHunterBlocked: witchHunterNight1Blocked,
+    magicianSwapOnce: ruleOptions.magicianSwapOncePerPlayer,
+    deathAbilityStatuses,
+    deathAbilityPending: deathAbilityStatusPending,
+    gravediggerInfo,
+    hasLastExile: lastDayExileInfo !== null && lastDayExileInfo !== undefined,
+  });
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: Colors.nightBackground }]}>
+      <PhaseAmbience phase="night" />
       {/* 進度條 */}
       <View style={styles.progressBar}>
         <View style={[styles.progressFill, { width: `${progress}%` }]} />
@@ -1211,7 +1242,7 @@ export default function NightScreen() {
             <Text style={styles.modeLabel}>{getModeLabel()}</Text>
           </View>
           <HeaderMenuButton onBack={handleBack} />
-          <Text style={styles.stepBadge}>{currentStep + 1}/{nightOrder.length}</Text>
+          <Text style={styles.stepBadge}>🌙 {currentStep + 1}/{nightOrder.length}</Text>
         </View>
 
         <View style={styles.grid}>
@@ -1284,6 +1315,11 @@ export default function NightScreen() {
 
       {/* ── 下半部：行動區 ── */}
       <View style={styles.bottomHalf}>
+        <NarrationCard
+          stage={narrationStage}
+          lines={narration.stages[narrationStage]}
+          onAdvance={() => setNarrationStage(p => (p === 'wake' ? 'action' : 'close'))}
+        />
         {!canUseRoleSkill && (
           <View style={[styles.infoCard, { borderColor: sealedByMummy || sealedByBloodMoon || burnedByFireWolf ? Colors.warning : Colors.textMuted }]}>
             <Text style={[styles.infoCardTitle, { color: sealedByMummy || sealedByBloodMoon || burnedByFireWolf ? Colors.warning : Colors.textMuted }]}>
@@ -1744,6 +1780,7 @@ export default function NightScreen() {
         </TouchableOpacity>
         {leaveModal}
       </View>
+      {showNightEntry && <PhaseTransition phase="night" />}
     </View>
   );
 }
@@ -1837,6 +1874,7 @@ const styles = StyleSheet.create({
 
   doneContainer: { flex: 1, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center', padding: 32 },
   doneEmoji: { fontSize: 72, marginBottom: 16 },
+  doneScript: { fontSize: 18, color: Colors.moonGlow, marginBottom: 24, textAlign: 'center' },
   doneTitle: { fontSize: 24, fontWeight: 'bold', color: Colors.text, marginBottom: 40 },
   winCard: {
     width: '100%',

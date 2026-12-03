@@ -100,7 +100,11 @@ expectEqual('trickster locked list excludes cancelled swap', getTricksterSwapped
 expectEqual('magician locked list excludes cancelled swap', getMagicianSwappedPlayers(history, 4), []);
 expectEqual('previous night skipped → must swap', didTricksterSkipPreviousNight(history, 4), true);
 expectEqual('previous night swapped → may skip', didTricksterSkipPreviousNight(history, 2), false);
-expectEqual('previous night cancelled counts as skip', didTricksterSkipPreviousNight(history, 3), true);
+expectEqual('previous night cancelled is NOT a voluntary skip', didTricksterSkipPreviousNight(history, 3), false);
+const forcedHistory = [
+  { nightNumber: 1, actions: [{ roleId: 'trickster', members: [], tricksterForcedSkip: true }], summary: [] },
+];
+expectEqual('previous night forced skip is NOT a voluntary skip', didTricksterSkipPreviousNight(forcedHistory, 2), false);
 expectEqual('no previous night → may skip', didTricksterSkipPreviousNight(history, 1), false);
 expectEqual('sanitize removes reused number',
   sanitizeTricksterAction(tri([2, 5]), history, 4).tricksterSwap, undefined);

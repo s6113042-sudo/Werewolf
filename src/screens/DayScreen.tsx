@@ -1062,6 +1062,8 @@ export default function DayScreen() {
     const role = getActiveDayRole(n);
     if (!role) return false;
     const def = ROLES.find(r => r.id === role);
+    // 大灰狼預設可自爆；進階規則可改為不能自爆
+    if (role === 'big_gray_wolf' && !ruleOptions.bigGrayWolfCanSelfDestruct) return false;
     return def?.team === 'wolf' || role === 'old_rogue';
   };
 

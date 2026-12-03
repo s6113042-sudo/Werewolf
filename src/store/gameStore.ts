@@ -45,6 +45,7 @@ export interface NightAction {
   slaveTarget?: number;
   fireWolfTarget?: number;
   fireWolfKillTarget?: number;
+  bigGrayWolfKillTarget?: number;   // 大灰狼追刀（整局一次，女巫看不到）
   blindSwordsmanMode?: 'monk_vote' | 'kill';
   blindSwordsmanTarget?: number;
   explorerResult?: number | 'unknown';
@@ -87,6 +88,7 @@ export interface RuleOptions {
   gargoyleMode: GargoyleRuleMode;        // 預設 'official'（Phase 2 實作行為）
   bloodMoonMode: BloodMoonRuleMode;      // 預設 'day_explode'（Phase 2 實作行為）
   witchHunterFromNight2: boolean;        // 獵魔人第二晚起才能狩獵；預設 false（第一晚就能狩獵＝現行）
+  bigGrayWolfCanSelfDestruct: boolean;   // 大灰狼可否自爆；預設 true（巴哈：未特別說明的狼人皆可自爆）
   dreamwalkerDeathSealsSkills: boolean;  // 因攝夢死亡的神職/狼王不能發動死亡技能；預設 true
   magicianSwapOncePerPlayer: boolean;    // 每個號碼整局只能被魔術師換一次；預設 true
 }
@@ -97,6 +99,7 @@ export const DEFAULT_RULE_OPTIONS: RuleOptions = {
   gargoyleMode: 'official',
   bloodMoonMode: 'day_explode',
   witchHunterFromNight2: false,
+  bigGrayWolfCanSelfDestruct: true,
   dreamwalkerDeathSealsSkills: true,
   magicianSwapOncePerPlayer: true,
 };
@@ -122,6 +125,9 @@ export function normalizeRuleOptions(value: unknown): RuleOptions {
     witchHunterFromNight2: typeof raw.witchHunterFromNight2 === 'boolean'
       ? raw.witchHunterFromNight2
       : DEFAULT_RULE_OPTIONS.witchHunterFromNight2,
+    bigGrayWolfCanSelfDestruct: typeof raw.bigGrayWolfCanSelfDestruct === 'boolean'
+      ? raw.bigGrayWolfCanSelfDestruct
+      : DEFAULT_RULE_OPTIONS.bigGrayWolfCanSelfDestruct,
     dreamwalkerDeathSealsSkills: typeof raw.dreamwalkerDeathSealsSkills === 'boolean'
       ? raw.dreamwalkerDeathSealsSkills
       : DEFAULT_RULE_OPTIONS.dreamwalkerDeathSealsSkills,
@@ -2255,16 +2261,18 @@ export function getWolfNightParticipants(
   const wolfRoleIds = new Set(ROLES.filter(role => role.team === 'wolf').map(role => role.id));
   const wolfPlayers = new Set<number>();
 
+  // 單獨行動、其他狼人全部出局後才加入狼刀的角色：官方石像鬼、大灰狼
+  const soloWolfIds = new Set<string>(['big_gray_wolf', ...(gargoyleMode === 'official' ? ['gargoyle'] : [])]);
+
   if (gameMode === 'single') {
-    const hasLivingNonGargoyleWolf = Object.entries(roleMembersMap).some(([roleId, members]) =>
+    const hasLivingNonSoloWolf = Object.entries(roleMembersMap).some(([roleId, members]) =>
       wolfRoleIds.has(roleId) &&
-      roleId !== 'gargoyle' &&
+      !soloWolfIds.has(roleId) &&
       (members ?? []).some(player => !deadPlayers.includes(player)),
     );
-    const excludeGargoyle = gargoyleMode === 'official' && hasLivingNonGargoyleWolf;
     for (const [roleId, members] of Object.entries(roleMembersMap)) {
       if (!wolfRoleIds.has(roleId) && roleId !== 'wild_child') continue;
-      if (excludeGargoyle && roleId === 'gargoyle') continue;
+      if (hasLivingNonSoloWolf && soloWolfIds.has(roleId)) continue;
       for (const player of members ?? []) {
         if (!deadPlayers.includes(player)) wolfPlayers.add(player);
       }
@@ -2272,19 +2280,18 @@ export function getWolfNightParticipants(
     return [...wolfPlayers];
   }
 
-  const hasLivingNonGargoyleWolf = Object.entries(playerCardMap).some(([playerStr, cards]) => {
+  const hasLivingNonSoloWolf = Object.entries(playerCardMap).some(([playerStr, cards]) => {
     const player = Number(playerStr);
     if (deadPlayers.includes(player)) return false;
-    const upperNonGargoyleWolf = cards.upper !== undefined &&
+    const upperNonSoloWolf = cards.upper !== undefined &&
       !upperDeadPlayers.includes(player) &&
       wolfRoleIds.has(cards.upper) &&
-      cards.upper !== 'gargoyle';
-    const lowerNonGargoyleWolf = cards.lower !== undefined &&
+      !soloWolfIds.has(cards.upper);
+    const lowerNonSoloWolf = cards.lower !== undefined &&
       wolfRoleIds.has(cards.lower) &&
-      cards.lower !== 'gargoyle';
-    return upperNonGargoyleWolf || lowerNonGargoyleWolf;
+      !soloWolfIds.has(cards.lower);
+    return upperNonSoloWolf || lowerNonSoloWolf;
   });
-  const excludeGargoyle = gargoyleMode === 'official' && hasLivingNonGargoyleWolf;
 
   for (const [playerStr, cards] of Object.entries(playerCardMap)) {
     const player = Number(playerStr);
@@ -2292,10 +2299,10 @@ export function getWolfNightParticipants(
     const upperWolf = cards.upper !== undefined &&
       !upperDeadPlayers.includes(player) &&
       (wolfRoleIds.has(cards.upper) || cards.upper === 'wild_child') &&
-      (!excludeGargoyle || cards.upper !== 'gargoyle');
+      (!hasLivingNonSoloWolf || !soloWolfIds.has(cards.upper));
     const lowerWolf = cards.lower !== undefined &&
       (wolfRoleIds.has(cards.lower) || cards.lower === 'wild_child') &&
-      (!excludeGargoyle || cards.lower !== 'gargoyle');
+      (!hasLivingNonSoloWolf || !soloWolfIds.has(cards.lower));
     if (upperWolf || lowerWolf) {
       wolfPlayers.add(player);
     }
@@ -2579,6 +2586,7 @@ export function getNightDeathCauseMap(
     }
     if (action.roleId === 'shaman' && action.shamanMode === 'knife') addTarget(action.shamanTarget, '薩滿刀');
     if (action.roleId === 'tengu') action.tenguKillTargets?.forEach(target => addTarget(target, '天狗刀'));
+    if (action.roleId === 'big_gray_wolf') addTarget(action.bigGrayWolfKillTarget, '大灰狼追刀');
     if (action.roleId === 'fire_wolf') addTarget(action.fireWolfKillTarget, '火狼刀');
     if (action.roleId === 'gargoyle') addTarget(action.gargoyleTarget, '石像鬼偷襲');
     if (action.roleId === 'anubis') action.anubisTargets?.forEach(target => addTarget(target, '阿努比斯天秤'));
@@ -3089,6 +3097,11 @@ export function computeNightDeaths(
       addKnife(t);
     }
 
+    // 大灰狼追刀：算一刀（守衛可擋；與狼刀同目標時「刀穿」，解藥救不了）
+    if (a.roleId === 'big_gray_wolf' && a.bigGrayWolfKillTarget !== undefined) {
+      addKnife(applyMagicSwapTarget(a.bigGrayWolfKillTarget, magicSwap)!);
+    }
+
     if (a.roleId === 'blind_swordsman') {
       const monkPlayers = gameMode === 'dual'
         ? Object.keys(playerCardMap).map(Number)
@@ -3191,6 +3204,20 @@ export function computeNightDeaths(
   }
 
   return resolvedDeaths;
+}
+
+// ── 大灰狼 big_gray_wolf ──────────────────────────────────────────────────────
+/** 追刀整局限一次：依已結束的夜晚紀錄判斷是否已使用。 */
+export function isBigGrayWolfPierceUsed(nightHistory: NightRecord[], currentNight: number): boolean {
+  return nightHistory.some(night =>
+    night.nightNumber < currentNight &&
+    night.actions.some(action => action.roleId === 'big_gray_wolf' && action.bigGrayWolfKillTarget !== undefined),
+  );
+}
+
+/** 追刀：第二夜起、整局一次。 */
+export function canBigGrayWolfPierce(nightHistory: NightRecord[], currentNight: number): boolean {
+  return currentNight >= 2 && !isBigGrayWolfPierceUsed(nightHistory, currentNight);
 }
 
 export function computeBearTamerResult(
@@ -3401,6 +3428,9 @@ export function buildNightSummary(
         lines.push(`${role.emoji} ${role.name}${who} → ${actionsTaken.join('；') || '未發動技能'}`);
         break;
       }
+      case 'big_gray_wolf':
+        lines.push(`${role.emoji} ${role.name}${who} → ${a.bigGrayWolfKillTarget !== undefined ? `追刀 ${fmt(a.bigGrayWolfKillTarget)}` : '未追刀'}`);
+        break;
       case 'blind_swordsman':
         if (a.blindSwordsmanMode === 'monk_vote') {
           lines.push(`${role.emoji} ${role.name}${who} → ${

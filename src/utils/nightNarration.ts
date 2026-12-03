@@ -154,6 +154,8 @@ function actionLinesFor(roleId: string, name: string, ctx: NarrationContext): st
       return ['請指定一名目標。'];
     case 'slave_trader':
       return ['請選擇要奴役的平民陣營玩家。'];
+    case 'big_gray_wolf':
+      return ['首夜請與小狼互相確認隊友。第二夜起，我會告訴你狼隊號碼，你是否要使用整局一次的追刀？'];
     case 'fire_wolf':
       return ['是否要發動技能，將一名神職燒成平民？（一次性技能）'];
     case 'blind_swordsman':

@@ -155,6 +155,18 @@ export const ROLES: RoleDefinition[] = [
     category: 'wolf',
   },
   {
+    id: 'big_gray_wolf',
+    name: '大灰狼',
+    emoji: '🐺',
+    defaultOrder: 15.6,
+    hasNightAction: true,
+    actionPrompt: '大灰狼請睜眼（單獨行動）。首夜與小狼互相確認；第二夜起可使用整局一次的追刀。',
+    actionType: 'none',
+    description: '獨狼，不入狼隊刀人。首夜與小狼互認後閉眼；之後單獨睜眼並得知狼隊號碼。第二夜起整局限一次追刀，女巫看不到刀口（守衛可守）。其他狼人全部出局後，改為加入狼隊刀人。預設可自爆（可在進階規則改為不能自爆）。',
+    team: 'wolf',
+    category: 'wolf',
+  },
+  {
     id: 'wolf_king',
     name: '狼王',
     emoji: '👑',

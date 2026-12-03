@@ -61,7 +61,7 @@ async function waitForVisible(page, text, timeout = 10000) {
   await sleep(600);
 
   // ── Setup → Order ─────────────────────────────────────────────────────
-  await waitForVisible(page, '選擇本局腳色');
+  await waitForVisible(page, '選擇本局角色');
   await clickText(page, '下一步：調整夜晚順序 →');
   await sleep(600);
 

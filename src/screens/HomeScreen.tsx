@@ -85,7 +85,7 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </View>
 
-      <Text style={styles.tip}>設定腳色 → 調整夜晚順序 → 逐步引導行動 → 公布結果</Text>
+      <Text style={styles.tip}>設定角色 → 調整夜晚順序 → 逐步引導行動 → 公布結果</Text>
       <Text style={styles.version}>{APP_VERSION_DISPLAY}</Text>
 
       <ConfirmModal

@@ -207,6 +207,7 @@ assert.strictEqual(legacy[0].outcome, 'win');
 assert.strictEqual(legacy[0].configName, '舊陣列');
 assert.strictEqual(legacy[0].mode, 'dual');
 assert.strictEqual(legacy[0].sheriffExplosionRule, 'none', 'records saved before the sheriff field still load');
+assert.deepStrictEqual(legacy[0].ruleOptions, useGameStore.getState().ruleOptions, 'records saved before ruleOptions normalize to defaults');
 
 const future = parseGameHistoryPayload(JSON.stringify({
   version: 7,

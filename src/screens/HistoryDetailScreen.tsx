@@ -9,6 +9,7 @@ import {
   deleteGameHistoryRecord,
   formatGameHistoryRecord,
   formatRoleId,
+  formatRuleOptionsSummary,
   formatSavedAt,
   loadGameHistory,
   modeText,
@@ -95,6 +96,10 @@ export default function HistoryDetailScreen() {
           <Meta label="配置" value={record.configName || '未命名'} />
           <Meta label="人數" value={`${record.playerCount} 人`} />
           <Meta label="警徽" value={sheriffRuleText(record.sheriffExplosionRule)} />
+          {(() => {
+            const summary = formatRuleOptionsSummary(record.ruleOptions, record.seats);
+            return summary ? <Meta label="規則選項" value={summary} /> : null;
+          })()}
           <Meta label="夜晚數" value={`${record.nightCount} 晚`} />
         </View>
 

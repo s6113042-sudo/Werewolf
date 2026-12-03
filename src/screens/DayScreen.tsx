@@ -16,6 +16,7 @@ import {
   resolveDreamwalkerCarryDeaths,
   resolveAutomaticDeathRounds,
   getDeathSkillTriggers,
+  isDreamwalkerDeathForPlayer,
   getActiveRoleAtPhaseStart,
   getNightDeathAbilityStatus,
   resolveTimedDeathSkillTarget,
@@ -46,11 +47,12 @@ export default function DayScreen() {
   const {
     gameMode, playerCount, currentNight, selectedRoles, nightOrder,
     nightActions, nightHistory, deadPlayers, upperDeadPlayers, playerCardMap, roleMembersMap,
-    singleWinRule, sheriffExplosionRule, sheriffExplosionCount, sheriffBadgeDestroyed, winResult,
+    singleWinRule, sheriffExplosionRule, sheriffExplosionCount, sheriffBadgeDestroyed, winResult, ruleOptions,
     dayCommitRestoreVersion,
     sheriffPlayer, lostVotePlayers, idiotFlippedPlayers,
     cupidLovers, bishopHolder, knightUsed, goldenBabyPlayers, monkVoteTarget, slaveTraderSlaves,
     fireWolfBurnedPlayers, fireWolfBurnedCards, fireWolfBurnRecords,
+    bloodMoonSealedNight,
     setSheriff, setSheriffExplosionState, endDay, appendLog, setBishopHolder, setKnightUsed, setRoleMembers, setPlayerCardRole, rewindNightStep, resetGameProgress,
     setMonkVoteTarget, setMonkVoteCard, captureDayStepSnapshot, restoreDayStepSnapshot,
   } = useGameStore();
@@ -84,7 +86,11 @@ export default function DayScreen() {
     false,
     slaveTraderSlaves,
     fireWolfBurnRecords,
+    ruleOptions.gargoyleMode,
   );
+  const isBloodMoonSealedNight =
+    ruleOptions.bloodMoonMode === 'day_explode' &&
+    bloodMoonSealedNight === currentNight;
 
   // 血月：上一晚是否發動（延後夜晚資訊與夜晚死亡結算）
   const bloodMoonActivated = nightActions.find(a => a.roleId === 'blood_moon')?.bloodMoonActivated ?? false;
@@ -146,6 +152,9 @@ export default function DayScreen() {
     upperDeadPlayers,
     gameMode,
     fireWolfBurnRecords,
+    prevDreamwalkerTarget,
+    ruleOptions.dreamwalkerDeathSealsSkills,
+    isBloodMoonSealedNight,
   ).find(trigger => !handledNightDeathSkills.includes(trigger.player));
   const nightChainComplete = pendingNightDeathSkill === undefined;
 
@@ -514,6 +523,8 @@ export default function DayScreen() {
     dayPhaseUpperDeadPlayers,
     gameMode,
     fireWolfBurnRecords,
+    prevDreamwalkerTarget,
+    ruleOptions.dreamwalkerDeathSealsSkills,
   ).find(trigger =>
     !handledDayDeathSkills.includes(trigger.player) &&
     !(trigger.roleId === 'wolf_king' && speechDeaths.includes(trigger.player))
@@ -780,14 +791,44 @@ export default function DayScreen() {
   // Bishop: detect current holder's death
   const currentBishopHolder = bishopHolder;
   const bishopInGame = selectedRoles.some(r => r.roleId === 'bishop');
+  const bishopSealedByNightDreamwalker =
+    ruleOptions.dreamwalkerDeathSealsSkills &&
+    currentBishopHolder !== null &&
+    isDreamwalkerDeathForPlayer(
+      currentBishopHolder,
+      nightDeathRounds,
+      'night',
+      nightActions,
+      roleMembersMap,
+      playerCardMap,
+      upperDeadPlayers,
+      gameMode,
+      fireWolfBurnRecords,
+      prevDreamwalkerTarget,
+    );
+  const bishopSealedByDayDreamwalker =
+    ruleOptions.dreamwalkerDeathSealsSkills &&
+    currentBishopHolder !== null &&
+    isDreamwalkerDeathForPlayer(
+      currentBishopHolder,
+      dayDeathTriggerRounds,
+      'day',
+      nightActions,
+      roleMembersMap,
+      playerCardMap,
+      dayPhaseUpperDeadPlayers,
+      gameMode,
+      fireWolfBurnRecords,
+      prevDreamwalkerTarget,
+    );
   const bishopDiedNight = currentBishopHolder !== null &&
-    nightChainDeaths.includes(currentBishopHolder) && !bishopResolved;
+    nightChainDeaths.includes(currentBishopHolder) && !bishopResolved && !bishopSealedByNightDreamwalker;
   const bishopDiedExile = currentBishopHolder !== null &&
     typeof exiledPlayer === 'number' && exiledPlayer === currentBishopHolder && !bishopResolved;
   const bishopLastWords = bishopInGame && currentBishopHolder !== null &&
     lastWordsPlayer === currentBishopHolder && !bishopResolved;
   const bishopDiedDayChain = bishopInGame && currentBishopHolder !== null &&
-    dayChainDeaths.includes(currentBishopHolder) && !bishopResolved;
+    dayChainDeaths.includes(currentBishopHolder) && !bishopResolved && !bishopSealedByDayDreamwalker;
 
   // 主教持有者自動偵測：所有神職夜晚睜眼，系統已知誰持有主教活躍牌
   useEffect(() => {
@@ -820,6 +861,9 @@ export default function DayScreen() {
         upperDeadPlayers,
         gameMode,
         fireWolfBurnRecords,
+        prevDreamwalkerTarget,
+        ruleOptions.dreamwalkerDeathSealsSkills,
+        isBloodMoonSealedNight,
       )
     : [];
   const bmHunterPlayer = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'hunter')?.player;
@@ -845,11 +889,29 @@ export default function DayScreen() {
         cupidLovers,
         gameMode,
         fireWolfBurnRecords,
+        ruleOptions.dreamwalkerDeathSealsSkills,
+        isBloodMoonSealedNight,
       ),
     }))
     .filter(({ status }) => status !== 'can_trigger');
+  const bishopSealedByBloodMoonDreamwalker =
+    ruleOptions.dreamwalkerDeathSealsSkills &&
+    currentBishopHolder !== null &&
+    isDreamwalkerDeathForPlayer(
+      currentBishopHolder,
+      completeDelayedNightDeathRounds,
+      'night',
+      nightActions,
+      roleMembersMap,
+      playerCardMap,
+      upperDeadPlayers,
+      gameMode,
+      fireWolfBurnRecords,
+      prevDreamwalkerTarget,
+    );
   const bishopDiedBloodMoon = bishopInGame && delayedDeathAnnouncementRequired &&
-    currentBishopHolder !== null && completeDelayedNightDeaths.includes(currentBishopHolder) && !bishopResolved;
+    currentBishopHolder !== null && completeDelayedNightDeaths.includes(currentBishopHolder) && !bishopResolved &&
+    !bishopSealedByBloodMoonDreamwalker;
   const lastWordsRoleForPreview = lastWordsPlayer !== null
     ? getActiveDayRole(lastWordsPlayer)
     : undefined;
@@ -882,6 +944,10 @@ export default function DayScreen() {
           [...settledNightDeaths, ...new Set([...resolvedDayDeaths, ...extraDeaths])],
         )
       : previewDeathState;
+    const previewIdiotFlipped =
+      exileAbilityResolved && exileAbility === 'idiot' && typeof exiledPlayer === 'number'
+        ? [...new Set([...idiotFlippedPlayers, exiledPlayer])]
+        : idiotFlippedPlayers;
     return computeWinResult({
       gameMode,
       singleWinRule,
@@ -893,6 +959,8 @@ export default function DayScreen() {
       goldenBabyPlayers,
       fireWolfBurnedPlayers,
       resolutionPhase: 'day',
+      idiotFlippedPlayers: previewIdiotFlipped,
+      idiotFlippedCountsAsGod: ruleOptions.idiotFlippedCountsAsGod,
     });
   };
   const previewWinResult = dayDeathChainComplete ? computeCurrentDayWinResult() : null;
@@ -1296,6 +1364,14 @@ export default function DayScreen() {
         {pendingSecondSheriffElection && (
           <View style={[styles.banner, { borderColor: Colors.warning, marginTop: 10 }]}>
             <Text style={[styles.bannerText, { color: Colors.warning }]}>雙爆規則：昨日已有一名狼人自爆</Text>
+          </View>
+        )}
+        {sheriffExplosionMode &&
+          sheriffExplosionPlayer !== null &&
+          ruleOptions.bloodMoonMode === 'day_explode' &&
+          getActiveDayRole(sheriffExplosionPlayer) === 'blood_moon' && (
+          <View style={[styles.banner, { borderColor: Colors.wolf, backgroundColor: Colors.wolf + '20', marginTop: 10 }]}>
+            <Text style={[styles.bannerText, { color: Colors.wolf }]}>🌑 血月使徒自爆：今晚所有神職技能封印</Text>
           </View>
         )}
       </ScrollView>
@@ -2020,6 +2096,9 @@ export default function DayScreen() {
       const pdRole = isDualMode ? getActiveDayRole(pendingSelfDestruct) : undefined;
       const pdDef = ROLES.find(r => r.id === pdRole);
       const pdEndsDay = selfDestructEndsDay(pendingSelfDestruct);
+      const isBloodMoonDayExplode =
+        ruleOptions.bloodMoonMode === 'day_explode' &&
+        getActiveDayRole(pendingSelfDestruct) === 'blood_moon';
 
       return (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollPad}>
@@ -2031,6 +2110,11 @@ export default function DayScreen() {
               </Text>
             )}
           </View>
+          {isBloodMoonDayExplode && (
+            <View style={[styles.banner, { borderColor: Colors.wolf, backgroundColor: Colors.wolf + '20' }]}>
+              <Text style={[styles.bannerText, { color: Colors.wolf }]}>🌑 血月使徒自爆：今晚所有神職技能封印</Text>
+            </View>
+          )}
 
           <View style={styles.abilityRow}>
             <TouchableOpacity

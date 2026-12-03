@@ -8,11 +8,13 @@ import {
   MAX_GAME_LOG_ENTRIES,
   NightAction,
   NightRecord,
+  RuleOptions,
   SheriffExplosionRule,
   WinResult,
   computeNightDeaths,
   getNightDeathCauseMap,
   getPreviousDreamwalkerTarget,
+  normalizeRuleOptions,
   useGameStore,
 } from './gameStore';
 import { gamePersistStorage } from './persistStorage';
@@ -37,6 +39,7 @@ export interface GameHistoryRecord {
   configName: string;
   playerCount: number;
   sheriffExplosionRule: SheriffExplosionRule;
+  ruleOptions: RuleOptions;
   seats: HistorySeat[];
   winner: 'wolf' | 'village' | null;
   winReason: string | null;
@@ -50,6 +53,7 @@ export interface GameHistorySource {
   playerCount: number;
   configName: string;
   sheriffExplosionRule: SheriffExplosionRule;
+  ruleOptions?: RuleOptions;
   currentNight: number;
   currentStep: number;
   nightActions: NightAction[];
@@ -206,6 +210,7 @@ function supplementNightDeaths(source: GameHistorySource, existing: DeathRecord[
       true,
       source.slaveTraderSlaves,
       source.fireWolfBurnRecords,
+      source.ruleOptions?.gargoyleMode ?? 'ambush',
     );
     if (deaths.length === 0) continue;
     const causes = getNightDeathCauseMap(
@@ -298,6 +303,7 @@ export function buildGameHistoryRecord(source: GameHistorySource, options: Build
     configName: source.configName,
     playerCount: source.playerCount,
     sheriffExplosionRule: normalizeSheriffExplosionRule(source.sheriffExplosionRule),
+    ruleOptions: normalizeRuleOptions(source.ruleOptions),
     seats: buildSeatList(source),
     winner,
     winReason,
@@ -314,7 +320,41 @@ export function formatSeatLine(seat: HistorySeat, mode: GameMode): string {
   return `${seat.player}號　${formatRoleId(seat.roleId)}`;
 }
 
+export function formatRuleOptionsSummary(ruleOptions: RuleOptions, seats: HistorySeat[]): string {
+  const roleIds = new Set<string>();
+  for (const seat of seats) {
+    if (seat.roleId) roleIds.add(seat.roleId);
+    if (seat.upperRoleId) roleIds.add(seat.upperRoleId);
+    if (seat.lowerRoleId) roleIds.add(seat.lowerRoleId);
+  }
+  const parts: string[] = [];
+  if (roleIds.has('idiot')) {
+    parts.push(
+      `白痴翻牌${ruleOptions.idiotFlippedCanVote ? '保留投票' : '不能投票'}${
+        ruleOptions.idiotFlippedCountsAsGod ? '（追刀）' : ''
+      }`,
+    );
+  }
+  if (roleIds.has('gargoyle')) {
+    parts.push(ruleOptions.gargoyleMode === 'ambush' ? '石像鬼偷襲' : '石像鬼官方');
+  }
+  if (roleIds.has('blood_moon')) {
+    parts.push(ruleOptions.bloodMoonMode === 'night_delay' ? '血月夜晚延後' : '血月官方');
+  }
+  if (roleIds.has('witch_hunter')) {
+    parts.push(ruleOptions.witchHunterFromNight2 ? '獵魔人第二晚起' : '獵魔人首晚可狩');
+  }
+  if (roleIds.has('dreamwalker')) {
+    parts.push(ruleOptions.dreamwalkerDeathSealsSkills ? '攝夢死封技' : '攝夢死不封技');
+  }
+  if (roleIds.has('magician')) {
+    parts.push(ruleOptions.magicianSwapOncePerPlayer ? '魔術師每號限換一次' : '魔術師不限次數');
+  }
+  return parts.join('、');
+}
+
 export function formatGameHistoryRecord(record: GameHistoryRecord): string {
+  const ruleSummary = formatRuleOptionsSummary(record.ruleOptions, record.seats);
   const lines = [
     '狼人殺對局紀錄',
     `時間：${formatSavedAt(record.savedAt)}`,
@@ -322,6 +362,7 @@ export function formatGameHistoryRecord(record: GameHistoryRecord): string {
     `配置：${record.configName || '未命名'}`,
     `人數：${record.playerCount}`,
     `警徽：${sheriffRuleText(record.sheriffExplosionRule)}`,
+    ...(ruleSummary ? [`規則選項：${ruleSummary}`] : []),
     `狀態：${record.outcome === 'abandoned' ? '未完成' : '已結束'}`,
     `勝負：${winnerText(record.winner)}`,
     `原因：${record.winReason || '無'}`,
@@ -426,6 +467,7 @@ function normalizeRecord(value: unknown): GameHistoryRecord | null {
     configName: typeof value.configName === 'string' ? value.configName : '',
     playerCount: typeof value.playerCount === 'number' && Number.isFinite(value.playerCount) ? value.playerCount : 0,
     sheriffExplosionRule: normalizeSheriffExplosionRule(value.sheriffExplosionRule),
+    ruleOptions: normalizeRuleOptions(value.ruleOptions),
     seats: normalizeSeats(value.seats),
     winner: outcome === 'abandoned' ? null : winner,
     winReason: outcome === 'abandoned'

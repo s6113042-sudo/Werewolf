@@ -78,12 +78,12 @@ Strong success criteria allow independent progress. Weak criteria require clarif
 
 ```
 src/
-  data/roles.ts       腳色定義資料庫（10 種腳色）
+  data/roles.ts       角色定義資料庫（10 種角色）
   store/gameStore.ts  Zustand store，含夜晚結算邏輯
   theme/colors.ts     深色主題色票
   screens/
     HomeScreen.tsx    首頁
-    SetupScreen.tsx   腳色選擇（+/- 按鈕）
+    SetupScreen.tsx   角色選擇（+/- 按鈕）
     OrderScreen.tsx   夜晚順序調整（▲▼ 按鈕）
     NightScreen.tsx   夜晚逐步執行（核心）
     ResultScreen.tsx  夜晚結果公布

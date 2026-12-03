@@ -47,7 +47,7 @@ function DragHandle({
       {...panResponder.panHandlers}
       style={styles.dragHandle}
     >
-      <Text style={styles.dragIcon}>⠿</Text>
+      <Text style={styles.dragIcon}>≡</Text>
     </View>
   );
 }
@@ -127,7 +127,7 @@ export default function OrderScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.hint}>
-        <Text style={styles.hintText}>拖曳右側 ⠿ 調整夜晚行動順序</Text>
+        <Text style={styles.hintText}>拖曳右側 ≡ 調整夜晚行動順序</Text>
       </View>
 
       {/* 清單區 + 浮起覆蓋層 */}
@@ -141,7 +141,7 @@ export default function OrderScreen() {
           scrollEventThrottle={16}
         >
           {order.length === 0 && (
-            <Text style={styles.emptyText}>本局沒有夜間行動的腳色</Text>
+            <Text style={styles.emptyText}>本局沒有夜間行動的角色</Text>
           )}
           {order.map((roleId, index) => {
             const role = ROLES.find(r => r.id === roleId);
@@ -198,7 +198,7 @@ export default function OrderScreen() {
               <Text style={styles.prompt} numberOfLines={2}>{dragState.role.actionPrompt}</Text>
             </View>
             <View style={styles.dragHandle}>
-              <Text style={[styles.dragIcon, { color: Colors.primary }]}>⠿</Text>
+              <Text style={[styles.dragIcon, { color: Colors.primary }]}>≡</Text>
             </View>
           </Animated.View>
         )}
@@ -287,7 +287,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...({ cursor: 'grab' } as object),
   },
-  dragIcon: { color: Colors.textDim, fontSize: 22 },
+  dragIcon: { color: Colors.textDim, fontSize: 24, fontWeight: 'bold' },
 
   footer: {
     position: 'absolute',

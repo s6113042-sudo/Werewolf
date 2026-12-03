@@ -91,7 +91,7 @@ export default function NightScreen() {
     gameMode, playerCount, nightOrder, currentStep, currentNight, selectedRoles, singleWinRule,
     nightActions, nightHistory, saveUsed, poisonUsed, checkedPlayers,
     roleMembersMap, deadPlayers, upperDeadPlayers, playerCardMap,
-    winResult, idiotFlippedPlayers, ruleOptions,
+    winResult, idiotFlippedPlayers, ruleOptions, bloodMoonSealedNight,
     lastDayExileInfo, lastDayExiledRoleId, sharpshooterUsed, anubisScaledPlayers, anubisScaledCards, cupidLovers,
     goldenBabyConfig, goldenBabyPlayers, spiritWolfMimic, spiritWolfSaveUsed, spiritWolfPoisonUsed, mummySealedRoles, monkVoteTarget, monkVoteCard, fireWolfBurnedPlayers, fireWolfBurnedCards, fireWolfBurnRecords, fireWolfUsed, slaveTraderSlaves,
     recordAction, captureNightStepSnapshot, nextStep, prevStep, rewindNightStep, restoreDayCommitSnapshot, finishNight, resetNight, resetGameProgress, setRoleMembers, transformThief, setGoldenBabyPlayers,
@@ -162,6 +162,10 @@ export default function NightScreen() {
     actionHasActiveMummy(a) &&
     a.mummySealedRole === roleId
   );
+  const isBloodMoonSealedNight =
+    ruleOptions.bloodMoonMode === 'day_explode' &&
+    bloodMoonSealedNight === currentNight;
+  const sealedByBloodMoon = isBloodMoonSealedNight && role?.category === 'god';
   const roleConfig = ROLE_CONFIG[roleId] ?? { memberHint: '確認後繼續', actions: [] };
   const spiritMimicReady = spiritWolfMimic !== null && currentNight >= spiritWolfMimic.availableNight;
   const spiritAllowedActionKeys = (() => {
@@ -191,6 +195,8 @@ export default function NightScreen() {
     ? roleConfig.actions.filter(action => !fireWolfUsed && action.key === 'burn')
     : witchHunterNight1Blocked
     ? roleConfig.actions.filter(action => action.key !== 'hunt')
+    : roleId === 'gargoyle' && ruleOptions.gargoyleMode === 'official'
+    ? [{ key: 'gargoylecheck', label: '🗿 查驗具體身分', maxTargets: 1, color: '#795548' }]
     : roleConfig.actions;
   const availableRoleActions = spiritAllowedActionKeys
     ? baseAvailableRoleActions.filter(action => spiritAllowedActionKeys.has(action.key))
@@ -271,6 +277,7 @@ export default function NightScreen() {
         playerCardMap,
         upperDeadPlayers,
         deadPlayers,
+        ruleOptions.gargoyleMode,
       )
     : [];
   const activeFireWolfMembers = roleId === 'werewolf'
@@ -304,7 +311,7 @@ export default function NightScreen() {
   const skillMembersRaw = roleId === 'werewolf' ? wolfNightParticipants : activeMembers;
   const burnedByFireWolf = skillMembersRaw.some(isBurnedByFireWolf);
   const skillMembers = skillMembersRaw.filter(player => !isBurnedByFireWolf(player));
-  const canUseRoleSkill = skillMembers.length > 0 && !sealedByMummy;
+  const canUseRoleSkill = skillMembers.length > 0 && !sealedByMummy && !sealedByBloodMoon;
   const hasSelectedRolePosition =
     rolePositionKnown || selectedRoleMembers.length > 0 || (roleId === 'werewolf' && wolfNightParticipants.length > 0);
   const shapeshifterMembers = roleMembersMap['shapeshifter'] ?? [];
@@ -363,6 +370,7 @@ export default function NightScreen() {
         true,
         [],
         fireWolfBurnRecords,
+        ruleOptions.gargoyleMode,
       )
     : [];
   const sharpshooterWillDie =
@@ -375,6 +383,7 @@ export default function NightScreen() {
     (roleId === 'hunter' || roleId === 'wolf_king') &&
     skillMembers.length > 0 &&
     !sealedByMummy &&
+    !sealedByBloodMoon &&
     witchIsInGame &&
     !witchHasActed;
   const deathAbilityStatuses = (roleId === 'hunter' || roleId === 'wolf_king')
@@ -391,6 +400,7 @@ export default function NightScreen() {
           gameMode,
           fireWolfBurnRecords,
           ruleOptions.dreamwalkerDeathSealsSkills,
+          isBloodMoonSealedNight,
         ),
       }))
     : [];
@@ -437,7 +447,7 @@ export default function NightScreen() {
   });
   const explorerResult: number | 'unknown' = (() => {
     const explorer = activeMembers[0];
-    if (!explorer || sealedByMummy) return 'unknown';
+    if (!explorer || sealedByMummy || sealedByBloodMoon) return 'unknown';
     const getLivingDistance = (from: number, to: number, direction: 'cw' | 'ccw') => {
       let distance = 0;
       let cursor = from;
@@ -543,6 +553,7 @@ export default function NightScreen() {
           playerCardMap,
           upperDeadPlayers,
           deadPlayers,
+          ruleOptions.gargoyleMode,
         )
       : activeSavedMembers;
     const savedRoleCanAct = savedSkillMembers.length > 0;
@@ -676,6 +687,8 @@ export default function NightScreen() {
       if (roleId === 'dreamwalker' && activeKey === 'dreamprotect' && activeMembers.includes(num)) return;
       // 獵魔人不可狩獵自己
       if (roleId === 'witch_hunter' && activeKey === 'hunt' && activeMembers.includes(num)) return;
+      // 石像鬼（官方模式）不可查驗自己
+      if (roleId === 'gargoyle' && activeKey === 'gargoylecheck' && activeMembers.includes(num)) return;
       // 魔術師：已換過的號碼整局不可再換
       if (roleId === 'magician' && activeKey === 'swap' && magicianLockedPlayers.includes(num)) return;
       // 守衛不可連續守同一人
@@ -708,7 +721,7 @@ export default function NightScreen() {
     if (!canUseRoleSkill) {
       recordAction({
         roleId,
-        members: sealedByMummy ? skillMembers : [],
+        members: (sealedByMummy || sealedByBloodMoon) ? skillMembers : [],
         invalidatedByFireWolf: burnedByFireWolf,
         invalidatedPlayers: burnedByFireWolf ? skillMembersRaw.filter(isBurnedByFireWolf) : undefined,
       });
@@ -727,7 +740,21 @@ export default function NightScreen() {
         action.checkResult = autoCheckResult;
         break;
       case 'blood_moon':
-        action.bloodMoonActivated = bloodMoonActivated;
+        if (ruleOptions.bloodMoonMode === 'night_delay') {
+          action.bloodMoonActivated = bloodMoonActivated;
+        }
+        break;
+      case 'gargoyle':
+        if (ruleOptions.gargoyleMode === 'official') {
+          const target = actionTargets['gargoylecheck']?.[0];
+          if (target !== undefined) {
+            const effectiveTarget = applyMagicSwapTarget(target, currentMagicSwap);
+            action.gargoyleCheckTarget = target;
+            action.gargoyleCheckRole = effectiveTarget !== undefined ? getEffectiveRoleForPlayer(effectiveTarget) : undefined;
+          }
+        } else {
+          action.gargoyleTarget = actionTargets['ambush']?.[0];
+        }
         break;
       case 'bear_tamer':
         // bearTamerResult 由 finishNight 自動計算，此處不手動設定
@@ -910,6 +937,7 @@ export default function NightScreen() {
         if (key === 'link')         return idx === 0 ? '①' : '②';
         if (key === 'surround')     return '繞';
         if (key === 'ambush')       return '襲';
+        if (key === 'gargoylecheck') return '查';
         if (key === 'hunt')         return '獵';
         if (key === 'scale')        return idx === 0 ? '❶' : '❷';
         if (key === 'swap')         return idx === 0 ? 'A' : 'B';
@@ -941,6 +969,7 @@ export default function NightScreen() {
   // ── 模式說明 ──
   const getModeLabel = () => {
     if (!hasSelectedRolePosition) return '請先選擇至少一名角色位置';
+    if (sealedByBloodMoon) return '🌑 血月封印';
     if (sealedByMummy) return '被封印';
     if (burnedByFireWolf) return '被燒成民了';
     if (rolePositionKnown && !canUseRoleSkill) return '場上無活躍角色，請手動跳過';
@@ -965,7 +994,12 @@ export default function NightScreen() {
       }
       return roleConfig.memberHint;
     }
-    if (roleId === 'blood_moon')   return bloodMoonActivated ? '🌑 技能已發動' : '選擇是否發動技能';
+    if (roleId === 'blood_moon') {
+      if (ruleOptions.bloodMoonMode === 'day_explode') {
+        return '🌑 官方規則：白天自爆發動，確認位置後繼續';
+      }
+      return bloodMoonActivated ? '🌑 技能已發動' : '選擇是否發動技能';
+    }
     if (roleId === 'bear_tamer')   return bearTamerResult === 'growl' ? '🐻 熊叫了！' : bearTamerResult === 'silent' ? '🔕 熊沒有叫' : '主持人確認鄰座結果後記錄';
     if (roleId === 'gravedigger')  return isDualMode ? '🪦 向守墓人告知下牌資訊' : '🪦 向守墓人告知昨日放逐陣營';
     if (roleId === 'sharpshooter') return sharpshooterDeclared ? '🎯 技能已發動' : '選擇是否發動技能';
@@ -994,6 +1028,7 @@ export default function NightScreen() {
         true,
         slaveTraderSlaves,
         fireWolfBurnRecords,
+        ruleOptions.gargoyleMode,
       )
     : [];
   const previewNightDeathState = projectDeathState(
@@ -1125,6 +1160,14 @@ export default function NightScreen() {
   const isLastStep = currentStep === nightOrder.length - 1;
   const seerCheckTarget = actionTargets['check']?.[0];
   const effectiveSeerCheckTarget = applyMagicSwapTarget(seerCheckTarget, currentMagicSwap);
+  const gargoyleCheckTarget = actionTargets['gargoylecheck']?.[0];
+  const effectiveGargoyleCheckTarget = applyMagicSwapTarget(gargoyleCheckTarget, currentMagicSwap);
+  const gargoyleCheckRoleId = effectiveGargoyleCheckTarget !== undefined
+    ? getEffectiveRoleForPlayer(effectiveGargoyleCheckTarget)
+    : undefined;
+  const gargoyleCheckRoleDef = gargoyleCheckRoleId
+    ? ROLES.find(r => r.id === gargoyleCheckRoleId)
+    : undefined;
   // 自動判斷查驗結果（需要狼人成員已記錄）
   const autoCheckResult: 'wolf' | 'good' | undefined =
     effectiveSeerCheckTarget !== undefined
@@ -1200,6 +1243,10 @@ export default function NightScreen() {
               roleId === 'witch_hunter' &&
               activeKey === 'hunt' &&
               activeMembers.includes(num);
+            const gargoyleSelfDisabled =
+              roleId === 'gargoyle' &&
+              activeKey === 'gargoylecheck' &&
+              activeMembers.includes(num);
             const magicianSwappedDisabled =
               roleId === 'magician' &&
               activeKey === 'swap' &&
@@ -1227,7 +1274,7 @@ export default function NightScreen() {
                 upperRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'upper') ? Colors.danger : undefined}
                 lowerRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'lower') ? Colors.danger : undefined}
                 upperDead={isDualMode && upperDeadPlayers.includes(num)}
-                disabled={positionUnavailable || dreamwalkerSelfDisabled || witchHunterSelfDisabled || magicianSwappedDisabled}
+                disabled={positionUnavailable || dreamwalkerSelfDisabled || witchHunterSelfDisabled || gargoyleSelfDisabled || magicianSwappedDisabled}
                 onPress={() => togglePlayer(num)}
               />
             );
@@ -1238,12 +1285,14 @@ export default function NightScreen() {
       {/* ── 下半部：行動區 ── */}
       <View style={styles.bottomHalf}>
         {!canUseRoleSkill && (
-          <View style={[styles.infoCard, { borderColor: sealedByMummy || burnedByFireWolf ? Colors.warning : Colors.textMuted }]}>
-            <Text style={[styles.infoCardTitle, { color: sealedByMummy || burnedByFireWolf ? Colors.warning : Colors.textMuted }]}>
-              {sealedByMummy ? '🪦 被封印' : burnedByFireWolf ? '🔥 被燒成民了' : hasSelectedRolePosition ? '⏭️ 場上無活躍角色' : '📍 尚未確認角色位置'}
+          <View style={[styles.infoCard, { borderColor: sealedByMummy || sealedByBloodMoon || burnedByFireWolf ? Colors.warning : Colors.textMuted }]}>
+            <Text style={[styles.infoCardTitle, { color: sealedByMummy || sealedByBloodMoon || burnedByFireWolf ? Colors.warning : Colors.textMuted }]}>
+              {sealedByBloodMoon ? '🌑 血月封印' : sealedByMummy ? '🪦 被封印' : burnedByFireWolf ? '🔥 被燒成民了' : hasSelectedRolePosition ? '⏭️ 場上無活躍角色' : '📍 尚未確認角色位置'}
             </Text>
             <Text style={styles.infoCardBody}>
-              {sealedByMummy
+              {sealedByBloodMoon
+                ? '血月使徒自爆，今晚神職技能失效'
+                : sealedByMummy
                 ? '被木乃伊封印'
                 : burnedByFireWolf
                 ? '火狼已將這張神職牌燒成平民，本晚技能失效'
@@ -1342,10 +1391,16 @@ export default function NightScreen() {
                   return (
                     <View key={player} style={[styles.infoCard, { borderColor: Colors.textMuted }]}>
                       <Text style={[styles.infoCardTitle, { color: Colors.textMuted }]}>
-                        {sealedByMummy ? `木乃伊封印：${player}號不可發動` : `💤 攝夢封印：${player}號不可發動`}
+                        {sealedByBloodMoon
+                          ? `🌑 血月封印：${player}號不可發動`
+                          : sealedByMummy
+                          ? `木乃伊封印：${player}號不可發動`
+                          : `💤 攝夢封印：${player}號不可發動`}
                       </Text>
                       <Text style={styles.infoCardBody}>
-                        {sealedByMummy
+                        {sealedByBloodMoon
+                          ? '血月使徒自爆，今晚神職技能失效'
+                          : sealedByMummy
                           ? (isHunter ? '獵人不可開槍' : '狼王不可帶人')
                           : '因攝夢死亡，不能發動技能'}
                       </Text>
@@ -1365,21 +1420,28 @@ export default function NightScreen() {
 
         {/* 血月使徒專用 */}
         {canUseRoleSkill && roleId === 'blood_moon' && (
-          <View style={styles.actionRow}>
-            <TouchableOpacity
-              style={[styles.actionBtn, { borderColor: Colors.wolf }, bloodMoonActivated && { backgroundColor: Colors.wolf + '30' }]}
-              onPress={() => setBloodMoonActivated(true)}
-            >
-              <Text style={[styles.actionBtnText, { color: Colors.wolf }]}>🌑 發動技能</Text>
-              <Text style={styles.actionSubText}>隔日宣布平安夜，技能延後</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.actionBtn, { borderColor: Colors.textDim }, !bloodMoonActivated && { backgroundColor: Colors.textDim + '20' }]}
-              onPress={() => setBloodMoonActivated(false)}
-            >
-              <Text style={[styles.actionBtnText, { color: Colors.textDim }]}>⏭️ 跳過</Text>
-            </TouchableOpacity>
-          </View>
+          ruleOptions.bloodMoonMode === 'day_explode' ? (
+            <View style={[styles.infoCard, { borderColor: Colors.wolf }]}>
+              <Text style={[styles.infoCardTitle, { color: Colors.wolf }]}>🌑 官方規則</Text>
+              <Text style={styles.infoCardBody}>官方規則：血月使徒於白天自爆發動，自爆後當晚所有神職技能封印</Text>
+            </View>
+          ) : (
+            <View style={styles.actionRow}>
+              <TouchableOpacity
+                style={[styles.actionBtn, { borderColor: Colors.wolf }, bloodMoonActivated && { backgroundColor: Colors.wolf + '30' }]}
+                onPress={() => setBloodMoonActivated(true)}
+              >
+                <Text style={[styles.actionBtnText, { color: Colors.wolf }]}>🌑 發動技能</Text>
+                <Text style={styles.actionSubText}>隔日宣布平安夜，技能延後</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.actionBtn, { borderColor: Colors.textDim }, !bloodMoonActivated && { backgroundColor: Colors.textDim + '20' }]}
+                onPress={() => setBloodMoonActivated(false)}
+              >
+                <Text style={[styles.actionBtnText, { color: Colors.textDim }]}>⏭️ 跳過</Text>
+              </TouchableOpacity>
+            </View>
+          )
         )}
 
         {/* 訓熊師專用 */}
@@ -1613,6 +1675,9 @@ export default function NightScreen() {
                       {roleId === 'witch_hunter' && def.key === 'hunt' && (
                         <Text style={styles.actionSubText}>⛔ 獵魔人不可選自己</Text>
                       )}
+                      {roleId === 'gargoyle' && def.key === 'gargoylecheck' && (
+                        <Text style={styles.actionSubText}>⛔ 石像鬼不可查驗自己</Text>
+                      )}
                       {roleId === 'magician' && def.key === 'swap' && ruleOptions.magicianSwapOncePerPlayer && (
                         <Text style={styles.actionSubText}>
                           {magicianLockedPlayers.length > 0
@@ -1632,6 +1697,13 @@ export default function NightScreen() {
                 {witchHunterNight1Blocked ? '第一晚不能狩獵（第二晚起）' : '此腳色無夜間行動，確認後繼續'}
               </Text>
             ) : null}
+            {roleId === 'gargoyle' && ruleOptions.gargoyleMode === 'official' && gargoyleCheckTarget !== undefined && (
+              <View style={[styles.checkResultCard, { borderColor: '#795548' }]}>
+                <Text style={[styles.checkResultText, { color: Colors.text }]}>
+                  查驗結果：{gargoyleCheckTarget}號 → {gargoyleCheckRoleDef ? `${gargoyleCheckRoleDef.emoji} ${gargoyleCheckRoleDef.name}` : '未知'}
+                </Text>
+              </View>
+            )}
             {roleId === 'fire_wolf' && actionTargets['burn']?.[0] !== undefined && (() => {
               const target = actionTargets['burn'][0];
               const targetRole = gameMode === 'dual'

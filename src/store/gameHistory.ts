@@ -210,6 +210,7 @@ function supplementNightDeaths(source: GameHistorySource, existing: DeathRecord[
       true,
       source.slaveTraderSlaves,
       source.fireWolfBurnRecords,
+      source.ruleOptions?.gargoyleMode ?? 'ambush',
     );
     if (deaths.length === 0) continue;
     const causes = getNightDeathCauseMap(

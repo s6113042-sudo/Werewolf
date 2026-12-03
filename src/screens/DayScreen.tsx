@@ -52,6 +52,7 @@ export default function DayScreen() {
     sheriffPlayer, lostVotePlayers, idiotFlippedPlayers,
     cupidLovers, bishopHolder, knightUsed, goldenBabyPlayers, monkVoteTarget, slaveTraderSlaves,
     fireWolfBurnedPlayers, fireWolfBurnedCards, fireWolfBurnRecords,
+    bloodMoonSealedNight,
     setSheriff, setSheriffExplosionState, endDay, appendLog, setBishopHolder, setKnightUsed, setRoleMembers, setPlayerCardRole, rewindNightStep, resetGameProgress,
     setMonkVoteTarget, setMonkVoteCard, captureDayStepSnapshot, restoreDayStepSnapshot,
   } = useGameStore();
@@ -85,7 +86,11 @@ export default function DayScreen() {
     false,
     slaveTraderSlaves,
     fireWolfBurnRecords,
+    ruleOptions.gargoyleMode,
   );
+  const isBloodMoonSealedNight =
+    ruleOptions.bloodMoonMode === 'day_explode' &&
+    bloodMoonSealedNight === currentNight;
 
   // 血月：上一晚是否發動（延後夜晚資訊與夜晚死亡結算）
   const bloodMoonActivated = nightActions.find(a => a.roleId === 'blood_moon')?.bloodMoonActivated ?? false;
@@ -149,6 +154,7 @@ export default function DayScreen() {
     fireWolfBurnRecords,
     prevDreamwalkerTarget,
     ruleOptions.dreamwalkerDeathSealsSkills,
+    isBloodMoonSealedNight,
   ).find(trigger => !handledNightDeathSkills.includes(trigger.player));
   const nightChainComplete = pendingNightDeathSkill === undefined;
 
@@ -857,6 +863,7 @@ export default function DayScreen() {
         fireWolfBurnRecords,
         prevDreamwalkerTarget,
         ruleOptions.dreamwalkerDeathSealsSkills,
+        isBloodMoonSealedNight,
       )
     : [];
   const bmHunterPlayer = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'hunter')?.player;
@@ -883,6 +890,7 @@ export default function DayScreen() {
         gameMode,
         fireWolfBurnRecords,
         ruleOptions.dreamwalkerDeathSealsSkills,
+        isBloodMoonSealedNight,
       ),
     }))
     .filter(({ status }) => status !== 'can_trigger');
@@ -1356,6 +1364,14 @@ export default function DayScreen() {
         {pendingSecondSheriffElection && (
           <View style={[styles.banner, { borderColor: Colors.warning, marginTop: 10 }]}>
             <Text style={[styles.bannerText, { color: Colors.warning }]}>雙爆規則：昨日已有一名狼人自爆</Text>
+          </View>
+        )}
+        {sheriffExplosionMode &&
+          sheriffExplosionPlayer !== null &&
+          ruleOptions.bloodMoonMode === 'day_explode' &&
+          getActiveDayRole(sheriffExplosionPlayer) === 'blood_moon' && (
+          <View style={[styles.banner, { borderColor: Colors.wolf, backgroundColor: Colors.wolf + '20', marginTop: 10 }]}>
+            <Text style={[styles.bannerText, { color: Colors.wolf }]}>🌑 血月使徒自爆：今晚所有神職技能封印</Text>
           </View>
         )}
       </ScrollView>
@@ -2080,6 +2096,9 @@ export default function DayScreen() {
       const pdRole = isDualMode ? getActiveDayRole(pendingSelfDestruct) : undefined;
       const pdDef = ROLES.find(r => r.id === pdRole);
       const pdEndsDay = selfDestructEndsDay(pendingSelfDestruct);
+      const isBloodMoonDayExplode =
+        ruleOptions.bloodMoonMode === 'day_explode' &&
+        getActiveDayRole(pendingSelfDestruct) === 'blood_moon';
 
       return (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollPad}>
@@ -2091,6 +2110,11 @@ export default function DayScreen() {
               </Text>
             )}
           </View>
+          {isBloodMoonDayExplode && (
+            <View style={[styles.banner, { borderColor: Colors.wolf, backgroundColor: Colors.wolf + '20' }]}>
+              <Text style={[styles.bannerText, { color: Colors.wolf }]}>🌑 血月使徒自爆：今晚所有神職技能封印</Text>
+            </View>
+          )}
 
           <View style={styles.abilityRow}>
             <TouchableOpacity

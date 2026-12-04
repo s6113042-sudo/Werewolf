@@ -70,7 +70,7 @@ const swapHistory = [{
   ],
   summary: [],
 }];
-expectEqual('magician swap: lucky is swapped player', getBlackMarketState(swapHistory, 1, true).luckyPlayer, 3);
+expectEqual('magician swap does not move gift', getBlackMarketState(swapHistory, 1, true).luckyPlayer, 2);
 
 // ── state / lucky skill timing ──
 const h1 = [gift(1, 2, 'check', false)];
@@ -98,7 +98,7 @@ expectEqual('failed trade → merchant dies', computeNightDeaths(failedActions, 
 const failedGuarded = [...failedActions, { roleId: 'guard', members: [8], protectTarget: 1 }, { roleId: 'witch', members: [9], saveTarget: 1 }];
 expectEqual('failed trade: guard/antidote do not save', computeNightDeaths(failedGuarded, roles).includes(1), true);
 const failedDream = [...failedActions, { roleId: 'dreamwalker', members: [8], dreamwalkerTarget: 1 }];
-expectEqual('failed trade: dreamwalker protects merchant', computeNightDeaths(failedDream, roles).includes(1), false);
+expectEqual('failed trade: dreamwalker does not protect merchant', computeNightDeaths(failedDream, roles).includes(1), true);
 const okActions = [{ roleId: 'black_market', members: [1], blackMarketGift: 'check', blackMarketTarget: 2, blackMarketTradeFailed: false }];
 expectEqual('successful trade → merchant alive', computeNightDeaths(okActions, roles), []);
 const causes = getNightDeathCauseMap([[1]], failedActions, roles);
@@ -108,6 +108,35 @@ const luckyPoison = [{ roleId: 'black_market', members: [], luckyPoisonTarget: 3
 expectEqual('lucky poison kills', computeNightDeaths(luckyPoison, roles), [3]);
 const luckyPoisonWitchHunter = [{ roleId: 'black_market', members: [], luckyPoisonTarget: 4 }];
 expectEqual('lucky poison: witch hunter immune', computeNightDeaths(luckyPoisonWitchHunter, { ...roles, witch_hunter: [4], hidden_wolf: [] }), []);
+
+const failedFrank = [...failedActions];
+expectEqual(
+  'failed trade: frankenstein still immune',
+  computeNightDeaths(failedFrank, { ...roles, black_market: [], frankenstein: [1] }).includes(1),
+  false,
+);
+
+const luckyPoisonBlocked = [
+  { roleId: 'black_market', members: [1], luckyPoisonTarget: 6, luckyPoisonUser: 2 },
+  { roleId: 'mech_wolf', members: [6], mechWolfProtectTarget: 6, mechWolfReflectPoison: false, mechWolfActiveRole: 'guard' },
+];
+expectEqual(
+  'lucky poison blocked by mech guard (no reflect)',
+  computeNightDeaths(luckyPoisonBlocked, { ...roles, mech_wolf: [6] }),
+  [],
+);
+
+const luckyPoisonReflect = [
+  { roleId: 'black_market', members: [1], luckyPoisonTarget: 6, luckyPoisonUser: 2 },
+  { roleId: 'mech_wolf', members: [6], mechWolfProtectTarget: 6, mechWolfReflectPoison: true, mechWolfActiveRole: 'guard' },
+];
+expectEqual(
+  'lucky poison reflected to lucky player',
+  computeNightDeaths(luckyPoisonReflect, { ...roles, mech_wolf: [6] }).sort(),
+  [2],
+);
+const reflectCauses = getNightDeathCauseMap([[2]], luckyPoisonReflect, { ...roles, mech_wolf: [6] });
+expectEqual('reflect cause text', reflectCauses[2], '機械狼（守衛）反彈毒藥');
 
 // ── death skill: lucky gun ──
 const nightGun = getDeathSkillTriggers([[2]], 'night', [], roles, {}, [], 'single', [], undefined, true, false, 2);

@@ -68,10 +68,11 @@ export interface NightAction {
   // 黑市商人（black_market）：整局一次把禮物交給一名幸運兒
   blackMarketGift?: BlackMarketGift;
   blackMarketTarget?: number;
-  blackMarketTradeFailed?: boolean;   // 交易當下判定：幸運兒（經魔術師交換）是狼人 → 商人出局
-  luckyCheckTarget?: number;          // 幸運兒（查驗）使用查驗
+  blackMarketTradeFailed?: boolean;   // 交易當下判定：選中的玩家當下生效牌是狼人 → 商人出局（不套用魔術師交換）
+  luckyCheckTarget?: number;          // 幸運兒（查驗）使用查驗（不套用魔術師交換）
   luckyCheckResult?: 'wolf' | 'good';
-  luckyPoisonTarget?: number;         // 幸運兒（毒藥）使用毒藥（整局一瓶）
+  luckyPoisonTarget?: number;         // 幸運兒（毒藥）使用毒藥（整局一瓶；不套用魔術師交換）
+  luckyPoisonUser?: number;           // 使用毒藥的幸運兒（機械守衛反彈時的目標）
   invalidatedByFireWolf?: boolean;
   invalidatedPlayers?: number[];
 }
@@ -2844,7 +2845,9 @@ export function getNightDeathCauseMap(
   for (const action of actions) {
     if ((action.roleId === 'werewolf' || action.roleId === 'wolf_king')) addTarget(action.killTarget, '狼刀');
     if (action.roleId === 'witch') addTarget(action.poisonTarget, '女巫毒藥');
-    if (action.roleId === 'black_market') addTarget(action.luckyPoisonTarget, '幸運兒毒藥');
+    if (action.roleId === 'black_market' && action.luckyPoisonTarget !== undefined && firstRound.includes(action.luckyPoisonTarget)) {
+      appendDeathCause(causes, action.luckyPoisonTarget, '幸運兒毒藥');
+    }
     if (action.roleId === 'spirit_wolf') {
       addTarget(action.spiritWolfKillTarget, '靈狼刀');
       addTarget(action.spiritWolfPoisonTarget, '靈狼毒藥');
@@ -2927,6 +2930,17 @@ export function getNightDeathCauseMap(
     actions.find(action => action.roleId === 'witch')?.members.forEach(player => {
       if (firstRound.includes(player)) appendDeathCause(causes, player, `${getMechWolfLabel(mechWolfAction?.mechWolfActiveRole)}反彈毒藥`);
     });
+  }
+  const luckyPoisonCauseTarget = actions.find(action => action.roleId === 'black_market')?.luckyPoisonTarget;
+  const luckyPoisonCauseUser = actions.find(action => action.roleId === 'black_market')?.luckyPoisonUser;
+  if (
+    mechWolfAction?.mechWolfReflectPoison &&
+    effectiveMechProtect !== undefined &&
+    luckyPoisonCauseTarget === effectiveMechProtect &&
+    luckyPoisonCauseUser !== undefined &&
+    firstRound.includes(luckyPoisonCauseUser)
+  ) {
+    appendDeathCause(causes, luckyPoisonCauseUser, `${getMechWolfLabel(mechWolfAction?.mechWolfActiveRole)}反彈毒藥`);
   }
 
   const dreamwalkerTarget = getEffectiveDreamwalkerTarget(actions);
@@ -3031,8 +3045,12 @@ export function getDeathSkillTriggers(
   const magicSwap = getMagicSwap(actions);
   const poisonTargets = timing === 'night'
     ? new Set(actions
-        .flatMap(action => [action.roleId === 'witch' ? action.poisonTarget : undefined, action.spiritWolfPoisonTarget, action.mechWolfPoisonTarget, action.roleId === 'black_market' ? action.luckyPoisonTarget : undefined])
-        .map(target => applyMagicSwapTarget(target, magicSwap))
+        .flatMap(action => [
+          applyMagicSwapTarget(action.roleId === 'witch' ? action.poisonTarget : undefined, magicSwap),
+          applyMagicSwapTarget(action.spiritWolfPoisonTarget, magicSwap),
+          applyMagicSwapTarget(action.mechWolfPoisonTarget, magicSwap),
+          action.roleId === 'black_market' ? action.luckyPoisonTarget : undefined,
+        ])
         .filter((target): target is number => target !== undefined))
     : new Set<number>();
   const triggers: DeathSkillTrigger[] = [];
@@ -3116,8 +3134,12 @@ export function getNightDeathAbilityStatus(
   );
   const magicSwap = getMagicSwap(actions);
   const effectivePoisonTargets = new Set(actions
-    .flatMap(action => [action.roleId === 'witch' ? action.poisonTarget : undefined, action.spiritWolfPoisonTarget, action.mechWolfPoisonTarget, action.roleId === 'black_market' ? action.luckyPoisonTarget : undefined])
-    .map(target => applyMagicSwapTarget(target, magicSwap))
+    .flatMap(action => [
+      applyMagicSwapTarget(action.roleId === 'witch' ? action.poisonTarget : undefined, magicSwap),
+      applyMagicSwapTarget(action.spiritWolfPoisonTarget, magicSwap),
+      applyMagicSwapTarget(action.mechWolfPoisonTarget, magicSwap),
+      action.roleId === 'black_market' ? action.luckyPoisonTarget : undefined,
+    ])
     .filter((target): target is number => target !== undefined));
   const isPoisonDeath = deaths.includes(player) && effectivePoisonTargets.has(player);
   const activeRole = getActiveRoleAtPhaseStart(
@@ -3241,10 +3263,13 @@ export function computeNightDeaths(
     mechProtect !== undefined &&
     witchPoison === mechProtect &&
     mechWolfAction?.mechWolfReflectPoison === true;
-  const luckyPoison = applyMagicSwapTarget(
-    actions.find(a => a.roleId === 'black_market')?.luckyPoisonTarget,
-    magicSwap,
-  );
+  const blackMarketAction = actions.find(a => a.roleId === 'black_market');
+  // 幸運兒毒藥不套用魔術師交換：寫給誰就給誰
+  const luckyPoison = blackMarketAction?.luckyPoisonTarget;
+  const luckyPoisonReflected =
+    mechProtect !== undefined &&
+    luckyPoison === mechProtect &&
+    mechWolfAction?.mechWolfReflectPoison === true;
   const poisonTargets = [
     witchPoison,
     ...spiritWolfPoisonTargets.map(target => applyMagicSwapTarget(target, magicSwap)),
@@ -3375,13 +3400,19 @@ export function computeNightDeaths(
   for (const poisonTarget of poisonTargets) {
     if (!isPassiveShielded(poisonTarget) && !isActiveWitchHunter(poisonTarget)) deaths.add(poisonTarget);
   }
-  // 機械守衛反彈毒藥：被守護者不死，下毒的女巫死亡
+  // 機械守衛反彈毒藥：被守護者不死，下毒的女巫或幸運兒死亡
   if (witchPoisonReflected) {
     for (const action of actions) {
       if (action.roleId !== 'witch') continue;
       action.members.forEach(player => {
         if (!isPassiveShielded(player)) deaths.add(player);
       });
+    }
+  }
+  if (luckyPoisonReflected) {
+    const luckyUser = blackMarketAction?.luckyPoisonUser;
+    if (luckyUser !== undefined && !isPassiveShielded(luckyUser) && !isActiveWitchHunter(luckyUser)) {
+      deaths.add(luckyUser);
     }
   }
   // 機械狼穿盾刀：無視守衛／機械守護，女巫看不到也救不了；攝夢、科學怪人仍免疫
@@ -3497,11 +3528,19 @@ export function computeNightDeaths(
     deaths.add(dreamwalkerProtect);
   }
 
-  // 黑市商人：把禮物交給狼人 → 交易失敗，商人出局（不是刀，守衛／解藥救不了；攝夢、科學怪人仍免疫）
+  // 黑市商人：把禮物交給狼人 → 交易失敗，商人出局（不是刀，守衛／解藥／攝夢都救不了；科學怪人仍免疫）
   for (const a of actions) {
     if (a.roleId === 'black_market' && a.blackMarketTradeFailed === true && a.blackMarketTarget !== undefined) {
       a.members.forEach(player => {
-        if (!isPassiveShielded(player)) deaths.add(player);
+        if (getActiveRoleAtPhaseStart(
+          player,
+          gameMode ?? 'single',
+          roleMembersMap,
+          playerCardMap,
+          upperDeadPlayers,
+          fireWolfBurnRecords,
+        ) === 'frankenstein') return;
+        deaths.add(player);
       });
     }
   }
@@ -3573,7 +3612,7 @@ export interface BlackMarketState {
   /** 已送出禮物的夜晚（交易成功或失敗都算送出，整局一次） */
   giftNight?: number;
   gift?: BlackMarketGift;
-  /** 幸運兒（已套用當晚魔術師交換） */
+  /** 幸運兒（選中的玩家，不套用魔術師交換） */
   luckyPlayer?: number;
   /** 交易失敗：幸運兒是狼人，商人出局 */
   failed: boolean;
@@ -3615,7 +3654,7 @@ export function getBlackMarketState(
     if (action && state.giftNight === undefined) {
       state.giftNight = record.nightNumber;
       state.gift = action.blackMarketGift;
-      state.luckyPlayer = applyMagicSwapTarget(action.blackMarketTarget, getMagicSwap(record.actions));
+      state.luckyPlayer = action.blackMarketTarget;
       state.failed = action.blackMarketTradeFailed === true;
       state.failedMerchants = state.failed ? [...action.members] : [];
     }
@@ -3973,8 +4012,7 @@ export function buildNightSummary(
       case 'black_market': {
         const parts: string[] = [];
         if (a.blackMarketGift !== undefined && a.blackMarketTarget !== undefined) {
-          const lucky = applyMagicSwapTarget(a.blackMarketTarget, getMagicSwap(actions));
-          parts.push(`把「${BLACK_MARKET_GIFT_LABELS[a.blackMarketGift]}」交給 ${fmt(lucky!)}${
+          parts.push(`把「${BLACK_MARKET_GIFT_LABELS[a.blackMarketGift]}」交給 ${fmt(a.blackMarketTarget)}${
             a.blackMarketTradeFailed ? '（交易失敗：對方是狼人，黑市商人出局，死訊在公布警長結果之後公布）' : '（交易成功）'
           }`);
         } else {

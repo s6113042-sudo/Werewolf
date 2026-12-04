@@ -844,13 +844,15 @@ export default function NightScreen() {
     if (luckyNightSkill === 'check') {
       const target = actionTargets['luckycheck']?.[0];
       if (target !== undefined) {
-        const effectiveTarget = applyMagicSwapTarget(target, currentMagicSwap);
         action.luckyCheckTarget = target;
-        action.luckyCheckResult = effectiveTarget !== undefined && wolfCheckPlayers.includes(effectiveTarget) ? 'wolf' : 'good';
+        action.luckyCheckResult = wolfCheckPlayers.includes(target) ? 'wolf' : 'good';
       }
     } else if (luckyNightSkill === 'poison') {
       const target = actionTargets['luckypoison']?.[0];
-      if (target !== undefined) action.luckyPoisonTarget = target;
+      if (target !== undefined) {
+        action.luckyPoisonTarget = target;
+        action.luckyPoisonUser = blackMarketState.luckyPlayer;
+      }
     }
   };
 
@@ -1001,11 +1003,10 @@ export default function NightScreen() {
       case 'black_market': {
         const giftTarget = blackMarketCanGive && blackMarketGift !== null ? actionTargets['bmgift']?.[0] : undefined;
         if (giftTarget !== undefined && blackMarketGift !== null && !skillMembers.includes(giftTarget)) {
-          const lucky = applyMagicSwapTarget(giftTarget, currentMagicSwap);
           action.blackMarketGift = blackMarketGift;
           action.blackMarketTarget = giftTarget;
           action.blackMarketTradeFailed = isBlackMarketTradeFailed(
-            lucky,
+            giftTarget,
             gameMode,
             roleMembersMap,
             playerCardMap,
@@ -1965,8 +1966,7 @@ export default function NightScreen() {
                 </View>
                 {luckyNightSkill === 'check' && actionTargets['luckycheck']?.[0] !== undefined && (() => {
                   const target = actionTargets['luckycheck'][0];
-                  const effectiveTarget = applyMagicSwapTarget(target, currentMagicSwap);
-                  const isWolf = effectiveTarget !== undefined && wolfCheckPlayers.includes(effectiveTarget);
+                  const isWolf = wolfCheckPlayers.includes(target);
                   return (
                     <View style={[styles.checkResultCard, { borderColor: isWolf ? Colors.wolf : Colors.village }]}>
                       <Text style={[styles.checkResultText, { color: isWolf ? Colors.wolf : Colors.village }]}>

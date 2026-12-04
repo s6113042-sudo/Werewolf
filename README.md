@@ -2,7 +2,7 @@
 
 協助主持人引導狼人殺流程的輔助 App（Expo / React Native）。畫面標題為「🐺 狼人殺主持」／「狼人殺主持輔助」，用來設定角色、調整夜晚順序、逐步執行夜間行動、公布結果，並進入白天階段。
 
-目前顯示版本為 `V0.1.013`（見 `src/version.ts`）。`app.json` 與 `package.json` 的 semver 為 `0.1.13`。編號規則見下方「版本編號」與 `CHANGELOG.md`。
+目前顯示版本為 `V0.1.014`（見 `src/version.ts`）。`app.json` 與 `package.json` 的 semver 為 `0.1.14`。編號規則見下方「版本編號」與 `CHANGELOG.md`。
 
 > 原始專案來自 [as87878721-hue/werewolf-host](https://github.com/as87878721-hue/werewolf-host)。本倉庫是整理後的複本。`src/data/roles.ts` 裡沒有吸血鬼（Vampire）、太陽騎士（Sun Knight）、處刑者（Executioner）。實作請以 `src/data/roles.ts` 與 `src/store/gameStore.ts` 為準。
 
@@ -28,7 +28,7 @@
 
 ## 支援角色
 
-以下 42 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同，並依 `ROLES` 陣列順序排列）。`initNightOrder` 只會把 `hasNightAction === true` 且本局有選到的角色排進夜晚順序。
+以下 43 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同，並依 `ROLES` 陣列順序排列）。`initNightOrder` 只會把 `hasNightAction === true` 且本局有選到的角色排進夜晚順序。
 
 **狼人陣營（17）**
 
@@ -51,7 +51,7 @@
 | 19 | 大灰狼 |
 | 31 | 狼王 |
 
-**好人陣營（24）**
+**好人陣營（25）**
 
 | 預設順序 | 角色 |
 |---------|------|
@@ -71,7 +71,7 @@
 | 28 | 盲人武士 |
 | 29 | 探險家 |
 | 30 | 神射手 |
-| 32 | 獵人 |
+| 32 | 黑市商人、獵人 |
 | 999 | 主教、村民、白痴、老流氓、騎士 |
 
 **中立（1）**：丘比特（預設順序 1）。
@@ -187,7 +187,7 @@ node tests/pw_t37_quick.cjs
 ├── assets/                     # 圖示與 splash
 ├── src/
 │   ├── components/             # 選單、玩家按鈕、角色資訊卡、台詞卡等
-│   ├── data/roles.ts           # 角色定義（42 種）與 defaultOrder（預設夜晚順序）
+│   ├── data/roles.ts           # 角色定義（43 種）與 defaultOrder（預設夜晚順序）
 │   ├── screens/
 │   │   ├── HomeScreen.tsx      # 首頁
 │   │   ├── ConfigScreen.tsx    # 選擇配置
@@ -244,15 +244,15 @@ node tests/pw_t37_quick.cjs
 
 ## 版本編號
 
-格式為 `V0.1.xxx`（例如目前的 `V0.1.013`）：
+格式為 `V0.1.xxx`（例如目前的 `V0.1.014`）：
 
 - **V0** 代表測試版。
 - **中間的數字**只在大版本更新時才改。
 - **最後一碼**（固定三位數）只有在改動被推上或合併進 `main` 時才加 1。
 
-對應檔案要一起改：`src/version.ts` 的 `APP_VERSION_DISPLAY`（`V0.1.xxx`）與 `APP_VERSION_SEMVER`，以及 `app.json`、`package.json` 的 semver（不能保留前導零，例如 `V0.1.013` → `0.1.13`）。
+對應檔案要一起改：`src/version.ts` 的 `APP_VERSION_DISPLAY`（`V0.1.xxx`）與 `APP_VERSION_SEMVER`，以及 `app.json`、`package.json` 的 semver（不能保留前導零，例如 `V0.1.014` → `0.1.14`）。
 
-同時打 git tag `v0.1.xxx`（小寫 `v`，例如 `v0.1.013`）。**絕對不要打 `android-v*` 開頭的標籤**，那會觸發 Android APK 打包流程。
+同時打 git tag `v0.1.xxx`（小寫 `v`，例如 `v0.1.014`）。**絕對不要打 `android-v*` 開頭的標籤**，那會觸發 Android APK 打包流程。
 
 每次推上或合併進 `main`，都要在 `CHANGELOG.md` 加一筆，內容包含：版本號、日期、改了什麼、來源是哪個 PR、誰改的（Leo、as87878721-hue，或是哪個 agent）。
 

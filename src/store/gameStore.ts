@@ -113,7 +113,7 @@ export interface RuleOptions {
   gargoyleMode: GargoyleRuleMode;        // 預設 'official'（Phase 2 實作行為）
   bloodMoonMode: BloodMoonRuleMode;      // 預設 'day_explode'（Phase 2 實作行為）
   witchHunterFromNight2: boolean;        // 獵魔人第二晚起才能狩獵；預設 false（第一晚就能狩獵＝現行）
-  bigGrayWolfCanSelfDestruct: boolean;   // 大灰狼可否自爆；預設 true（巴哈：未特別說明的狼人皆可自爆）
+  bigGrayWolfCanSelfDestruct: boolean;   // 大灰狼可否自爆；預設 true
   dreamwalkerDeathSealsSkills: boolean;  // 因攝夢死亡的神職/狼王不能發動死亡技能；預設 true
   magicianSwapOncePerPlayer: boolean;    // 每個號碼整局只能被魔術師換一次；預設 true
   mechWolfGuardPoisonMode: MechWolfGuardPoisonMode; // 機械狼學守衛：女巫毒藥擋下（預設 block）或反彈給女巫（reflect）

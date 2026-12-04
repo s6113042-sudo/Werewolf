@@ -323,6 +323,18 @@ export const ROLES: RoleDefinition[] = [
     category: 'god',
   },
   {
+    id: 'black_market',
+    name: '黑市商人',
+    emoji: '💰',
+    defaultOrder: 32,
+    hasNightAction: true,
+    actionPrompt: '黑市商人請睜眼，整局一次，選擇「查驗」「毒藥」「獵槍」其中一種交給一名玩家（不能給自己，可以先不送）。',
+    actionType: 'select_player',
+    description: '神職。整局一次，在夜晚把「查驗」「毒藥」「獵槍」三選一交給一名玩家（幸運兒）。不能給自己；還沒送出前，每晚都可以先不送。查驗和毒藥要到下一晚才能用，也可以空過；獵槍當天白天就可以用，拿到獵槍的玩家被毒殺不能開槍。若把禮物交給狼人，交易失敗，對方拿不到技能，黑市商人出局，這筆死訊在公布警長結果之後才公布。',
+    team: 'village',
+    category: 'god',
+  },
+  {
     id: 'hunter',
     name: '獵人',
     emoji: '🏹',

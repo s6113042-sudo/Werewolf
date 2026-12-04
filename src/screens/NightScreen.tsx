@@ -27,6 +27,11 @@ import {
   getMagicianSwappedPlayers,
   getTricksterSwappedPlayers,
   canBigGrayWolfPierce,
+  getBlackMarketState,
+  getLuckyNightSkill,
+  isBlackMarketTradeFailed,
+  BLACK_MARKET_GIFT_LABELS,
+  BlackMarketGift,
   isBigGrayWolfPierceUsed,
   getTenguKillAllowance,
   computeWinResult,
@@ -108,6 +113,11 @@ const ROLE_CONFIG: Record<string, { memberHint: string; actions: ActionDef[] }> 
   monk: { memberHint: '選擇僧侶玩家', actions: [] },
   explorer: { memberHint: '選擇探險家玩家', actions: [] },
   mummy: { memberHint: '選擇木乃伊玩家', actions: [] },
+  black_market: { memberHint: '點選黑市商人是誰', actions: [
+    { key: 'bmgift', label: '💰 送出禮物（選1人，可空過）', maxTargets: 1, color: Colors.warning },
+    { key: 'luckycheck', label: '🔍 幸運兒查驗（可空過）', maxTargets: 1, color: '#9c27b0' },
+    { key: 'luckypoison', label: '☠️ 幸運兒毒藥（整局一瓶，可空過）', maxTargets: 1, color: Colors.danger },
+  ] },
 };
 
 export default function NightScreen() {
@@ -164,6 +174,8 @@ export default function NightScreen() {
   // ── 盜賊 ──
   const [thiefChosenRole, setThiefChosenRole] = useState<string | null>(null);
   const [mummySelectedRole, setMummySelectedRole] = useState<string | null>(null);
+  // ── 黑市商人 ──
+  const [blackMarketGift, setBlackMarketGift] = useState<BlackMarketGift | null>(null);
 
   // ── 上帝台詞階段（睜眼 / 行動 / 閉眼），換角色時回到睜眼 ──
   const [narrationStage, setNarrationStage] = useState<NarrationStage>('wake');
@@ -372,6 +384,17 @@ export default function NightScreen() {
   const burnedByFireWolf = skillMembersRaw.some(isBurnedByFireWolf);
   const skillMembers = skillMembersRaw.filter(player => !isBurnedByFireWolf(player));
   const canUseRoleSkill = skillMembers.length > 0 && !sealedByMummy && !sealedByBloodMoon;
+
+  // ── 黑市商人／幸運兒 ──
+  const blackMarketState = getBlackMarketState(nightHistory, currentNight, false);
+  const blackMarketGiftGiven = blackMarketState.giftNight !== undefined;
+  const luckyNightSkill = roleId === 'black_market'
+    ? getLuckyNightSkill(blackMarketState, currentNight, deadPlayers)
+    : null;
+  // 商人還能送禮物：本人存活可行動、整局還沒送過
+  const blackMarketCanGive = roleId === 'black_market' && canUseRoleSkill && !blackMarketGiftGiven;
+  // 幸運兒還有技能時，這一步不能直接當成跳過
+  const blackMarketStepActive = blackMarketCanGive || luckyNightSkill !== null;
   const hasSelectedRolePosition =
     rolePositionKnown || selectedRoleMembers.length > 0 || (roleId === 'werewolf' && wolfNightParticipants.length > 0);
   const shapeshifterMembers = roleMembersMap['shapeshifter'] ?? [];
@@ -663,6 +686,7 @@ export default function NightScreen() {
     setSharpshooterKillTarget(undefined);
     setThiefChosenRole(null);
     setMummySelectedRole(null);
+    setBlackMarketGift(null);
 
     if (savedRoleCanAct && !savedNeedsMoreKnownRolePositions) {
       if (roleId === 'seer') {
@@ -675,6 +699,13 @@ export default function NightScreen() {
     } else {
       // 尚無活躍成員，停在角色位置選擇模式。
       setActiveKey(null);
+    }
+    if (roleId === 'black_market') {
+      const bm = getBlackMarketState(nightHistory, currentNight, false);
+      const luckySkill = getLuckyNightSkill(bm, currentNight, deadPlayers);
+      if (luckySkill === 'check') setActiveKey('luckycheck');
+      else if (luckySkill === 'poison') setActiveKey('luckypoison');
+      else if (bm.giftNight !== undefined) setActiveKey(null);
     }
   }, [currentStep]);
 
@@ -771,7 +802,8 @@ export default function NightScreen() {
         return [...prev, num];
       });
     } else {
-      if (!canUseRoleSkill) return;
+      const luckyActionKey = activeKey === 'luckycheck' || activeKey === 'luckypoison';
+      if (!canUseRoleSkill && !(roleId === 'black_market' && luckyActionKey && luckyNightSkill !== null)) return;
       const def = availableRoleActions.find(a => a.key === activeKey);
       if (!def || def.maxTargets === 0) return;
       // 烏鴉不可環繞自己（members 是本步驟已點選的烏鴉玩家）
@@ -793,6 +825,8 @@ export default function NightScreen() {
       // 機械狼：不可學習自己；機械守護不可連續守同一人
       if (roleId === 'mech_wolf' && activeKey === 'mechlearn' && activeMembers.includes(num)) return;
       if (roleId === 'mech_wolf' && activeKey === 'mechprotect' && num === mechState.lastProtectTarget) return;
+      // 黑市商人不可把禮物給自己
+      if (roleId === 'black_market' && activeKey === 'bmgift' && activeMembers.includes(num)) return;
       // 阿努比斯：已上過天平且仍存活的角色牌不可再選
       if (roleId === 'anubis' && activeKey === 'scale' && isAnubisScaledTargetLocked(num)) return;
       const effectiveMax = roleId === 'tengu' && activeKey === 'kill' ? tenguMaxKills : def.maxTargets;
@@ -802,6 +836,21 @@ export default function NightScreen() {
         if (curr.length < effectiveMax) return { ...prev, [activeKey]: [...curr, num] };
         return { ...prev, [activeKey]: [...curr.slice(curr.length - effectiveMax + 1), num] };
       });
+    }
+  };
+
+  // 幸運兒（查驗／毒藥）的行動：魔術師交換後判定查驗結果（與預言家相同的陣營查驗）
+  const applyLuckyNightSkill = (action: NightAction) => {
+    if (luckyNightSkill === 'check') {
+      const target = actionTargets['luckycheck']?.[0];
+      if (target !== undefined) {
+        const effectiveTarget = applyMagicSwapTarget(target, currentMagicSwap);
+        action.luckyCheckTarget = target;
+        action.luckyCheckResult = effectiveTarget !== undefined && wolfCheckPlayers.includes(effectiveTarget) ? 'wolf' : 'good';
+      }
+    } else if (luckyNightSkill === 'poison') {
+      const target = actionTargets['luckypoison']?.[0];
+      if (target !== undefined) action.luckyPoisonTarget = target;
     }
   };
 
@@ -819,12 +868,15 @@ export default function NightScreen() {
       setRoleMembers(roleId, roleMemberWriteList);
     }
     if (!canUseRoleSkill) {
-      recordAction({
+      const skippedAction: NightAction = {
         roleId,
         members: (sealedByMummy || sealedByBloodMoon) ? skillMembers : [],
         invalidatedByFireWolf: burnedByFireWolf,
         invalidatedPlayers: burnedByFireWolf ? skillMembersRaw.filter(isBurnedByFireWolf) : undefined,
-      });
+      };
+      // 商人已死或被封印，但幸運兒還有技能 → 仍記錄幸運兒的行動
+      if (roleId === 'black_market' && luckyNightSkill !== null) applyLuckyNightSkill(skippedAction);
+      recordAction(skippedAction);
       nextStep();
       return;
     }
@@ -946,6 +998,24 @@ export default function NightScreen() {
       case 'big_gray_wolf':
         action.bigGrayWolfKillTarget = bigGrayCanPierce ? actionTargets['graykill']?.[0] : undefined;
         break;
+      case 'black_market': {
+        const giftTarget = blackMarketCanGive && blackMarketGift !== null ? actionTargets['bmgift']?.[0] : undefined;
+        if (giftTarget !== undefined && blackMarketGift !== null && !skillMembers.includes(giftTarget)) {
+          const lucky = applyMagicSwapTarget(giftTarget, currentMagicSwap);
+          action.blackMarketGift = blackMarketGift;
+          action.blackMarketTarget = giftTarget;
+          action.blackMarketTradeFailed = isBlackMarketTradeFailed(
+            lucky,
+            gameMode,
+            roleMembersMap,
+            playerCardMap,
+            upperDeadPlayers,
+            fireWolfBurnRecords,
+          );
+        }
+        applyLuckyNightSkill(action);
+        break;
+      }
       case 'blind_swordsman':
         action.blindSwordsmanMode = activeKey === 'monkstrike' ? 'monk_vote' : activeKey === 'swordkill' ? 'kill' : undefined;
         action.blindSwordsmanTarget =
@@ -1342,7 +1412,7 @@ export default function NightScreen() {
     (selectedRoleMembers.length < goldenBabyConfig.min || selectedRoleMembers.length > goldenBabyConfig.max);
   const narration = getNightNarration(roleId, {
     isFirstStep: currentStep === 0,
-    skillUnavailable: !canUseRoleSkill && (sealedByMummy || sealedByBloodMoon || burnedByFireWolf || hasSelectedRolePosition),
+    skillUnavailable: !canUseRoleSkill && !(roleId === 'black_market' && luckyNightSkill !== null) && (sealedByMummy || sealedByBloodMoon || burnedByFireWolf || hasSelectedRolePosition),
     wolfKillTarget,
     saveUsed,
     poisonUsed,
@@ -1439,6 +1509,8 @@ export default function NightScreen() {
               roleId === 'trickster' &&
               activeKey === 'trickswap' &&
               tricksterLockedPlayers.includes(num);
+            const blackMarketSelfDisabled =
+              roleId === 'black_market' && activeKey === 'bmgift' && activeMembers.includes(num);
             const knownRoleMarker =
               !isDualMode &&
               knownRoleMembers.includes(num) &&
@@ -1462,7 +1534,7 @@ export default function NightScreen() {
                 upperRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'upper') ? Colors.danger : undefined}
                 lowerRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'lower') ? Colors.danger : undefined}
                 upperDead={isDualMode && upperDeadPlayers.includes(num)}
-                disabled={positionUnavailable || dreamwalkerSelfDisabled || witchHunterSelfDisabled || gargoyleSelfDisabled || magicianSwappedDisabled || tricksterSwappedDisabled}
+                disabled={positionUnavailable || dreamwalkerSelfDisabled || witchHunterSelfDisabled || gargoyleSelfDisabled || magicianSwappedDisabled || tricksterSwappedDisabled || blackMarketSelfDisabled}
                 onPress={() => togglePlayer(num)}
               />
             );
@@ -1477,7 +1549,7 @@ export default function NightScreen() {
           lines={narration.stages[narrationStage]}
           onAdvance={() => setNarrationStage(p => (p === 'wake' ? 'action' : 'close'))}
         />
-        {!canUseRoleSkill && (
+        {!canUseRoleSkill && !(roleId === 'black_market' && luckyNightSkill !== null) && (
           <View style={[styles.infoCard, { borderColor: sealedByMummy || sealedByBloodMoon || burnedByFireWolf ? Colors.warning : Colors.textMuted }]}>
             <Text style={[styles.infoCardTitle, { color: sealedByMummy || sealedByBloodMoon || burnedByFireWolf ? Colors.warning : Colors.textMuted }]}>
               {sealedByBloodMoon ? '🌑 血月封印' : sealedByMummy ? '🪦 被封印' : burnedByFireWolf ? '🔥 被燒成民了' : hasSelectedRolePosition ? '⏭️ 場上無活躍角色' : '📍 尚未確認角色位置'}
@@ -1819,10 +1891,105 @@ export default function NightScreen() {
           </>
         )}
 
+        {/* 黑市商人／幸運兒 */}
+        {roleId === 'black_market' && (
+          <>
+            {blackMarketGiftGiven && (
+              <View style={[styles.infoCard, { borderColor: blackMarketState.failed ? Colors.danger : Colors.village }]}>
+                <Text style={[styles.infoCardTitle, { color: blackMarketState.failed ? Colors.danger : Colors.village }]}>
+                  💰 第 {blackMarketState.giftNight} 晚已送出「{blackMarketState.gift ? BLACK_MARKET_GIFT_LABELS[blackMarketState.gift] : ''}」給 {blackMarketState.luckyPlayer}號
+                  {blackMarketState.failed ? '（交易失敗：對方是狼人）' : '（幸運兒）'}
+                </Text>
+                {!blackMarketState.failed && blackMarketState.gift === 'gun' && (
+                  <Text style={styles.infoCardBody}>幸運兒持有獵槍：死亡時可開槍，被毒殺則不能開槍。</Text>
+                )}
+                {!blackMarketState.failed && blackMarketState.gift === 'poison' && blackMarketState.luckyPoisonUsedBefore && (
+                  <Text style={styles.infoCardBody}>幸運兒的毒藥已用掉。</Text>
+                )}
+                {!blackMarketState.failed && luckyNightSkill === null && blackMarketState.luckyPlayer !== undefined && deadPlayers.includes(blackMarketState.luckyPlayer) && (
+                  <Text style={styles.infoCardBody}>幸運兒已出局。</Text>
+                )}
+              </View>
+            )}
+            {blackMarketCanGive && (
+              <>
+                <Text style={styles.noActionText}>整局一次：選擇一種禮物，再點選一名玩家（不能給自己；可以先不送）</Text>
+                <View style={styles.actionRow}>
+                  {(['check', 'poison', 'gun'] as BlackMarketGift[]).map(gift => (
+                    <TouchableOpacity
+                      key={gift}
+                      style={[styles.actionBtn, { borderColor: Colors.warning }, blackMarketGift === gift && { backgroundColor: Colors.warning + '30' }]}
+                      onPress={() => {
+                        setBlackMarketGift(p => p === gift ? null : gift);
+                        setActiveKey('bmgift');
+                      }}
+                    >
+                      <Text style={[styles.actionBtnText, { color: Colors.warning }]}>
+                        {gift === 'check' ? '🔍 查驗' : gift === 'poison' ? '☠️ 毒藥' : '🔫 獵槍'}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                {blackMarketGift !== null && (
+                  <View style={[styles.infoCard, { borderColor: Colors.warning }]}>
+                    <Text style={styles.infoCardBody}>
+                      禮物：{BLACK_MARKET_GIFT_LABELS[blackMarketGift]}
+                      {(actionTargets['bmgift']?.[0] !== undefined) ? `　對象：${actionTargets['bmgift'][0]}號` : '　請點選要送的玩家'}
+                    </Text>
+                    <Text style={styles.infoCardBody}>
+                      {blackMarketGift === 'gun' ? '獵槍：當天白天就可以用（被毒殺不能開槍）。' : '下一晚起才能用，可以空過。'}
+                    </Text>
+                  </View>
+                )}
+              </>
+            )}
+            {!blackMarketGiftGiven && !blackMarketCanGive && (
+              <View style={[styles.infoCard, { borderColor: Colors.textMuted }]}>
+                <Text style={styles.infoCardBody}>黑市商人本晚不能送禮物，而且還沒送出過禮物。</Text>
+              </View>
+            )}
+            {luckyNightSkill !== null && (
+              <>
+                <View style={styles.actionRow}>
+                  <TouchableOpacity
+                    style={[styles.actionBtn, { borderColor: luckyNightSkill === 'check' ? '#9c27b0' : Colors.danger }, activeKey === (luckyNightSkill === 'check' ? 'luckycheck' : 'luckypoison') && { backgroundColor: (luckyNightSkill === 'check' ? '#9c27b0' : Colors.danger) + '30' }]}
+                    onPress={() => {
+                      const key = luckyNightSkill === 'check' ? 'luckycheck' : 'luckypoison';
+                      setActiveKey(p => p === key ? null : key);
+                    }}
+                  >
+                    <Text style={[styles.actionBtnText, { color: luckyNightSkill === 'check' ? '#9c27b0' : Colors.danger }]}>
+                      {luckyNightSkill === 'check' ? `🔍 ${blackMarketState.luckyPlayer}號幸運兒查驗（可空過）` : `☠️ ${blackMarketState.luckyPlayer}號幸運兒毒藥（整局一瓶，可空過）`}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                {luckyNightSkill === 'check' && actionTargets['luckycheck']?.[0] !== undefined && (() => {
+                  const target = actionTargets['luckycheck'][0];
+                  const effectiveTarget = applyMagicSwapTarget(target, currentMagicSwap);
+                  const isWolf = effectiveTarget !== undefined && wolfCheckPlayers.includes(effectiveTarget);
+                  return (
+                    <View style={[styles.checkResultCard, { borderColor: isWolf ? Colors.wolf : Colors.village }]}>
+                      <Text style={[styles.checkResultText, { color: isWolf ? Colors.wolf : Colors.village }]}>
+                        幸運兒查驗結果：{target}號 → {isWolf ? '狼人陣營 🐺' : '好人陣營 ✅'}
+                      </Text>
+                    </View>
+                  );
+                })()}
+                {luckyNightSkill === 'poison' && actionTargets['luckypoison']?.[0] !== undefined && (
+                  <View style={styles.infoCard}>
+                    <Text style={styles.infoCardBody}>幸運兒毒殺：{actionTargets['luckypoison'][0]}號</Text>
+                  </View>
+                )}
+              </>
+            )}
+          </>
+        )}
+
         {/* 通用行動按鈕（排除已有特殊 UI 的角色） */}
         {canUseRoleSkill && roleId !== 'witch' && roleId !== 'seer' && roleId !== 'hunter' && roleId !== 'wolf_king' &&
          roleId !== 'blood_moon' && roleId !== 'bear_tamer' && roleId !== 'gravedigger' &&
-         roleId !== 'sharpshooter' && roleId !== 'thief' && roleId !== 'explorer' && roleId !== 'mummy' && (
+         roleId !== 'sharpshooter' && roleId !== 'thief' && roleId !== 'explorer' && roleId !== 'mummy' &&
+         roleId !== 'black_market' && (
           <>
             {availableRoleActions.length > 0 && skillMembers.length === 0 && (
               <View style={[styles.infoCard, { borderColor: Colors.textMuted }]}>
@@ -2030,7 +2197,7 @@ export default function NightScreen() {
           <Text style={styles.nextBtnText}>
             {displayedWinResult
               ? '遊戲已結束'
-              : !canUseRoleSkill
+              : !canUseRoleSkill && !blackMarketStepActive
               ? isLastStep ? '跳過 → 結束夜晚' : '跳過 → 下一位'
               : isLastStep ? '完成 → 結束夜晚' : '完成 → 下一位'}
           </Text>

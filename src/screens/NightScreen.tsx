@@ -41,6 +41,7 @@ import {
 import PlayerButton, { RoleInfo } from '../components/PlayerButton';
 import HeaderMenuButton from '../components/HeaderMenuButton';
 import ConfirmModal from '../components/ConfirmModal';
+import { getNightSkipConfirm, SkipConfirm } from '../utils/skipConfirm';
 import { archiveCurrentGame } from '../store/gameHistory';
 import PhaseAmbience from '../components/PhaseAmbience';
 import PhaseTransition from '../components/PhaseTransition';
@@ -135,6 +136,7 @@ export default function NightScreen() {
   const requestLeaveRef = useRef<() => void>(() => {});
   const leavingRef = useRef(false);
   const [leavePrompt, setLeavePrompt] = useState(false);
+  const [skipConfirm, setSkipConfirm] = useState<SkipConfirm | null>(null);
   const isDualMode = gameMode === 'dual';
   const { width } = useWindowDimensions();
 
@@ -2190,6 +2192,41 @@ export default function NightScreen() {
               });
               return;
             }
+            const skip = roleId === 'golden_baby' ? null : getNightSkipConfirm({
+              roleId,
+              canUseRoleSkill,
+              availableActionKeys: availableRoleActions
+                .filter(action => !(roleId === 'tengu' && action.key === 'kill' && tenguMaxKills === 0))
+                .map(action => action.key),
+              selectedTargetCounts: Object.fromEntries(
+                Object.entries(actionTargets).map(([key, targets]) => [key, targets.length]),
+              ),
+              blindSwordsmanMonkStrike: activeKey === 'monkstrike',
+              witch: { choice: witchChoice, canSave, canPoison },
+              seerCheckTarget,
+              bloodMoon: {
+                nightDelayMode: ruleOptions.bloodMoonMode === 'night_delay',
+                activated: bloodMoonActivated,
+              },
+              sharpshooterDeclared,
+              thiefChosen: thiefChosenRole !== null,
+              mummySelected: mummySelectedRole !== null,
+              blackMarket: {
+                canGive: blackMarketCanGive,
+                giftChosen: blackMarketGift !== null,
+                giftTarget: actionTargets['bmgift']?.[0],
+                luckySkill: luckyNightSkill,
+                luckyTarget: luckyNightSkill === 'check'
+                  ? actionTargets['luckycheck']?.[0]
+                  : luckyNightSkill === 'poison'
+                  ? actionTargets['luckypoison']?.[0]
+                  : undefined,
+              },
+            });
+            if (skip) {
+              setSkipConfirm(skip);
+              return;
+            }
             handleNext();
           }}
           disabled={goldenBabyCountInvalid}
@@ -2203,6 +2240,17 @@ export default function NightScreen() {
           </Text>
         </TouchableOpacity>
         {leaveModal}
+        <ConfirmModal
+          visible={skipConfirm !== null}
+          title={skipConfirm?.title ?? ''}
+          message={skipConfirm?.message ?? ''}
+          confirmLabel="確定空過"
+          onCancel={() => setSkipConfirm(null)}
+          onConfirm={() => {
+            setSkipConfirm(null);
+            handleNext();
+          }}
+        />
       </View>
       {showNightEntry && <PhaseTransition phase="night" />}
     </View>

@@ -1,0 +1,129 @@
+/**
+ * 空過確認：主持人讓某個角色「不使用／空過」技能時，先跳出確認視窗。
+ * 若這個角色本來就不能使用技能（已死亡、被封印、沒有可用目標），就不需要確認。
+ */
+
+export interface NightSkipInput {
+  roleId: string;
+  /** 角色本人存活且可行動（未被封印、未被燒成民） */
+  canUseRoleSkill: boolean;
+  /** 本晚這個角色畫面上可選的行動按鈕 key */
+  availableActionKeys: string[];
+  /** 各行動按鈕已選的目標數 */
+  selectedTargetCounts: Record<string, number>;
+  /** 盲人武士：選了「依僧侶票擊殺」 */
+  blindSwordsmanMonkStrike?: boolean;
+  witch?: { choice: 'save' | 'poison' | null; canSave: boolean; canPoison: boolean };
+  seerCheckTarget?: number;
+  /** 血月使徒舊版延後公布 */
+  bloodMoon?: { nightDelayMode: boolean; activated: boolean };
+  sharpshooterDeclared?: boolean;
+  thiefChosen?: boolean;
+  mummySelected?: boolean;
+  blackMarket?: {
+    canGive: boolean;
+    giftChosen: boolean;
+    giftTarget?: number;
+    luckySkill: 'check' | 'poison' | null;
+    luckyTarget?: number;
+  };
+}
+
+export interface SkipConfirm {
+  title: string;
+  message: string;
+}
+
+const ROLE_NAMES: Record<string, string> = {
+  werewolf: '狼人',
+  guard: '守衛',
+  witch: '女巫',
+  seer: '預言家',
+  medium: '通靈師',
+  dreamwalker: '攝夢人',
+  crow: '烏鴉',
+  cupid: '丘比特',
+  magician: '魔術師',
+  trickster: '詭術師',
+  witch_hunter: '獵魔人',
+  gargoyle: '石像鬼',
+  anubis: '阿努比斯',
+  tengu: '天狗',
+  spirit_wolf: '靈狼',
+  mech_wolf: '機械狼',
+  shaman: '薩滿',
+  slave_trader: '奴隸販子',
+  big_gray_wolf: '大灰狼',
+  fire_wolf: '火狼',
+  blind_swordsman: '盲人武士',
+  blood_moon: '血月使徒',
+  sharpshooter: '神射手',
+  thief: '盜賊',
+  mummy: '木乃伊',
+  black_market: '黑市商人',
+};
+
+export function nightRoleName(roleId: string): string {
+  return ROLE_NAMES[roleId] ?? '此角色';
+}
+
+function confirm(message: string): SkipConfirm {
+  return { title: '確認空過？', message };
+}
+
+/** 回傳需要確認的內容；不需要確認時回傳 null。 */
+export function getNightSkipConfirm(input: NightSkipInput): SkipConfirm | null {
+  const name = nightRoleName(input.roleId);
+  const hasTarget = (key: string) => (input.selectedTargetCounts[key] ?? 0) > 0;
+
+  if (input.roleId === 'black_market') {
+    const bm = input.blackMarket;
+    if (!bm) return null;
+    const skippedParts: string[] = [];
+    if (bm.canGive && !(bm.giftChosen && bm.giftTarget !== undefined)) skippedParts.push('送出禮物');
+    if (bm.luckySkill !== null && bm.luckyTarget === undefined) {
+      skippedParts.push(bm.luckySkill === 'check' ? '幸運兒查驗' : '幸運兒毒藥');
+    }
+    if (skippedParts.length === 0) return null;
+    return confirm(`黑市商人本晚沒有${skippedParts.join('、')}，確定要空過嗎？`);
+  }
+
+  if (!input.canUseRoleSkill) return null;
+
+  switch (input.roleId) {
+    case 'witch': {
+      const w = input.witch;
+      if (!w) return null;
+      if (w.choice === 'save' || (w.choice === 'poison')) return null;
+      if (!w.canSave && !w.canPoison) return null;
+      return confirm('女巫本晚沒有使用解藥或毒藥，確定要空過嗎？');
+    }
+    case 'seer':
+      return input.seerCheckTarget === undefined ? confirm('預言家本晚沒有查驗，確定要空過嗎？') : null;
+    case 'blood_moon':
+      if (!input.bloodMoon?.nightDelayMode) return null;
+      return input.bloodMoon.activated ? null : confirm('血月使徒本晚沒有發動技能，確定要空過嗎？');
+    case 'sharpshooter':
+      return input.sharpshooterDeclared ? null : confirm('神射手本晚沒有宣告發動技能，確定要空過嗎？');
+    case 'thief':
+      return input.thiefChosen ? null : confirm('盜賊沒有選擇角色牌，確定要跳過嗎？');
+    case 'mummy':
+      return input.mummySelected ? null : confirm('木乃伊沒有選擇要封印的神職，確定要空過嗎？');
+    default:
+      break;
+  }
+
+  if (input.availableActionKeys.length === 0) return null;
+  const used = input.availableActionKeys.some(hasTarget) ||
+    (input.roleId === 'blind_swordsman' && input.blindSwordsmanMonkStrike === true);
+  if (used) return null;
+
+  if (input.roleId === 'werewolf') return confirm('狼人今晚沒有刀人（空刀），確定要空過嗎？');
+  if (input.roleId === 'guard') return confirm('守衛本晚沒有守護任何人，確定要空過嗎？');
+  return confirm(`${name}本晚沒有使用技能，確定要空過嗎？`);
+}
+
+/** 白天：死亡技能（獵人開槍／狼王帶人等）沒有選目標就繼續。 */
+export function getDayDeathSkillSkipConfirm(action: '開槍' | '帶人', actorLabel: string): SkipConfirm {
+  return confirm(`${actorLabel}沒有選擇${action}目標，確定要放棄${action}嗎？`);
+}

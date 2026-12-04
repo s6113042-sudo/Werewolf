@@ -2114,14 +2114,13 @@ export default function DayScreen() {
                 <TouchableOpacity
                   style={[styles.abilityBtn, { flex: 1 }]}
                   onPress={() => {
-                    if (wwBringTarget === null) {
-                      setSkipConfirm({
-                        confirm: getDayDeathSkillSkipConfirm('帶人', '🤍 白狼王'),
-                        proceed: () => setWwBringResolved(true),
-                      });
-                      return;
-                    }
-                    setWwBringResolved(true);
+                    setSkipConfirm({
+                      confirm: getDayDeathSkillSkipConfirm('帶人', '🤍 白狼王'),
+                      proceed: () => {
+                        setWwBringTarget(null);
+                        setWwBringResolved(true);
+                      },
+                    });
                   }}
                 >
                   <Text style={styles.abilityBtnText}>跳過</Text>
@@ -2992,7 +2991,7 @@ export default function DayScreen() {
   const finishingDayRef = useRef(false);
 
   useEffect(() => {
-    if (!resultFlowComplete || displayedWinResult || finishingDayRef.current) return;
+    if (!resultFlowComplete || displayedWinResult || finishingDayRef.current || exiledOptionalSkillSkipped) return;
     finishingDayRef.current = true;
     finishDay();
   }, [resultFlowComplete, displayedWinResult]);
@@ -3247,6 +3246,22 @@ export default function DayScreen() {
   };
 
   // ── 空過確認（白天）──
+  // 被放逐者有可跳過的死亡技能（獵人開槍／狼王帶人）但主持人沒有選擇發動
+  const exiledOptionalSkillSkipped = (() => {
+    if (step !== 4 || exiledPlayer === undefined || typeof resolvedExiledPlayer !== 'number') return false;
+    if (exileAbilityResolved || exileAbility !== 'none') return false;
+    if (dayChainDeaths.includes(resolvedExiledPlayer)) return false;
+    const role = getActiveDayRole(resolvedExiledPlayer);
+    return role === 'hunter' || role === 'wolf_king' ||
+      (role === 'mech_wolf' &&
+        getMechWolfSkillForRole(getMechWolfState(nightHistory, currentNight).activeRole) === 'gun');
+  })();
+  const getExileSkillSkipConfirm = (): SkipConfirm => {
+    const role = typeof resolvedExiledPlayer === 'number' ? getActiveDayRole(resolvedExiledPlayer) : undefined;
+    const action = role === 'hunter' ? '開槍' : '帶人';
+    return getDayDeathSkillSkipConfirm(action, `${resolvedExiledPlayer}號`);
+  };
+
   const getDaySkipConfirm = (): SkipConfirm | null => {
     if (displayedWinResult) return null;
     if (pendingDayDeathSkill) {
@@ -3278,6 +3293,7 @@ export default function DayScreen() {
       if (delayedDeathAnnouncementRequired && bmWolfKingPlayer !== undefined && !bmWolfKingResolved) {
         return bmWolfKingTarget === null ? getDayDeathSkillSkipConfirm('帶人', `${bmWolfKingPlayer}號狼王`) : null;
       }
+      if (exiledOptionalSkillSkipped) return getExileSkillSkipConfirm();
     }
     return null;
   };

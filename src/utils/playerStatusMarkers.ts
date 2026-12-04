@@ -1,4 +1,4 @@
-import { NightRecord } from '../store/gameStore';
+import { applyMagicSwapTarget, getMagicSwap, NightRecord } from '../store/gameStore';
 
 export interface StatusMarker {
   key: string;
@@ -39,9 +39,14 @@ export function getPlayerStatusMarkers(input: PlayerStatusInput): StatusMarker[]
 /** 某一晚被守衛／機械守衛守護的玩家（未套用魔術師交換的畫面號碼）。 */
 export function getGuardedPlayers(actions: NightRecord['actions']): number[] {
   const result = new Set<number>();
+  const magicSwap = getMagicSwap(actions);
   for (const action of actions) {
-    if (action.roleId === 'guard' && action.protectTarget !== undefined) result.add(action.protectTarget);
-    if (action.mechWolfProtectTarget !== undefined) result.add(action.mechWolfProtectTarget);
+    if (action.roleId === 'guard' && action.protectTarget !== undefined) {
+      result.add(applyMagicSwapTarget(action.protectTarget, magicSwap)!);
+    }
+    if (action.mechWolfProtectTarget !== undefined) {
+      result.add(applyMagicSwapTarget(action.mechWolfProtectTarget, magicSwap)!);
+    }
   }
   return [...result];
 }
@@ -49,11 +54,17 @@ export function getGuardedPlayers(actions: NightRecord['actions']): number[] {
 /** 某一晚被毒藥指定的玩家（女巫、靈狼、機械狼、幸運兒）。 */
 export function getPoisonedPlayers(actions: NightRecord['actions']): number[] {
   const result = new Set<number>();
+  const magicSwap = getMagicSwap(actions);
+  const add = (target: number | undefined, swapped = true) => {
+    if (target === undefined) return;
+    result.add(swapped ? applyMagicSwapTarget(target, magicSwap)! : target);
+  };
   for (const action of actions) {
-    if (action.roleId === 'witch' && action.poisonTarget !== undefined) result.add(action.poisonTarget);
-    if (action.spiritWolfPoisonTarget !== undefined) result.add(action.spiritWolfPoisonTarget);
-    if (action.mechWolfPoisonTarget !== undefined) result.add(action.mechWolfPoisonTarget);
-    if (action.roleId === 'black_market' && action.luckyPoisonTarget !== undefined) result.add(action.luckyPoisonTarget);
+    if (action.roleId === 'witch') add(action.poisonTarget);
+    add(action.spiritWolfPoisonTarget);
+    add(action.mechWolfPoisonTarget);
+    // 幸運兒毒藥不套用魔術師交換
+    if (action.roleId === 'black_market') add(action.luckyPoisonTarget, false);
   }
   return [...result];
 }

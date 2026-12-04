@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -11,6 +11,9 @@ import { APP_VERSION_DISPLAY } from '../version';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 
+// 每次開啟 App 只提示一次「繼續上一局／開新局」
+let launchResumePromptShown = false;
+
 export default function HomeScreen() {
   const navigation = useNavigation<Nav>();
   const {
@@ -18,12 +21,26 @@ export default function HomeScreen() {
     gameLog, nightActions, roleMembersMap, playerCardMap, deathRecords,
   } = useGameStore();
   const [pendingMode, setPendingMode] = useState<GameMode | null>(null);
+  const [hydrated, setHydrated] = useState(() => useGameStore.persist.hasHydrated());
+  const [resumePrompt, setResumePrompt] = useState(false);
+
+  useEffect(() => {
+    const unsubscribe = useGameStore.persist.onFinishHydration(() => setHydrated(true));
+    if (useGameStore.persist.hasHydrated()) setHydrated(true);
+    return unsubscribe;
+  }, []);
 
   const hasProgress = gameHasSavableProgress({
     gameLog, nightHistory, deathRecords, nightActions, roleMembersMap, playerCardMap,
   });
   const canContinue = nightOrder.length > 0 && winResult === null;
   const resumeScreen = nightHistory.some(record => record.nightNumber === currentNight) ? 'Day' : 'Night';
+
+  useEffect(() => {
+    if (!hydrated || launchResumePromptShown) return;
+    launchResumePromptShown = true;
+    if (canContinue) setResumePrompt(true);
+  }, [hydrated, canContinue]);
 
   const begin = (mode: GameMode) => {
     setPendingMode(null);
@@ -88,6 +105,19 @@ export default function HomeScreen() {
       <Text style={styles.tip}>設定角色 → 調整夜晚順序 → 逐步引導行動 → 公布結果</Text>
       <Text style={styles.version}>{APP_VERSION_DISPLAY}</Text>
 
+      <ConfirmModal
+        visible={resumePrompt}
+        title="有一局尚未結束"
+        message={`上一局進行到第 ${currentNight} ${resumeScreen === 'Day' ? '天' : '晚'}，已自動存檔。要繼續上一局，還是開新局？`}
+        confirmLabel="繼續上一局"
+        secondaryLabel="開新局"
+        onCancel={() => setResumePrompt(false)}
+        onSecondary={() => setResumePrompt(false)}
+        onConfirm={() => {
+          setResumePrompt(false);
+          navigation.navigate(resumeScreen);
+        }}
+      />
       <ConfirmModal
         visible={pendingMode !== null}
         title="進行中的對局尚未結束"

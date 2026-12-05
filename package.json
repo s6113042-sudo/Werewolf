@@ -33,7 +33,9 @@
     "web": "expo start --web",
     "predeploy": "expo export -p web",
     "deploy": "gh-pages --nojekyll -d dist",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node tests/run-all.cjs",
+    "test:ui:integration": "node tests/main-integration-ui.cjs"
   },
   "private": true
 }

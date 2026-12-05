@@ -28,7 +28,7 @@ const {
 const tests = [];
 
 function expectEqual(name, actual, expected) {
-  const actualJson = JSON.stringify(actual);
+  const actualJson = JSON.stringify(actual, (key,value) => ['actorCards','phaseUpperDeadPlayers','processedPlayers'].includes(key) ? undefined : value);
   const expectedJson = JSON.stringify(expected);
   tests.push({
     name,

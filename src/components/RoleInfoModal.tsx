@@ -13,13 +13,15 @@ import { Colors } from '../theme/colors';
 import { ROLE_CATEGORY_LABELS, RoleDefinition, Team } from '../data/roles';
 import { RoleRuleGroup } from '../utils/roleInfoNotes';
 
-const TEAM_LABELS: Record<Team, string> = {
+const TEAM_LABELS: Record<Team | 'conditional', string> = {
   wolf: '狼人陣營',
   village: '好人陣營',
+  conditional: '依對局而定',
   neutral: '中立陣營',
 };
 
 const CATEGORY_COLORS = {
+  conditional: Colors.textDim,
   wolf: Colors.wolf,
   god: Colors.warning,
   villager: Colors.village,
@@ -41,7 +43,7 @@ export default function RoleInfoModal({
   onClose,
 }: RoleInfoModalProps) {
   const insets = useSafeAreaInsets();
-  const categoryColor = role ? CATEGORY_COLORS[role.category] : Colors.textDim;
+  const categoryColor = role ? CATEGORY_COLORS[role.sideCategory] : Colors.textDim;
 
   return (
     <Modal
@@ -74,10 +76,10 @@ export default function RoleInfoModal({
                   <View style={styles.chips}>
                     <View style={[styles.chip, { borderColor: categoryColor }]}>
                       <Text style={[styles.chipText, { color: categoryColor }]}>
-                        {ROLE_CATEGORY_LABELS[role.category]}
+                        {ROLE_CATEGORY_LABELS[role.sideCategory]}
                       </Text>
                     </View>
-                    {(role.category !== 'wolf' || role.team !== 'wolf') && (
+                    {(role.sideCategory !== 'wolf' || role.team !== 'wolf') && (
                       <View style={[styles.chip, { borderColor: teamChipColor(role.team) }]}>
                         <Text style={[styles.chipText, { color: teamChipColor(role.team) }]}>
                           {TEAM_LABELS[role.team]}
@@ -169,7 +171,7 @@ export default function RoleInfoModal({
   );
 }
 
-function teamChipColor(team: Team): string {
+function teamChipColor(team: Team | 'conditional'): string {
   if (team === 'wolf') return Colors.wolf;
   if (team === 'village') return Colors.village;
   return Colors.neutral;

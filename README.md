@@ -4,7 +4,7 @@
 
 目前顯示版本為 `V0.1.017`（見 `src/version.ts`）。`app.json` 與 `package.json` 的 semver 為 `0.1.17`。編號規則見下方「版本編號」與 `CHANGELOG.md`。
 
-> 原始專案來自 [as87878721-hue/werewolf-host](https://github.com/as87878721-hue/werewolf-host)。本倉庫是整理後的複本。`src/data/roles.ts` 裡沒有吸血鬼（Vampire）、太陽騎士（Sun Knight）、處刑者（Executioner）。實作請以 `src/data/roles.ts` 與 `src/store/gameStore.ts` 為準。
+> 原始專案來自 [as87878721-hue/werewolf-host](https://github.com/as87878721-hue/werewolf-host)。本倉庫是整理後的複本。本整合分支已加入吸血鬼、太陽騎士、劊子手等新角色；整合差異與尚待確認項目見 `docs/MAIN_INTEGRATION_AUDIT.md`。實作請以 `src/data/roles.ts` 與 `src/store/gameStore.ts` 為準。
 
 ## 規則文件分工
 
@@ -28,55 +28,68 @@
 
 ## 支援角色
 
-以下 43 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同，並依 `ROLES` 陣列順序排列）。`initNightOrder` 只會把 `hasNightAction === true` 且本局有選到的角色排進夜晚順序。
+本整合分支有 56 個可配置角色，資料統一由 `src/data/roles.ts` 提供。滑瓢鬼取代神職的內部牌型不重複列入配置角色數。
 
-**狼人陣營（17）**
+| 預設順序 | 角色 | 陣營 | 神民分類 |
+|---|---|---|---|
+|-1|滑瓢鬼|wolf|wolf|
+|0|盜賊|conditional|conditional|
+|10|丘比特|neutral|conditional|
+|20|金寶寶|village|villager|
+|20|木乃伊|wolf|wolf|
+|30|魔術師|village|god|
+|35|太陽騎士|village|god|
+|40|詭術師|wolf|wolf|
+|50|攝夢人|village|god|
+|50|薩滿|village|god|
+|60|守衛|village|god|
+|65|小丑|village|god|
+|70|血月使徒|wolf|wolf|
+|80|烏鴉|wolf|wolf|
+|90|變形怪|wolf|wolf|
+|100|阿努比斯|wolf|wolf|
+|110|白狼王|wolf|wolf|
+|120|天狗|wolf|wolf|
+|130|石像鬼|wolf|wolf|
+|140|科學怪人|wolf|wolf|
+|145|吸血鬼|wolf|wolf|
+|150|靈狼|wolf|wolf|
+|150|火狼|wolf|wolf|
+|160|隱狼|wolf|wolf|
+|170|狼人|wolf|wolf|
+|175|愧疚|wolf|wolf|
+|180|機械狼|wolf|wolf|
+|181|重度變異的漁民|wolf|wolf|
+|182|中度變異的漁民|wolf|wolf|
+|183|輕度變異的漁民|wolf|wolf|
+|184|健康的漁民|wolf|wolf|
+|185|老漁夫|village|god|
+|190|大灰狼|wolf|wolf|
+|191|疫醫|village|god|
+|200|女巫|village|god|
+|210|野孩子|village|villager|
+|220|守墓人|village|god|
+|230|訓熊師|village|god|
+|240|預言家|village|god|
+|240|通靈師|village|god|
+|250|奴隸販子|village|god|
+|255|毒師|village|god|
+|260|獵魔人|village|god|
+|270|僧侶|village|god|
+|280|盲人武士|village|god|
+|290|探險家|village|god|
+|300|神射手|village|god|
+|310|狼王|wolf|wolf|
+|320|黑市商人|village|god|
+|320|獵人|village|god|
+|999|劊子手|village|god|
+|9990|主教|village|god|
+|9990|老流氓|village|god|
+|9990|白痴|village|god|
+|9990|騎士|village|god|
+|9990|村民|village|villager|
 
-| 預設順序 | 角色 |
-|---------|------|
-| 2 | 木乃伊 |
-| 4 | 詭術師 |
-| 7 | 血月使徒 |
-| 8 | 烏鴉 |
-| 9 | 變形怪 |
-| 10 | 阿努比斯 |
-| 11 | 白狼王 |
-| 12 | 天狗 |
-| 13 | 石像鬼 |
-| 14 | 科學怪人 |
-| 15 | 火狼、靈狼 |
-| 16 | 隱狼 |
-| 17 | 狼人 |
-| 18 | 機械狼 |
-| 19 | 大灰狼 |
-| 31 | 狼王 |
-
-**好人陣營（25）**
-
-| 預設順序 | 角色 |
-|---------|------|
-| 0 | 盜賊 |
-| 2 | 金寶寶 |
-| 3 | 魔術師 |
-| 5 | 攝夢人、薩滿 |
-| 6 | 守衛 |
-| 20 | 女巫 |
-| 21 | 野孩子 |
-| 22 | 守墓人 |
-| 23 | 訓熊師 |
-| 24 | 預言家、通靈師 |
-| 25 | 奴隸販子 |
-| 26 | 獵魔人 |
-| 27 | 僧侶 |
-| 28 | 盲人武士 |
-| 29 | 探險家 |
-| 30 | 神射手 |
-| 32 | 黑市商人、獵人 |
-| 999 | 主教、村民、白痴、老流氓、騎士 |
-
-**中立（1）**：丘比特（預設順序 1）。
-
-村民在資料裡 `hasNightAction` 為 `false`；其餘多數角色為 `true`。更細的能力與互動見 `RULES_GROK.md`，並對照原始碼確認。屠邊勝負看的是 `category`（`wolf`／`god`／`villager`），不是 `team`。
+角色完整說明、共通欄位與特殊確認見 [角色規格](docs/roles.md) 與 `werewolf_role_specs.xlsx`。夜間步驟由 `nightStep` 排程，舊介面讀取的 `category` 與 `hasNightAction` 為衍生相容值。
 
 ## 技術棧
 
@@ -187,7 +200,7 @@ node tests/pw_t37_quick.cjs
 ├── assets/                     # 圖示與 splash
 ├── src/
 │   ├── components/             # 選單、玩家按鈕、角色資訊卡、台詞卡等
-│   ├── data/roles.ts           # 角色定義（43 種）與 defaultOrder（預設夜晚順序）
+│   ├── data/roles.ts           # 角色定義（56 個可配置角色）與 defaultOrder（預設夜晚順序）
 │   ├── screens/
 │   │   ├── HomeScreen.tsx      # 首頁
 │   │   ├── ConfigScreen.tsx    # 選擇配置

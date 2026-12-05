@@ -1,3 +1,4 @@
+import { SINGLE_BOARDS } from '../data/boards';
 ﻿import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -95,6 +96,8 @@ export default function ConfigScreen() {
 
         {renderConfig('預設配置', defaultConfig, 'default')}
         {gameMode === 'single' && renderConfig('標準板', PRESET_12_STANDARD, 'default', 1)}
+
+        {gameMode === 'single' && SINGLE_BOARDS.map((config, index) => renderConfig(config.name, config, 'default', index + 1))}
 
         {lastConfig ? (
           renderConfig('上一輪配置', lastConfig, 'last')

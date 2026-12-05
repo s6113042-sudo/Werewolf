@@ -13,10 +13,4 @@ export const Colors = {
   wolf: '#e94560',
   village: '#4caf50',
   neutral: '#ff9800',
-  // 晝夜氛圍
-  nightBackground: '#070912',
-  nightSurface: '#10121f',
-  moonGlow: '#8fa8ff',
-  dayTop: '#2a1c0a',
-  sunGlow: '#ffb74d',
 };

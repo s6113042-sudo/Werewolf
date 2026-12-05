@@ -1,3 +1,4 @@
+import { boardOrderError } from '../game/newRoles';
 import React, { useState, useRef, useCallback } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
@@ -47,7 +48,7 @@ function DragHandle({
       {...panResponder.panHandlers}
       style={styles.dragHandle}
     >
-      <Text style={styles.dragIcon}>≡</Text>
+      <Text style={styles.dragIcon}>⠿</Text>
     </View>
   );
 }
@@ -62,6 +63,7 @@ export default function OrderScreen() {
   const navigation = useNavigation<Nav>();
   const { nightOrder, reorderNightOrder } = useGameStore();
   const [order, setOrder] = useState([...nightOrder]);
+  const orderError = boardOrderError(order);
   const [dragState, setDragState] = useState<DragState | null>(null);
 
   const orderRef = useRef(order);
@@ -127,7 +129,7 @@ export default function OrderScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.hint}>
-        <Text style={styles.hintText}>拖曳右側 ≡ 調整夜晚行動順序</Text>
+        <Text style={styles.hintText}>拖曳右側 ⠿ 調整夜晚行動順序</Text>
       </View>
 
       {/* 清單區 + 浮起覆蓋層 */}
@@ -141,7 +143,7 @@ export default function OrderScreen() {
           scrollEventThrottle={16}
         >
           {order.length === 0 && (
-            <Text style={styles.emptyText}>本局沒有夜間行動的角色</Text>
+            <Text style={styles.emptyText}>本局沒有夜間行動的腳色</Text>
           )}
           {order.map((roleId, index) => {
             const role = ROLES.find(r => r.id === roleId);
@@ -150,7 +152,7 @@ export default function OrderScreen() {
             const shift = getShift(index);
             return (
               <View
-                key={roleId}
+                key={`${roleId}:${index}`}
                 style={[
                   styles.row,
                   isDragging && styles.rowGhosted,
@@ -198,7 +200,7 @@ export default function OrderScreen() {
               <Text style={styles.prompt} numberOfLines={2}>{dragState.role.actionPrompt}</Text>
             </View>
             <View style={styles.dragHandle}>
-              <Text style={[styles.dragIcon, { color: Colors.primary }]}>≡</Text>
+              <Text style={[styles.dragIcon, { color: Colors.primary }]}>⠿</Text>
             </View>
           </Animated.View>
         )}
@@ -206,10 +208,12 @@ export default function OrderScreen() {
 
       <View style={styles.footer}>
         <TouchableOpacity
-          style={styles.startBtn}
+          disabled={!!orderError}
+          style={[styles.startBtn, orderError && { opacity: 0.4 }]}
           onPress={() => navigation.navigate('Night')}
         >
           <Text style={styles.startBtnText}>🌙 開始夜晚</Text>
+          {!!orderError && <Text style={{ color: Colors.warning }}>{orderError}</Text>}
         </TouchableOpacity>
       </View>
     </View>
@@ -287,7 +291,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...({ cursor: 'grab' } as object),
   },
-  dragIcon: { color: Colors.textDim, fontSize: 24, fontWeight: 'bold' },
+  dragIcon: { color: Colors.textDim, fontSize: 22 },
 
   footer: {
     position: 'absolute',

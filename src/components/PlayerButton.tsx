@@ -8,6 +8,7 @@ export interface RoleInfo {
 }
 
 interface Props {
+  accessibilityLabel?: string;
   num: number;
   size: number;
   bg: string;
@@ -29,7 +30,7 @@ interface Props {
 export default function PlayerButton({
   num, size, bg, border, textColor, label, sublabel,
   isDead, isDualMode, upperRole, lowerRole, upperRoleTextColor, lowerRoleTextColor, upperDead, disabled,
-  onPress,
+  onPress, accessibilityLabel,
 }: Props) {
   const radius = size * 0.18;
   const numFontSize = Math.max(9, size * 0.26);
@@ -68,6 +69,8 @@ export default function PlayerButton({
 
       {/* The box */}
       <TouchableOpacity
+        testID={`player-${num}`}
+        accessibilityLabel={accessibilityLabel ?? `${num}號`}
         style={{
           width: size,
           height: size,

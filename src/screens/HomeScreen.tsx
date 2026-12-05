@@ -1,42 +1,23 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
-import ConfirmModal from '../components/ConfirmModal';
 import { Colors } from '../theme/colors';
 import { useGameStore, GameMode } from '../store/gameStore';
-import { archiveCurrentGame, gameHasSavableProgress } from '../store/gameHistory';
-import { APP_VERSION_DISPLAY } from '../version';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 
 export default function HomeScreen() {
   const navigation = useNavigation<Nav>();
-  const {
-    startNewGame, nightHistory, nightOrder, currentNight, winResult,
-    gameLog, nightActions, roleMembersMap, playerCardMap, deathRecords,
-  } = useGameStore();
-  const [pendingMode, setPendingMode] = useState<GameMode | null>(null);
+  const { startNewGame, nightHistory, nightOrder, currentNight, winResult } = useGameStore();
 
-  const hasProgress = gameHasSavableProgress({
-    gameLog, nightHistory, deathRecords, nightActions, roleMembersMap, playerCardMap,
-  });
   const canContinue = nightOrder.length > 0 && winResult === null;
   const resumeScreen = nightHistory.some(record => record.nightNumber === currentNight) ? 'Day' : 'Night';
 
-  const begin = (mode: GameMode) => {
-    setPendingMode(null);
+  const handleStart = (mode: GameMode) => {
     startNewGame(mode);
     navigation.navigate('Config');
-  };
-
-  const handleStart = (mode: GameMode) => {
-    if (hasProgress && winResult === null) {
-      setPendingMode(mode);
-      return;
-    }
-    begin(mode);
   };
 
   return (
@@ -75,33 +56,9 @@ export default function HomeScreen() {
             <Text style={styles.btnSub}>延續上一局</Text>
           </TouchableOpacity>
         )}
-
-        <TouchableOpacity
-          style={[styles.btn, styles.btnHistory]}
-          onPress={() => navigation.navigate('HistoryList')}
-        >
-          <Text style={styles.btnLabel}>歷史對局</Text>
-          <Text style={styles.btnSub}>查看已儲存的對局</Text>
-        </TouchableOpacity>
       </View>
 
-      <Text style={styles.tip}>設定角色 → 調整夜晚順序 → 逐步引導行動 → 公布結果</Text>
-      <Text style={styles.version}>{APP_VERSION_DISPLAY}</Text>
-
-      <ConfirmModal
-        visible={pendingMode !== null}
-        title="進行中的對局尚未結束"
-        message="要先把這一局存進歷史對局嗎？未完成的對局不會記勝負。"
-        confirmLabel="儲存並開始"
-        secondaryLabel="直接開始"
-        onCancel={() => setPendingMode(null)}
-        onSecondary={() => { if (pendingMode) begin(pendingMode); }}
-        onConfirm={() => {
-          const mode = pendingMode;
-          if (!mode) return;
-          void archiveCurrentGame({ outcome: 'abandoned' }).then(() => begin(mode));
-        }}
-      />
+      <Text style={styles.tip}>設定腳色 → 調整夜晚順序 → 逐步引導行動 → 公布結果</Text>
     </View>
   );
 }
@@ -134,11 +91,6 @@ const styles = StyleSheet.create({
   },
   btnDual: { backgroundColor: Colors.accent },
   btnContinue: { backgroundColor: Colors.surfaceLight },
-  btnHistory: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.surfaceLight,
-  },
 
   btnLabel: { color: Colors.text, fontSize: 17, fontWeight: 'bold' },
   btnSub: { color: Colors.text, fontSize: 12, opacity: 0.7, marginTop: 2 },
@@ -189,11 +141,5 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 48,
     lineHeight: 20,
-  },
-  version: {
-    color: Colors.textMuted,
-    fontSize: 11,
-    marginTop: 16,
-    opacity: 0.8,
   },
 });

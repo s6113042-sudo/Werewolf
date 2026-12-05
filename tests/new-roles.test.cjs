@@ -255,3 +255,15 @@ test('wolf knife target validation reports circus and illumination restrictions 
   assert.equal(getWolfKnifeTargetError(9,swapped),undefined);
   assert.match(getWolfKnifeTargetError(12,swapped),/馬戲團/);
 });
+
+
+test('sunlight death uses the vampire final state after all bites', () => {
+  for (const targets of [[2], [2,3]]) {
+    const f=fixture(['vampire','seer','werewolf','sun_knight','villager'],1,emptyBoardState(),[
+      {roleId:'sun_knight',members:[4],sunTarget:1},
+      {roleId:'vampire',members:[1],vampireTargets:targets}]);
+    const out={}; const result=deaths(f,out);
+    assert.equal(out.state.vampireThirsty[1],targets.length===2);
+    assert.equal(result.includes(1),targets.length===2);
+  }
+});

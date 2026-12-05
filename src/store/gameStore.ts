@@ -3357,6 +3357,7 @@ export function getNightDeathCauseMap(
   }
   const roleAt = (p: number) => roleForPlayer(p, playerCardMap, roleMembersMap, upperDeadPlayers);
   const board = evaluateBoard(actions, roleAt);
+  // Resolve vampire immunity from the final status after every bite, including earlier sunlight.
   for (const [index, action] of actions.entries()) {
     if (action.vampireTargets) {
       const before = evaluateBoard(actions.slice(0,index), roleAt).state;
@@ -3853,6 +3854,9 @@ export function computeNightDeaths(
   const addHalfKnife = (p: number) => knifeCounts.set(p, (knifeCounts.get(p) ?? 0) + 0.5);
   for (const action of actions) if (action.members.length && action.fisherTarget !== undefined && fishCanAct(action.roleId, context?.night ?? 1)) addHalfKnife(applyMagicSwapTarget(action.fisherTarget, magicSwap)!);
   for (const p of board.directDeaths) if (!isPassiveShielded(p)) deaths.add(p);
+  for (const target of getIlluminated(actions)) {
+    if (roleMechanic(roleAt(target)) === 'vampire' && board.state.vampireThirsty[target] !== false && !isPassiveShielded(target)) deaths.add(target);
+  }
   for (const action of actions) if (action.members.length && action.checkTarget !== undefined) {
     const target = applyMagicSwapTarget(action.checkTarget, magicSwap)!;
     if (roleMechanic(roleAt(target)) === 'vampire' && board.state.vampireThirsty[target] !== false && !isPassiveShielded(target)) deaths.add(target);

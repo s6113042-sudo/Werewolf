@@ -1,5 +1,4 @@
 import { useHostHeader } from '../components/useHostHeader';
-import { dayStyles as styles } from '../theme/dayStyles';
 import { isNewRole } from '../data/roles';
 ﻿import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -16,12 +15,18 @@ import {
   useGameStore, canPlayerSelfDestruct,
   computeNightDeaths,
   getMagicSwap,
+  getTricksterExileSwap,
+  resolveTricksterExile,
   applyMagicSwapTarget,
   getPreviousDreamwalkerTarget,
   resolveAutomaticDeathRounds,
   getDeathSkillTriggers,
+  isDreamwalkerDeathForPlayer,
   getActiveRoleAtPhaseStart,
+  getMechWolfState,
+  getMechWolfSkillForRole,
   getNightDeathAbilityStatus,
+  getBlackMarketGunHolder,
   resolveTimedDeathSkillTarget,
   computeWinResult,
   projectDeathState, projectPhaseDeaths, getSkillCardKey,
@@ -29,11 +34,16 @@ import {
   buildDeathCauseMap,
   getNightDeathCauseMap,
   DeathCauseMap,
+  DeathRecord,
   WinResult,
 } from '../store/gameStore';
 import PlayerButton, { RoleInfo } from '../components/PlayerButton';
 import HeaderMenuButton from '../components/HeaderMenuButton';
+import ConfirmModal from '../components/ConfirmModal';
+import { archiveCurrentGame } from '../store/gameHistory';
 import { hasNightDeathStepTransientState } from '../utils/dayBackState';
+import PhaseAmbience from '../components/PhaseAmbience';
+import PhaseTransition from '../components/PhaseTransition';
 import DualDayScreen from './DualDayScreen';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Day'>;
@@ -54,14 +64,22 @@ function LegacyDayScreen() {
   const {
     gameMode, playerCount, currentNight, selectedRoles, nightOrder,
     nightActions, nightHistory, deadPlayers, upperDeadPlayers, playerCardMap, roleMembersMap,
-    singleWinRule, sheriffExplosionRule, sheriffExplosionCount, sheriffBadgeDestroyed, winResult,
+    singleWinRule, sheriffExplosionRule, sheriffExplosionCount, sheriffBadgeDestroyed, winResult, ruleOptions,
     dayCommitRestoreVersion,
     sheriffPlayer, lostVotePlayers, idiotFlippedPlayers,
     cupidLovers, bishopHolder, bishopLineages, knightUsed, usedDaySkillCards, goldenBabyPlayers, monkVoteTarget, slaveTraderSlaves,
     fireWolfBurnedPlayers, fireWolfBurnedCards, fireWolfBurnRecords,
+    bloodMoonSealedNight,
     setSheriff, setSheriffExplosionState, endDay, appendLog, setBishopHolder, setKnightUsed, setRoleMembers, setPlayerCardRole, rewindNightStep, resetGameProgress,
     setMonkVoteTarget, setMonkVoteCard, captureDayStepSnapshot, restoreDayStepSnapshot,
   } = useGameStore();
+  const leaveRef = useRef<{ win: WinResult | null; extraDeathRecords: DeathRecord[] }>({
+    win: null,
+    extraDeathRecords: [],
+  });
+  const requestLeaveRef = useRef<() => void>(() => {});
+  const leavingRef = useRef(false);
+  const [leavePrompt, setLeavePrompt] = useState(false);
 
   const isDualMode = gameMode === 'dual';
   const { width } = useWindowDimensions();
@@ -85,7 +103,11 @@ function LegacyDayScreen() {
     false,
     slaveTraderSlaves,
     fireWolfBurnRecords,
+    ruleOptions.gargoyleMode,
   );
+  const isBloodMoonSealedNight =
+    ruleOptions.bloodMoonMode === 'day_explode' &&
+    bloodMoonSealedNight === currentNight;
 
   // 血月：上一晚是否發動（延後夜晚資訊與夜晚死亡結算）
   const bloodMoonActivated = nightActions.some(a => a.roleId === 'blood_moon' && a.bloodMoonActivated);
@@ -140,6 +162,7 @@ function LegacyDayScreen() {
   const [nightDeathSkillTarget, setNightDeathSkillTarget] = useState<number | null>(null);
   const [nightDeathSkillBlocked, setNightDeathSkillBlocked] = useState<number | null>(null);
   const nightChainDeaths = [...new Set(nightDeathRounds.flat())];
+  const blackMarketGunHolder = getBlackMarketGunHolder(nightHistory, currentNight);
   const pendingNightDeathSkill = getDeathSkillTriggers(
     nightDeathRounds,
     'night',
@@ -149,6 +172,10 @@ function LegacyDayScreen() {
     upperDeadPlayers,
     gameMode,
     fireWolfBurnRecords,
+    prevDreamwalkerTarget,
+    ruleOptions.dreamwalkerDeathSealsSkills,
+    isBloodMoonSealedNight,
+    blackMarketGunHolder,
   ).find(trigger => !handledNightDeathSkills.includes(trigger.player));
   const nightChainComplete = pendingNightDeathSkill === undefined;
 
@@ -200,7 +227,20 @@ function LegacyDayScreen() {
     sheriffBadgeDestroyed,
   );
 
-  useHostHeader(navigation, '第 ' + currentNight + ' 天', resetGameProgress);
+  useEffect(() => {
+    navigation.setOptions({
+      title: `第 ${currentNight} 天`,
+      headerLeft: () => (
+        <TouchableOpacity
+          onPress={() => requestLeaveRef.current()}
+          style={{ paddingHorizontal: 4, paddingVertical: 6 }}
+        >
+          <Text style={{ color: Colors.text, fontSize: 22, fontWeight: 'bold' }}>⌂</Text>
+        </TouchableOpacity>
+      ),
+      headerRight: () => null,
+    });
+  }, [navigation, currentNight, resetGameProgress]);
 
   // 0=警長  1=公布死亡  2=發言  3=投票  4=放逐結果
   const [step, setStep] = useState(shouldShowSheriffStep ? 0 : 1);
@@ -344,6 +384,12 @@ function LegacyDayScreen() {
 
   // Step 3: exile (null=未選, undefined=流票, number=放逐對象)
   const [exiledPlayer, setExiledPlayer] = useState<number | null | undefined>(null);
+  // 詭術師：exiledPlayer 是白天投票選出的人；實際被放逐的人可能因詭術師交換而變成另一人
+  const tricksterExileSwap = getTricksterExileSwap(nightActions);
+  const resolvedExiledPlayer: number | null | undefined =
+    typeof exiledPlayer === 'number' ? resolveTricksterExile(exiledPlayer, nightActions) : exiledPlayer;
+  const tricksterExileRedirected =
+    typeof exiledPlayer === 'number' && resolvedExiledPlayer !== exiledPlayer;
   const [monkVoteMode, setMonkVoteMode] = useState(false);
 
   // Step 4: badge handover when sheriff is exiled
@@ -504,6 +550,10 @@ function LegacyDayScreen() {
     dayPhaseUpperDeadPlayers,
     gameMode,
     fireWolfBurnRecords,
+    prevDreamwalkerTarget,
+    ruleOptions.dreamwalkerDeathSealsSkills,
+    false,
+    blackMarketGunHolder,
   ).find(trigger =>
     !handledDayDeathSkills.includes(trigger.player) &&
     !(trigger.roleId === 'wolf_king' && speechDeaths.includes(trigger.player))
@@ -574,6 +624,21 @@ function LegacyDayScreen() {
     ...delayedNightDeathRounds,
     ...bloodMoonSkillDeathRounds,
   ];
+  // 血月延後公布：機械狼學獵人的槍，死因須顯示「機械狼（獵人）發動技能」而非「狼王帶走」
+  const delayedWolfKingViaMech = delayedDeathAnnouncementRequired && getDeathSkillTriggers(
+    completeDelayedNightDeathRounds,
+    'night',
+    nightActions,
+    roleMembersMap,
+    playerCardMap,
+    upperDeadPlayers,
+    gameMode,
+    fireWolfBurnRecords,
+    prevDreamwalkerTarget,
+    ruleOptions.dreamwalkerDeathSealsSkills,
+    isBloodMoonSealedNight,
+    blackMarketGunHolder,
+  ).some(trigger => trigger.roleId === 'wolf_king' && trigger.viaMechWolf);
   const delayedNightDeathCauses = getNightDeathCauseMap(
     delayedNightDeathRounds,
     nightActions,
@@ -588,7 +653,7 @@ function LegacyDayScreen() {
   );
   const bmHunterDeathCauses = buildDeathCauseMap(
     bmHunterDeathRounds,
-    Object.fromEntries((bmHunterDeathRounds[0] ?? []).map(player => [player, '獵人開槍'])),
+    Object.fromEntries((bmHunterDeathRounds[0] ?? []).map(player => [player, bmHunterViaBlackMarket ? LUCKY_GUN_CAUSE : '獵人開槍'])),
     nightActions,
     roleMembersMap,
     playerCardMap,
@@ -599,7 +664,7 @@ function LegacyDayScreen() {
   );
   const bmWolfKingDeathCauses = buildDeathCauseMap(
     bmWolfKingDeathRounds,
-    Object.fromEntries((bmWolfKingDeathRounds[0] ?? []).map(player => [player, '狼王帶走'])),
+    Object.fromEntries((bmWolfKingDeathRounds[0] ?? []).map(player => [player, delayedWolfKingViaMech ? '機械狼（獵人）發動技能' : '狼王帶走'])),
     nightActions,
     roleMembersMap,
     playerCardMap,
@@ -774,14 +839,44 @@ function LegacyDayScreen() {
   const currentBishopHolder = currentBishopLineage?.player ?? null;
   useEffect(() => { setBishopResolved(false); setBishopRevealTarget(null); }, [currentBishopLineage?.id]);
   const bishopInGame = selectedRoles.some(r => r.roleId === 'bishop');
+  const bishopSealedByNightDreamwalker =
+    ruleOptions.dreamwalkerDeathSealsSkills &&
+    currentBishopHolder !== null &&
+    isDreamwalkerDeathForPlayer(
+      currentBishopHolder,
+      nightDeathRounds,
+      'night',
+      nightActions,
+      roleMembersMap,
+      playerCardMap,
+      upperDeadPlayers,
+      gameMode,
+      fireWolfBurnRecords,
+      prevDreamwalkerTarget,
+    );
+  const bishopSealedByDayDreamwalker =
+    ruleOptions.dreamwalkerDeathSealsSkills &&
+    currentBishopHolder !== null &&
+    isDreamwalkerDeathForPlayer(
+      currentBishopHolder,
+      dayDeathTriggerRounds,
+      'day',
+      nightActions,
+      roleMembersMap,
+      playerCardMap,
+      dayPhaseUpperDeadPlayers,
+      gameMode,
+      fireWolfBurnRecords,
+      prevDreamwalkerTarget,
+    );
   const bishopDiedNight = currentBishopHolder !== null &&
-    nightChainDeaths.includes(currentBishopHolder) && !bishopResolved;
+    nightChainDeaths.includes(currentBishopHolder) && !bishopResolved && !bishopSealedByNightDreamwalker;
   const bishopDiedExile = currentBishopHolder !== null &&
-    typeof exiledPlayer === 'number' && exiledPlayer === currentBishopHolder && !bishopResolved;
+    typeof resolvedExiledPlayer === 'number' && resolvedExiledPlayer === currentBishopHolder && !bishopResolved;
   const bishopLastWords = bishopInGame && currentBishopHolder !== null &&
     lastWordsPlayer === currentBishopHolder && !bishopResolved;
   const bishopDiedDayChain = bishopInGame && currentBishopHolder !== null &&
-    dayChainDeaths.includes(currentBishopHolder) && !bishopResolved;
+    dayChainDeaths.includes(currentBishopHolder) && !bishopResolved && !bishopSealedByDayDreamwalker;
 
   // 主教持有者自動偵測：所有神職夜晚睜眼，系統已知誰持有主教活躍牌
   useEffect(() => {
@@ -801,15 +896,15 @@ function LegacyDayScreen() {
 
   // 白痴第一次被票逐自動翻牌存活（強制，非選填）
   useEffect(() => {
-    if (step !== 4 || typeof exiledPlayer !== 'number') return;
+    if (step !== 4 || typeof resolvedExiledPlayer !== 'number') return;
     if (exileAbilityResolved || exileAbility !== 'none') return;
-    if ((isDualMode ? usedDaySkillCards.includes(getSkillCardKey('idiot.flip', exiledPlayer, gameMode, dayPhaseUpperDeadPlayers)) : idiotFlippedPlayers.includes(exiledPlayer))) return;
-    const isIdiot = getActiveDayRole(exiledPlayer) === 'idiot';
+    if ((isDualMode ? usedDaySkillCards.includes(getSkillCardKey('idiot.flip', resolvedExiledPlayer, gameMode, dayPhaseUpperDeadPlayers)) : idiotFlippedPlayers.includes(resolvedExiledPlayer))) return;
+    const isIdiot = getActiveDayRole(resolvedExiledPlayer) === 'idiot';
     if (isIdiot) {
       setExileAbility('idiot');
       setExileAbilityResolved(true);
     }
-  }, [step, exiledPlayer]);
+  }, [step, exiledPlayer, resolvedExiledPlayer]);
 
   // 血月延後死亡仍屬夜晚死亡，沿用夜晚的毒殺、木乃伊封印等技能判定。
   const bloodMoonDeathSkillTriggers = delayedDeathAnnouncementRequired
@@ -822,10 +917,16 @@ function LegacyDayScreen() {
         upperDeadPlayers,
         gameMode,
         fireWolfBurnRecords,
+        prevDreamwalkerTarget,
+        ruleOptions.dreamwalkerDeathSealsSkills,
+        isBloodMoonSealedNight,
+        blackMarketGunHolder,
       )
     : [];
   const bmHunterPlayer = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'hunter')?.player;
+  const bmHunterViaBlackMarket = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'hunter')?.viaBlackMarket === true;
   const bmWolfKingPlayer = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'wolf_king')?.player;
+  const bmWolfKingViaMech = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'wolf_king')?.viaMechWolf === true;
   const blockedBloodMoonHunters = completeDelayedNightDeaths
     .filter(player => getActiveRoleAtPhaseStart(
       player,
@@ -847,11 +948,29 @@ function LegacyDayScreen() {
         cupidLovers,
         gameMode,
         fireWolfBurnRecords,
+        ruleOptions.dreamwalkerDeathSealsSkills,
+        isBloodMoonSealedNight,
       ),
     }))
     .filter(({ status }) => status !== 'can_trigger');
+  const bishopSealedByBloodMoonDreamwalker =
+    ruleOptions.dreamwalkerDeathSealsSkills &&
+    currentBishopHolder !== null &&
+    isDreamwalkerDeathForPlayer(
+      currentBishopHolder,
+      completeDelayedNightDeathRounds,
+      'night',
+      nightActions,
+      roleMembersMap,
+      playerCardMap,
+      upperDeadPlayers,
+      gameMode,
+      fireWolfBurnRecords,
+      prevDreamwalkerTarget,
+    );
   const bishopDiedBloodMoon = bishopInGame && delayedDeathAnnouncementRequired &&
-    currentBishopHolder !== null && completeDelayedNightDeaths.includes(currentBishopHolder) && !bishopResolved;
+    currentBishopHolder !== null && completeDelayedNightDeaths.includes(currentBishopHolder) && !bishopResolved &&
+    !bishopSealedByBloodMoonDreamwalker;
   const lastWordsRoleForPreview = lastWordsPlayer !== null
     ? getActiveDayRole(lastWordsPlayer)
     : undefined;
@@ -884,6 +1003,10 @@ function LegacyDayScreen() {
           settledNightDeaths, [...new Set([...resolvedDayDeaths, ...extraDeaths])],
         )
       : previewDeathState;
+    const previewIdiotFlipped =
+      exileAbilityResolved && exileAbility === 'idiot' && typeof resolvedExiledPlayer === 'number'
+        ? [...new Set([...idiotFlippedPlayers, resolvedExiledPlayer])]
+        : idiotFlippedPlayers;
     return computeWinResult({
       gameMode,
       singleWinRule,
@@ -896,10 +1019,61 @@ function LegacyDayScreen() {
       goldenBabyPlayers,
       fireWolfBurnedPlayers,
       resolutionPhase: 'day',
+      idiotFlippedPlayers: previewIdiotFlipped,
+      idiotFlippedCountsAsGod: ruleOptions.idiotFlippedCountsAsGod,
     });
   };
   const previewWinResult = dayDeathChainComplete ? computeCurrentDayWinResult() : null;
   const displayedWinResult = dayResolvedWinResult ?? previewWinResult ?? winResult;
+  const archiveDeathRecords: DeathRecord[] = [
+    ...settledNightDeaths.map(player => ({
+      night: currentNight,
+      timing: 'night' as const,
+      player,
+      cause: allResolvedDeathCauses[player] ?? '技能造成死亡',
+    })),
+    ...resolvedDayDeaths
+      .filter(player => !settledNightDeaths.includes(player))
+      .map(player => ({
+        night: currentNight,
+        timing: 'day' as const,
+        player,
+        cause: allResolvedDeathCauses[player] ?? '技能造成死亡',
+      })),
+  ];
+  leaveRef.current = { win: displayedWinResult, extraDeathRecords: archiveDeathRecords };
+  const saveDisplayedWin = async () => {
+    const win = leaveRef.current.win;
+    if (!win) return;
+    await archiveCurrentGame({
+      outcome: 'win',
+      winner: win.winner,
+      winReason: win.reason,
+      extraDeathRecords: leaveRef.current.extraDeathRecords,
+    });
+  };
+  const leaveToHome = () => {
+    resetGameProgress();
+    useGameStore.setState({ nightOrder: [] });
+    navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Home' }] }));
+  };
+  const runLeave = (task: () => Promise<void> | void) => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    void Promise.resolve(task()).catch(() => {
+      leavingRef.current = false;
+    });
+  };
+  requestLeaveRef.current = () => {
+    if (leaveRef.current.win) {
+      runLeave(async () => {
+        await saveDisplayedWin();
+        leaveToHome();
+      });
+      return;
+    }
+    setLeavePrompt(true);
+  };
   const stopIfDayWin = (extraDeaths: number[] = []): boolean => {
     const canCheckWithExtraDeaths =
       extraDeaths.length > 0 &&
@@ -945,8 +1119,27 @@ function LegacyDayScreen() {
   const canSelfDestruct = (n: number): boolean => {
     const role = getActiveDayRole(n);
     if (!role) return false;
-    return canPlayerSelfDestruct(n, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers, deadPlayers, { selectedRoles, nightActions, nightHistory, currentNight, fireWolfUsed: useGameStore.getState().fireWolfUsed });
+    const def = ROLES.find(r => r.id === role);
+    // 機械狼不能自爆
+    if (role === 'mech_wolf') return false;
+    // 大灰狼預設可自爆；進階規則可改為不能自爆
+    if (role === 'big_gray_wolf' && !ruleOptions.bigGrayWolfCanSelfDestruct) return false;
+    // 隱狼不能自爆
+    if (role === 'hidden_wolf') return false;
+    return def?.team === 'wolf' || role === 'old_rogue';
   };
+
+  // 機械狼學到獵人而發動的槍：流程沿用狼王帶人，但畫面顯示「機械狼（獵人）」
+  const MECH_GUN_TITLE = '🤖 機械狼（獵人）發動技能';
+  const MECH_GUN_CAUSE = '機械狼（獵人）發動技能';
+  const LUCKY_GUN_TITLE = '🔫 幸運兒（獵槍）開槍';
+  const LUCKY_GUN_CAUSE = '幸運兒（獵槍）開槍';
+  const isLuckyGunExile = (): boolean =>
+    typeof resolvedExiledPlayer === 'number' && blackMarketGunHolder === resolvedExiledPlayer;
+  const isMechGunExile = (): boolean =>
+    typeof resolvedExiledPlayer === 'number' &&
+    getActiveDayRole(resolvedExiledPlayer) === 'mech_wolf' &&
+    getMechWolfSkillForRole(getMechWolfState(nightHistory, currentNight).activeRole) === 'gun';
 
   const selfDestructEndsDay = (n: number): boolean => {
     const role = getActiveDayRole(n);
@@ -1251,6 +1444,14 @@ function LegacyDayScreen() {
             <Text style={[styles.bannerText, { color: Colors.warning }]}>雙爆規則：昨日已有一名狼人自爆</Text>
           </View>
         )}
+        {sheriffExplosionMode &&
+          sheriffExplosionPlayer !== null &&
+          ruleOptions.bloodMoonMode === 'day_explode' &&
+          getActiveDayRole(sheriffExplosionPlayer) === 'blood_moon' && (
+          <View style={[styles.banner, { borderColor: Colors.wolf, backgroundColor: Colors.wolf + '20', marginTop: 10 }]}>
+            <Text style={[styles.bannerText, { color: Colors.wolf }]}>🌑 血月使徒自爆：今晚所有神職技能封印</Text>
+          </View>
+        )}
       </ScrollView>
     );
   };
@@ -1287,14 +1488,18 @@ function LegacyDayScreen() {
         <View style={styles.skillScreen}>
           <View style={styles.skillHeader}>
             <Text style={styles.skillTitle}>
-              {isHunter ? '🏹 獵人開槍' : '👑 狼王帶人'}
+              {pendingNightDeathSkill.viaBlackMarket ? LUCKY_GUN_TITLE : isHunter ? '🏹 獵人開槍' : pendingNightDeathSkill.viaMechWolf ? MECH_GUN_TITLE : '👑 狼王帶人'}
             </Text>
             <Text style={styles.skillActor}>{pendingNightDeathSkill.player}號</Text>
           </View>
 
           <Text style={styles.hint}>
-            {isHunter
+            {pendingNightDeathSkill.viaBlackMarket
+              ? '選擇幸運兒（獵槍）開槍目標，再按下方按鈕完成'
+              : isHunter
               ? '選擇獵人開槍目標，再按下方按鈕完成'
+              : pendingNightDeathSkill.viaMechWolf
+              ? '選擇機械狼（獵人）要帶走的玩家，再按下方按鈕完成'
               : '選擇狼王帶走的玩家，再按下方按鈕完成'}
           </Text>
           {renderDeathRoundNotices(nightDeathRounds, 'pending-night-round', nightDeathCauses)}
@@ -1508,7 +1713,7 @@ function LegacyDayScreen() {
           </View>
         )}
         <View style={styles.skillHeader}>
-          <Text style={styles.skillTitle}>{isHunter ? '🏹 獵人開槍' : '👑 狼王帶人'}</Text>
+          <Text style={styles.skillTitle}>{pendingDayDeathSkill.viaBlackMarket ? LUCKY_GUN_TITLE : isHunter ? '🏹 獵人開槍' : pendingDayDeathSkill.viaMechWolf ? MECH_GUN_TITLE : '👑 狼王帶人'}</Text>
           <Text style={styles.skillActor}>{pendingDayDeathSkill.player}號</Text>
         </View>
         <Text style={styles.hint}>本次死亡屬於白天，選擇目標後繼續結算連鎖</Text>
@@ -1759,7 +1964,8 @@ function LegacyDayScreen() {
       const isSheriffExplosionFlow =
         sheriffExplosionPlayer === lastWordsPlayer && !sheriffExplosionChainAnnounced;
       const lwRole = getActiveDayRole(lastWordsPlayer);
-      const lwIsHunter = lwRole === 'hunter';
+      const lwLuckyGun = lastWordsPlayer !== null && blackMarketGunHolder === lastWordsPlayer;
+      const lwIsHunter = lwRole === 'hunter' || lwLuckyGun;
       const lwIsWhiteWolf = isDualMode
         ? lwRole === 'white_wolf'
         : (roleMembersMap['white_wolf'] ?? []).includes(lastWordsPlayer);
@@ -1802,13 +2008,13 @@ function LegacyDayScreen() {
                   onPress={() => { setSpeechAbility(p => p === 'hunter' ? 'none' : 'hunter'); setSpeechAbilityTarget(null); }}
                 >
                   <Text style={[styles.abilityBtnText, speechAbility === 'hunter' && { color: Colors.warning }]}>
-                    🏹 獵人開槍
+                    {lwLuckyGun && lwRole !== 'hunter' ? LUCKY_GUN_TITLE : '🏹 獵人開槍'}
                   </Text>
                 </TouchableOpacity>
               </View>
               {speechAbility === 'hunter' && (
                 <>
-                  <Text style={styles.hint}>選擇獵人開槍目標</Text>
+                  <Text style={styles.hint}>{lwLuckyGun && lwRole !== 'hunter' ? '選擇幸運兒（獵槍）開槍目標' : '選擇獵人開槍目標'}</Text>
                   {renderGrid(
                     playerNums,
                     n => aliveNums.includes(n)
@@ -1917,7 +2123,7 @@ function LegacyDayScreen() {
                   ? speechAbilityTarget
                   : null;
               if (confirmedHunterTarget !== null) {
-                appendDayDeathRounds([confirmedHunterTarget], '獵人開槍');
+                appendDayDeathRounds([confirmedHunterTarget], lwLuckyGun ? LUCKY_GUN_CAUSE : '獵人開槍');
                 setSpeechAbilityResolved(true);
               }
               if ((bishopLastWords || bishopDiedDayChain) && bishopRevealTarget !== null) {
@@ -1974,6 +2180,9 @@ function LegacyDayScreen() {
       const pdRole = isDualMode ? getActiveDayRole(pendingSelfDestruct) : undefined;
       const pdDef = ROLES.find(r => r.id === pdRole);
       const pdEndsDay = selfDestructEndsDay(pendingSelfDestruct);
+      const isBloodMoonDayExplode =
+        ruleOptions.bloodMoonMode === 'day_explode' &&
+        getActiveDayRole(pendingSelfDestruct) === 'blood_moon';
 
       return (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollPad}>
@@ -1985,6 +2194,11 @@ function LegacyDayScreen() {
               </Text>
             )}
           </View>
+          {isBloodMoonDayExplode && (
+            <View style={[styles.banner, { borderColor: Colors.wolf, backgroundColor: Colors.wolf + '20' }]}>
+              <Text style={[styles.bannerText, { color: Colors.wolf }]}>🌑 血月使徒自爆：今晚所有神職技能封印</Text>
+            </View>
+          )}
 
           <View style={styles.abilityRow}>
             <TouchableOpacity
@@ -2185,7 +2399,7 @@ function LegacyDayScreen() {
   // ── Step 4: 放逐結果 + 警徽處理 + 特殊技能 ───────────────────────────
   const renderResult = () => {
     const noVote       = exiledPlayer === undefined;
-    const sheriffExiled = !noVote && typeof exiledPlayer === 'number' && exiledPlayer === localSheriff;
+    const sheriffExiled = !noVote && typeof resolvedExiledPlayer === 'number' && resolvedExiledPlayer === localSheriff;
     const sheriffKilledByDayChain =
       localSheriff !== null &&
       dayChainDeaths.includes(localSheriff) &&
@@ -2197,7 +2411,7 @@ function LegacyDayScreen() {
       !sheriffExiled &&
       !sheriffKilledByDayChain;
     const resultSheriffDeathPlayer = sheriffExiled
-      ? exiledPlayer as number
+      ? resolvedExiledPlayer as number
       : sheriffKilledByDayChain
       ? localSheriff
       : sheriffKilledByBloodMoon
@@ -2209,7 +2423,7 @@ function LegacyDayScreen() {
       !(sheriffExiled && isIdiotFlip) &&
       !exileBadgeResolved;
     const targetNums   = aliveNums.filter(p =>
-      !completeDelayedNightDeaths.includes(p) && (isIdiotFlip || p !== exiledPlayer)
+      !completeDelayedNightDeaths.includes(p) && (isIdiotFlip || p !== resolvedExiledPlayer)
     );
     const canSelectExileAbilityTarget = (player: number) => {
       const roleId = exileAbility === 'wolfking' ? 'wolf_king' : 'hunter';
@@ -2217,13 +2431,18 @@ function LegacyDayScreen() {
     };
 
     const exileAbilityModes: ExileAbility[] = (() => {
-      if (noVote || typeof exiledPlayer !== 'number') return [];
-      const alreadyFlipped = (isDualMode ? usedDaySkillCards.includes(getSkillCardKey('idiot.flip', exiledPlayer, gameMode, dayPhaseUpperDeadPlayers)) : idiotFlippedPlayers.includes(exiledPlayer));
-      if (dayChainDeaths.includes(exiledPlayer)) return [];
+      if (noVote || typeof resolvedExiledPlayer !== 'number') return [];
+      const alreadyFlipped = (isDualMode ? usedDaySkillCards.includes(getSkillCardKey('idiot.flip', resolvedExiledPlayer, gameMode, dayPhaseUpperDeadPlayers)) : idiotFlippedPlayers.includes(resolvedExiledPlayer));
+      if (dayChainDeaths.includes(resolvedExiledPlayer)) return [];
       const modes: ExileAbility[] = [];
-      const role = getActiveDayRole(exiledPlayer);
+      const role = getActiveDayRole(resolvedExiledPlayer);
       if (role === 'hunter') modes.push('hunter');
       if (role === 'wolf_king') modes.push('wolfking');
+      // 機械狼學到獵人（已生效）：被放逐時比照狼王帶人
+      if (
+        role === 'mech_wolf' &&
+        getMechWolfSkillForRole(getMechWolfState(nightHistory, currentNight).activeRole) === 'gun'
+      ) modes.push('wolfking');
       if (role === 'idiot' && !alreadyFlipped) modes.push('idiot');
       return modes;
     })();
@@ -2231,7 +2450,7 @@ function LegacyDayScreen() {
       if (deadPlayers.includes(p)) return false;
       if (resolvedDayDeaths.includes(p)) return false;
       if (completeDelayedNightDeaths.includes(p)) return false;
-      if (typeof exiledPlayer === 'number' && p === exiledPlayer) return false;
+      if (typeof resolvedExiledPlayer === 'number' && p === resolvedExiledPlayer) return false;
       return true;
     });
     const canSelectBloodMoonTarget = (player: number) => bloodMoonCandidates.includes(player);
@@ -2280,8 +2499,8 @@ function LegacyDayScreen() {
     const renderBloodMoonHunterSkill = () => (
       <>
         <View style={styles.skillHeader}>
-          <Text style={styles.skillTitle}>🏹 獵人開槍</Text>
-          <Text style={styles.skillActor}>{bmHunterPlayer}號獵人</Text>
+          <Text style={styles.skillTitle}>{bmHunterViaBlackMarket ? LUCKY_GUN_TITLE : '🏹 獵人開槍'}</Text>
+          <Text style={styles.skillActor}>{bmHunterPlayer}號{bmHunterViaBlackMarket ? '幸運兒（獵槍）' : '獵人'}</Text>
         </View>
         <Text style={styles.hint}>選擇目標；不選目標即放棄開槍</Text>
         {renderGrid(
@@ -2312,8 +2531,8 @@ function LegacyDayScreen() {
     const renderBloodMoonWolfKingSkill = () => (
       <>
         <View style={styles.skillHeader}>
-          <Text style={styles.skillTitle}>👑 狼王帶人</Text>
-          <Text style={styles.skillActor}>{bmWolfKingPlayer}號狼王</Text>
+          <Text style={styles.skillTitle}>{bmWolfKingViaMech ? MECH_GUN_TITLE : '👑 狼王帶人'}</Text>
+          <Text style={styles.skillActor}>{bmWolfKingPlayer}號{bmWolfKingViaMech ? '機械狼（獵人）' : '狼王'}</Text>
         </View>
         <Text style={styles.hint}>選擇目標；不選目標即放棄帶人</Text>
         {renderGrid(
@@ -2348,6 +2567,13 @@ function LegacyDayScreen() {
       return (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollPad}>
           {renderVoteHeader('')}
+          {tricksterExileRedirected && (
+            <View style={[styles.banner, { borderColor: '#e91e63' }]}>
+              <Text style={[styles.bannerText, { color: '#e91e63' }]}>
+                🃏 詭術師交換：投票 {exiledPlayer} 號 → 實際放逐 {resolvedExiledPlayer} 號
+              </Text>
+            </View>
+          )}
           {renderDeathRoundDetails(voteDeathRounds, 'result-day-chain')}
           {voteDeathRounds.length === 0 && (
             <View style={[styles.banner, styles.bannerNeutral]}>
@@ -2362,7 +2588,7 @@ function LegacyDayScreen() {
     }
 
     const voteSheriffDeathPlayer = sheriffExiled
-      ? exiledPlayer as number
+      ? resolvedExiledPlayer as number
       : sheriffKilledByDayChain
       ? localSheriff
       : null;
@@ -2458,7 +2684,7 @@ function LegacyDayScreen() {
         <View style={styles.skillScreen}>
           <View style={styles.skillHeader}>
             <Text style={styles.skillTitle}>
-              {exileAbility === 'hunter' ? '🏹 放逐後獵人開槍' : '👑 放逐後狼王帶人'}
+              {exileAbility === 'hunter' ? (isLuckyGunExile() ? '🔫 放逐後幸運兒（獵槍）開槍' : '🏹 放逐後獵人開槍') : isMechGunExile() ? '🤖 放逐後機械狼（獵人）發動技能' : '👑 放逐後狼王帶人'}
             </Text>
             <TouchableOpacity
               style={styles.skillCancelBtn}
@@ -2518,7 +2744,7 @@ function LegacyDayScreen() {
               {bmWolfKingPlayer !== undefined && bmWolfKingResolved && (
                 <View style={[styles.banner, { borderColor: Colors.warning, marginTop: 8 }]}>
                   <Text style={[styles.bannerText, { color: Colors.warning }]}>
-                    👑 狼王（{bmWolfKingPlayer} 號）{
+                    {bmWolfKingViaMech ? '🤖 機械狼（獵人）' : '👑 狼王'}（{bmWolfKingPlayer} 號）{
                       bmWolfKingTarget === null
                         ? '放棄帶人'
                         : resolvedBmWolfKingTarget === undefined
@@ -2547,7 +2773,7 @@ function LegacyDayScreen() {
                   onPress={() => { setExileAbility(p => p === mode ? 'none' : mode); setExileAbilityTarget(null); }}
                 >
                   <Text style={[styles.abilityBtnText, exileAbility === mode && { color: Colors.warning }]}>
-                    {mode === 'hunter' ? '🏹 獵人開槍' : mode === 'wolfking' ? '👑 狼王帶人' : '😶 白痴翻牌'}
+                    {mode === 'hunter' ? '🏹 獵人開槍' : mode === 'wolfking' ? (isMechGunExile() ? MECH_GUN_TITLE : '👑 狼王帶人') : '😶 白痴翻牌'}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -2555,7 +2781,7 @@ function LegacyDayScreen() {
 
             {exileAbility === 'idiot' && (
               <TouchableOpacity style={styles.confirmBtn} onPress={() => setExileAbilityResolved(true)}>
-                <Text style={styles.confirmBtnText}>確認：{exiledPlayer} 號翻牌存活，不失去投票權</Text>
+                <Text style={styles.confirmBtnText}>確認：{resolvedExiledPlayer} 號翻牌存活，不失去投票權</Text>
               </TouchableOpacity>
             )}
 
@@ -2566,11 +2792,20 @@ function LegacyDayScreen() {
           <View style={[styles.banner, { borderColor: Colors.warning }]}>
             <Text style={[styles.bannerText, { color: Colors.warning }]}>
               {exileAbility === 'idiot'
-                ? `😶  ${exiledPlayer} 號翻牌存活（不失去投票權）`
+                ? `😶  ${resolvedExiledPlayer} 號翻牌存活（不失去投票權）`
+                : isMechGunExile()
+                ? (exileAbilityTarget === null ? '🤖 機械狼（獵人）放棄發動技能' : `🤖 機械狼（獵人）帶走 ${exileAbilityTarget} 號`)
                 : exileAbilityTarget === null ? '👑 狼王放棄帶人' : `👑 狼王帶走 ${exileAbilityTarget} 號`}
             </Text>
           </View>
         )}
+          {tricksterExileRedirected && step === 4 && (
+            <View style={[styles.banner, { borderColor: '#e91e63' }]}>
+              <Text style={[styles.bannerText, { color: '#e91e63' }]}>
+                🃏 詭術師交換：投票 {exiledPlayer} 號 → 實際放逐 {resolvedExiledPlayer} 號
+              </Text>
+            </View>
+          )}
           {!needsResultDayDeathAnnouncement && renderDeathRoundDetails(voteDeathRounds, 'day-chain')}
 
         {/* 主教：放逐時觸發查驗傳承 */}
@@ -2651,7 +2886,7 @@ function LegacyDayScreen() {
       exileKills.push(exileAbilityTarget);
     }
     let finalSheriff = localSheriff;
-    const sheriffExiledNow = typeof exiledPlayer === 'number' && exiledPlayer === localSheriff;
+    const sheriffExiledNow = typeof resolvedExiledPlayer === 'number' && resolvedExiledPlayer === localSheriff;
     const sheriffKilledInDayChain = localSheriff !== null && dayChainDeaths.includes(localSheriff);
     const sheriffKilledInDelayedNight = delayedDeathAnnouncementRequired &&
       localSheriff !== null && completeDelayedNightDeaths.includes(localSheriff);
@@ -2675,7 +2910,7 @@ function LegacyDayScreen() {
   };
 
   const sheriffExiledAtResult =
-    typeof exiledPlayer === 'number' && exiledPlayer === localSheriff;
+    typeof resolvedExiledPlayer === 'number' && resolvedExiledPlayer === localSheriff;
   const sheriffKilledAtResult =
     localSheriff !== null &&
     (dayChainDeaths.includes(localSheriff) ||
@@ -2697,10 +2932,10 @@ function LegacyDayScreen() {
   const resultAbilityPending =
     !exileAbilityResolved && (exileAbility === 'hunter' || exileAbility === 'wolfking');
   const resultIdiotPending =
-    typeof exiledPlayer === 'number' &&
-    !(isDualMode ? usedDaySkillCards.includes(getSkillCardKey('idiot.flip', exiledPlayer, gameMode, dayPhaseUpperDeadPlayers)) : idiotFlippedPlayers.includes(exiledPlayer)) &&
+    typeof resolvedExiledPlayer === 'number' &&
+    !(isDualMode ? usedDaySkillCards.includes(getSkillCardKey('idiot.flip', resolvedExiledPlayer, gameMode, dayPhaseUpperDeadPlayers)) : idiotFlippedPlayers.includes(resolvedExiledPlayer)) &&
     !exileAbilityResolved &&
-    getActiveDayRole(exiledPlayer) === 'idiot';
+    getActiveDayRole(resolvedExiledPlayer) === 'idiot';
   const resultFlowComplete =
     step === 4 &&
     resultDayDeathsAnnounced &&
@@ -2720,7 +2955,10 @@ function LegacyDayScreen() {
 
   const handleNext = () => {
     if (displayedWinResult) {
-      goHome();
+      runLeave(async () => {
+        await saveDisplayedWin();
+        goHome();
+      });
       return;
     }
 
@@ -2732,10 +2970,10 @@ function LegacyDayScreen() {
       if (dayDeathSkillTarget !== null) {
         appendDayDeathRounds(
           [dayDeathSkillTarget],
-          pendingDayDeathSkill.roleId === 'hunter' ? '獵人開槍' : '狼王帶走',
+          pendingDayDeathSkill.viaBlackMarket ? LUCKY_GUN_CAUSE : pendingDayDeathSkill.roleId === 'hunter' ? '獵人開槍' : pendingDayDeathSkill.viaMechWolf ? MECH_GUN_CAUSE : '狼王帶走',
         );
       }
-      if (pendingDayDeathSkill.player === exiledPlayer) {
+      if (pendingDayDeathSkill.player === resolvedExiledPlayer) {
         setExileAbility(pendingDayDeathSkill.roleId === 'hunter' ? 'hunter' : 'wolfking');
         setExileAbilityTarget(dayDeathSkillTarget);
         setExileAbilityResolved(true);
@@ -2806,7 +3044,7 @@ function LegacyDayScreen() {
           );
           if (addedRounds.length > 0) {
             setNightDeathRounds(previous => [...previous, ...addedRounds]);
-            const directCause = pendingNightDeathSkill.roleId === 'hunter' ? '獵人開槍' : '狼王帶走';
+            const directCause = pendingNightDeathSkill.viaBlackMarket ? LUCKY_GUN_CAUSE : pendingNightDeathSkill.roleId === 'hunter' ? '獵人開槍' : pendingNightDeathSkill.viaMechWolf ? MECH_GUN_CAUSE : '狼王帶走';
             const addedCauses = buildDeathCauseMap(
               addedRounds,
               Object.fromEntries(addedRounds[0].map(player => [player, directCause])),
@@ -2865,9 +3103,12 @@ function LegacyDayScreen() {
       return;
     }
     if (step === 3) {
-      if (typeof exiledPlayer === 'number') {
-        const activeRole = getActiveDayRole(exiledPlayer);
-        if (activeRole !== 'idiot') appendDayDeathRounds([exiledPlayer], '投票放逐');
+      if (typeof resolvedExiledPlayer === 'number') {
+        const activeRole = getActiveDayRole(resolvedExiledPlayer);
+        if (activeRole !== 'idiot') appendDayDeathRounds(
+          [resolvedExiledPlayer],
+          tricksterExileRedirected ? `投票放逐（詭術師交換：投票 ${exiledPlayer} 號 → 實際放逐 ${resolvedExiledPlayer} 號）` : '投票放逐',
+        );
       }
       setStep(4);
       return;
@@ -2936,7 +3177,7 @@ function LegacyDayScreen() {
     if (step === 4) {
       const noVote = exiledPlayer === undefined;
       const isIdiotFlip = exileAbilityResolved && exileAbility === 'idiot';
-      const sheriffExiled = !noVote && typeof exiledPlayer === 'number' && exiledPlayer === localSheriff;
+      const sheriffExiled = !noVote && typeof resolvedExiledPlayer === 'number' && resolvedExiledPlayer === localSheriff;
       const sheriffKilledInDayChain = localSheriff !== null && dayChainDeaths.includes(localSheriff);
       const sheriffKilledInDelayedNight = delayedDeathAnnouncementRequired &&
         localSheriff !== null && completeDelayedNightDeaths.includes(localSheriff);
@@ -3079,6 +3320,7 @@ function LegacyDayScreen() {
 
   return (
     <View style={styles.container}>
+      <PhaseAmbience phase="day" />
       {/* 進度條 */}
       <View style={styles.progressBar}>
         <View style={[styles.progressFill, { width: `${(step / 4) * 100}%` as any }]} />
@@ -3093,6 +3335,7 @@ function LegacyDayScreen() {
             <Text style={styles.sheriffLine}>⭐ 警長：{localSheriff} 號</Text>
           )}
         </View>
+        <Text style={styles.headerSun}>☀️</Text>
         <HeaderMenuButton onBack={handleBack} />
       </View>
 
@@ -3149,6 +3392,29 @@ function LegacyDayScreen() {
           </TouchableOpacity>
         )}
       </View>
+      <ConfirmModal
+        visible={leavePrompt}
+        title="離開本局？"
+        message="這局還沒有分出勝負。要先存進歷史對局嗎？"
+        confirmLabel="儲存並離開"
+        secondaryLabel="不儲存"
+        onCancel={() => setLeavePrompt(false)}
+        onSecondary={() => {
+          setLeavePrompt(false);
+          leaveToHome();
+        }}
+        onConfirm={() => {
+          setLeavePrompt(false);
+          runLeave(async () => {
+            await archiveCurrentGame({
+              outcome: 'abandoned',
+              extraDeathRecords: leaveRef.current.extraDeathRecords,
+            });
+            leaveToHome();
+          });
+        }}
+      />
+      <PhaseTransition phase="day" />
     </View>
   );
 }
@@ -3167,3 +3433,193 @@ const chipSt = StyleSheet.create({
 });
 
 // ── Styles ─────────────────────────────────────────────────────────────────
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: Colors.background },
+
+  progressBar: { height: 3, backgroundColor: Colors.surfaceLight },
+  progressFill: { height: '100%' as any, backgroundColor: Colors.warning },
+
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: Colors.dayTop,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.warning + '55',
+  },
+  headerSun: { fontSize: 18 },
+  headerEmoji: { fontSize: 24 },
+  headerTitle: { color: Colors.text, fontSize: 15, fontWeight: 'bold' },
+  sheriffLine: { color: Colors.warning, fontSize: 11, marginTop: 2 },
+  toolColumn: { alignItems: 'flex-end', gap: 4 },
+  winCard: {
+    marginHorizontal: 16,
+    marginTop: 10,
+    marginBottom: 2,
+    backgroundColor: Colors.surface,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    padding: 12,
+    alignItems: 'center',
+    gap: 4,
+  },
+  winTitle: { fontSize: 18, fontWeight: 'bold' },
+  winReason: { color: Colors.textDim, fontSize: 12, textAlign: 'center' },
+
+  scroll: { flex: 1 },
+  scrollPad: { padding: 16, gap: 10 },
+  skillScreen: {
+    flex: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 10,
+  },
+  skillHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  skillTitle: { color: Colors.text, fontSize: 16, fontWeight: 'bold' },
+  skillActor: { color: Colors.textDim, fontSize: 12, fontWeight: 'bold' },
+  skillCancelBtn: {
+    borderWidth: 1,
+    borderColor: Colors.textMuted,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  skillCancelText: { color: Colors.textDim, fontSize: 11, fontWeight: 'bold' },
+  skillSelection: {
+    borderWidth: 1,
+    borderColor: Colors.danger,
+    borderRadius: 6,
+    paddingVertical: 7,
+    alignItems: 'center',
+    backgroundColor: Colors.danger + '15',
+  },
+  skillSelectionText: { color: Colors.danger, fontSize: 13, fontWeight: 'bold' },
+
+  hint: { color: Colors.textDim, fontSize: 12 },
+  hintWarn: { color: Colors.warning, fontSize: 11 },
+
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+
+  peaceBox: { alignItems: 'center', paddingVertical: 48, gap: 12 },
+  peaceEmoji: { fontSize: 48 },
+  peaceText: { color: Colors.textDim, fontSize: 16 },
+
+  deathRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Colors.danger + '50',
+  },
+  deathNumBox: { alignItems: 'center', minWidth: 36 },
+  deathNum: { color: Colors.danger, fontSize: 22, fontWeight: 'bold', lineHeight: 26 },
+  deathNumLabel: { color: Colors.textDim, fontSize: 11 },
+  deathSubTitle: { color: Colors.text, fontSize: 13, fontWeight: 'bold' },
+  chipRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  revealRoleBox: { gap: 6, marginTop: 4 },
+  revealRoleHint: { color: Colors.warning, fontSize: 12, fontWeight: 'bold' },
+  revealRoleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  revealRoleBtn: {
+    borderWidth: 1,
+    borderRadius: 7,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    backgroundColor: Colors.background,
+  },
+  revealRoleText: { fontSize: 12, fontWeight: 'bold' },
+
+  banner: {
+    borderRadius: 12,
+    borderWidth: 1.5,
+    padding: 16,
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+  },
+  bannerNeutral: { borderColor: Colors.textDim },
+  bannerDanger: { borderColor: Colors.danger + '80' },
+  bannerText: { color: Colors.text, fontSize: 15, fontWeight: 'bold' },
+
+  abilityRow: { flexDirection: 'row', gap: 8 },
+  abilityBtn: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderColor: Colors.surfaceLight,
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    backgroundColor: Colors.surfaceLight,
+  },
+  abilityBtnOn: { borderColor: Colors.warning, backgroundColor: Colors.warning + '18' },
+  abilityBtnText: { color: Colors.textDim, fontSize: 12, fontWeight: 'bold' },
+
+  confirmBtn: {
+    borderWidth: 1.5,
+    borderColor: Colors.danger,
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: 'center',
+    backgroundColor: Colors.danger + '18',
+  },
+  confirmBtnText: { color: Colors.danger, fontSize: 14, fontWeight: 'bold' },
+
+  footer: {
+    backgroundColor: Colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: Colors.surfaceLight,
+    padding: 12,
+    paddingBottom: 20,
+    gap: 8,
+  },
+  noVoteBtn: {
+    borderWidth: 1.5,
+    borderColor: Colors.textDim,
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    backgroundColor: Colors.surfaceLight,
+  },
+  noVoteBtnOn: { borderColor: Colors.success, backgroundColor: Colors.success + '15' },
+  noVoteBtnText: { color: Colors.textMuted, fontSize: 13 },
+
+  nextBtn: {
+    backgroundColor: Colors.warning,
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  nextBtnOff: { backgroundColor: Colors.textMuted },
+  nextBtnText: { color: Colors.background, fontSize: 15, fontWeight: 'bold' },
+
+  summaryToggleBtn: {
+    borderWidth: 1.5,
+    borderColor: Colors.surfaceLight,
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+  },
+  summaryToggleBtnText: { color: Colors.textDim, fontSize: 13, fontWeight: 'bold' },
+  summaryBox: {
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: Colors.surfaceLight,
+    backgroundColor: Colors.surface,
+    padding: 12,
+    gap: 4,
+  },
+  summaryLine: { color: Colors.text, fontSize: 13, lineHeight: 20 },
+  summaryLineFinal: { color: Colors.primary, fontWeight: 'bold', fontSize: 14 },
+});
+

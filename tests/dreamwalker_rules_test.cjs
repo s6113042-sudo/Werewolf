@@ -17,9 +17,11 @@ Module._extensions['.ts'] = (module, filename) => {
 const {
   computeNightDeaths,
   getEffectiveDreamwalkerTarget,
+  isDreamwalkerSelfTarget,
   resolveDreamwalkerCarryDeaths,
+  sanitizeDreamwalkerAction,
   useGameStore,
-} = require('./src/store/gameStore.ts');
+} = require('../src/store/gameStore.ts');
 
 const tests = [];
 
@@ -133,17 +135,67 @@ function setDayScenario() {
 setDayScenario();
 useGameStore.getState().endDay({ exiledPlayer: 2 });
 expectEqual(
-  'day exile of dreamwalker carries current protected target',
+  'day exile of dreamwalker leaves current protected target alive',
   useGameStore.getState().deadPlayers,
-  [2, 6],
+  [2],
 );
 
 setDayScenario();
 useGameStore.getState().endDay({ dayKills: [2] });
 expectEqual(
-  'day ability kill of dreamwalker carries current protected target',
+  'day ability kill of dreamwalker leaves current protected target alive',
   useGameStore.getState().deadPlayers,
-  [2, 6],
+  [2],
+);
+
+expectEqual(
+  'isDreamwalkerSelfTarget detects self target',
+  isDreamwalkerSelfTarget([2], 2),
+  true,
+);
+
+expectEqual(
+  'isDreamwalkerSelfTarget allows non-self target',
+  isDreamwalkerSelfTarget([2], 6),
+  false,
+);
+
+expectEqual(
+  'sanitizeDreamwalkerAction drops self target',
+  sanitizeDreamwalkerAction({ roleId: 'dreamwalker', members: [2], dreamwalkerTarget: 2 }).dreamwalkerTarget,
+  undefined,
+);
+
+useGameStore.getState().startNewGame('single');
+useGameStore.setState({ currentStep: 0 });
+useGameStore.getState().recordAction({ roleId: 'dreamwalker', members: [2], dreamwalkerTarget: 2 });
+expectEqual(
+  'recordAction rejects dreamwalker self target in single mode',
+  useGameStore.getState().nightActions[0]?.dreamwalkerTarget,
+  undefined,
+);
+
+useGameStore.getState().recordAction({ roleId: 'dreamwalker', members: [2], dreamwalkerTarget: 6 });
+expectEqual(
+  'recordAction keeps dreamwalker non-self target in single mode',
+  useGameStore.getState().nightActions[0]?.dreamwalkerTarget,
+  6,
+);
+
+useGameStore.getState().startNewGame('dual');
+useGameStore.setState({ currentStep: 0 });
+useGameStore.getState().recordAction({ roleId: 'dreamwalker', members: [3], dreamwalkerTarget: 3 });
+expectEqual(
+  'recordAction rejects dreamwalker self target in dual mode',
+  useGameStore.getState().nightActions[0]?.dreamwalkerTarget,
+  undefined,
+);
+
+useGameStore.getState().recordAction({ roleId: 'dreamwalker', members: [3], dreamwalkerTarget: 7 });
+expectEqual(
+  'recordAction keeps dreamwalker non-self target in dual mode',
+  useGameStore.getState().nightActions[0]?.dreamwalkerTarget,
+  7,
 );
 
 for (const test of tests) {

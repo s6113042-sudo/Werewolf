@@ -43,9 +43,18 @@ yarn-error.*
 # local assistant settings
 .claude/
 
-# generated test artifacts
-/screenshot_*.png
-/ss_*.png
-/t*.png
-/debug_*.png
-/test_output*.txt
+# generated test artifacts (repo root or tests/)
+screenshot_*.png
+ss_*.png
+t*.png
+debug_*.png
+test_output*.txt
+
+# local agent attachments
+.codex-remote-attachments/
+.agents/
+
+# release binaries and build artifacts (keep out of git; use GitHub Releases)
+*.apk
+*.aab
+releases/

@@ -1,3 +1,4 @@
+import { archiveCurrentGame } from '../store/gameHistory';
 import { useHostHeader } from '../components/useHostHeader';
 import { dayStyles as shared } from '../theme/dayStyles';
 import PlayerButton from '../components/PlayerButton';
@@ -43,7 +44,7 @@ export default function DualDayScreen() {
 
   useEffect(() => {
     if (store.dualFlow || store.winResult) return;
-    store.setDualFlow(createDualFlow({ lovers: store.cupidLovers, slaves: store.slaveTraderSlaves, mode: store.gameMode, singleWinRule: store.singleWinRule, boardBefore: store.boardState, night: store.currentNight, playerCount: store.playerCount,
+    store.setDualFlow(createDualFlow({ ruleOptions: store.ruleOptions, bloodMoonSealedNight: store.bloodMoonSealedNight, lovers: store.cupidLovers, slaves: store.slaveTraderSlaves, mode: store.gameMode, singleWinRule: store.singleWinRule, boardBefore: store.boardState, night: store.currentNight, playerCount: store.playerCount,
       selectedRoles: store.selectedRoles, cards: store.playerCardMap, members: store.roleMembersMap,
       upperDead: store.upperDeadPlayers, dead: store.deadPlayers, actions: store.nightActions,
       history: store.nightHistory, goldenBabies: store.goldenBabyPlayers, burns: store.fireWolfBurnRecords,
@@ -70,7 +71,7 @@ export default function DualDayScreen() {
     return () => subscription.remove();
   }, [store.dualFlowUndo.length, store.nightOrder.length, reveal, selectingVoters, dayActionOpen, voteReview]));
   useHostHeader(navigation, '第 ' + store.currentNight + ' 天', store.resetGameProgress);
-  const home = () => navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Home' }] }));
+  const home = async () => { await archiveCurrentGame({ outcome: useGameStore.getState().winResult ? 'win' : 'abandoned' }); navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Home' }] })); };
   if (!flow) return <View style={styles.page}><Text style={styles.title}>{store.winResult?.reason ?? '準備白天流程…'}</Text>{store.winResult && <TouchableOpacity style={styles.primary} onPress={home}><Text style={styles.buttonText}>回首頁</Text></TouchableOpacity>}</View>;
 
   const pending = flow.pending[0];
@@ -180,7 +181,7 @@ export default function DualDayScreen() {
         {dayActionOpen && actor !== null && <>
           <Text style={styles.text}>{label(actor)}</Text>{button('選擇其他發動者', () => { setActor(null); setTarget(null); })}
           {cardRole(flow, activeCard(flow, actor)) === undefined && button('補登這張生效牌', () => setReveal(actor))}
-          {canPlayerSelfDestruct(actor, store.gameMode, flow.context.members, flow.context.cards, store.upperDeadPlayers, store.deadPlayers, { selectedRoles: flow.context.selectedRoles, nightActions: flow.context.actions, nightHistory: flow.context.history, currentNight: flow.context.night, fireWolfUsed: store.fireWolfUsed }) && ['sheriff', 'speech'].includes(flow.stage) && (actorRole !== 'old_rogue' || flow.stage === 'speech') && button('確認自爆', () => update(useDaySkill(flow, actor, 'self_destruct')))}
+          {canPlayerSelfDestruct(actor, store.gameMode, flow.context.members, flow.context.cards, store.upperDeadPlayers, store.deadPlayers, { gargoyleMode: store.ruleOptions.gargoyleMode, bigGrayWolfCanSelfDestruct: store.ruleOptions.bigGrayWolfCanSelfDestruct, selectedRoles: flow.context.selectedRoles, nightActions: flow.context.actions, nightHistory: flow.context.history, currentNight: flow.context.night, fireWolfUsed: store.fireWolfUsed }) && ['sheriff', 'speech'].includes(flow.stage) && (actorRole !== 'old_rogue' || flow.stage === 'speech') && button('確認自爆', () => update(useDaySkill(flow, actor, 'self_destruct')))}
           {roleMechanic(actorRole) === 'knight' && !usedKnight && <>
             <Text style={styles.hint}>騎士決鬥目標</Text>{grid(living.filter(player => player !== actor), setTarget)}
             {button('確認決鬥', () => update(useDaySkill(flow, actor, 'knight', target ?? undefined)), target === null || cardRole(flow, activeCard(flow, target)) === undefined)}

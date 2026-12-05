@@ -11,7 +11,7 @@ export interface BoardContext { before: BoardState; night: number; dead: number[
 export const cloneBoard = (state: BoardState): BoardState => JSON.parse(JSON.stringify(state));
 const unique = (values: number[]) => [...new Set(values)];
 export function swapTarget(player: number, actions: NightAction[]): number {
-  return actions.filter(a => a.magicianSwap).reduce((p, a) => p === a.magicianSwap![0] ? a.magicianSwap![1] : p === a.magicianSwap![1] ? a.magicianSwap![0] : p, player);
+  return actions.filter(a => a.magicianSwap && !actions.some(t => t.tricksterSwap && a.magicianSwap && t.tricksterSwap.length === 2 && a.magicianSwap.every(p => t.tricksterSwap!.includes(p)))).reduce((p, a) => p === a.magicianSwap![0] ? a.magicianSwap![1] : p === a.magicianSwap![1] ? a.magicianSwap![0] : p, player);
 }
 export function boardContext(actions: NightAction[]): BoardContext | undefined { return actions.find(a => a.boardContext)?.boardContext; }
 export function roleForPlayer(player: number, cards: Record<number, { upper?: string; lower?: string }>, members: Record<string, number[]>, upperDead: number[] = []): string | undefined {

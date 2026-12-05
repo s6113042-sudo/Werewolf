@@ -15,7 +15,7 @@ Module._extensions['.ts'] = (module, filename) => {
   module._compile(output, filename);
 };
 
-const { useGameStore } = require('./src/store/gameStore.ts');
+const { useGameStore } = require('../src/store/gameStore.ts');
 
 useGameStore.getState().startNewGame('single');
 useGameStore.setState({

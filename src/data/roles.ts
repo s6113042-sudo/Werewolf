@@ -1,4 +1,11 @@
 export type Team = 'wolf' | 'village' | 'neutral';
+export type RoleCategory = 'wolf' | 'villager' | 'god' | 'conditional';
+
+export const ROLE_CATEGORY_LABELS: Record<RoleCategory, string> = { conditional: '依對局而定',
+  wolf: '狼人',
+  villager: '平民',
+  god: '神職',
+};
 
 export type SkillPhase = 'day' | 'night';
 export type SkillReport = 'immediate' | 'day_resolution' | 'night_resolution';
@@ -12,6 +19,8 @@ export type SkillField =
   | 'spiritWolfSaveTarget' | 'spiritWolfPoisonTarget' | 'shamanTarget' | 'slaveTarget'
   | 'fireWolfTarget' | 'blindSwordsmanTarget' | 'mummySealedRole'
   | 'sunTarget' | 'vampireTargets' | 'guiltMarkTarget' | 'guiltKillTargets'
+  | 'blackMarketTarget' | 'luckyCheckTarget' | 'luckyPoisonTarget'
+  | 'tricksterSwap' | 'mediumCheckTarget' | 'bigGrayWolfKillTarget' | 'mechWolfLearnTarget' | 'mechWolfCheckTarget' | 'mechWolfProtectTarget' | 'mechWolfPoisonTarget' | 'mechWolfKillTarget'
   | 'circusTargets' | 'fisherTarget' | 'healTarget' | 'toxicTarget';
 export type SkillResourceFlag = 'saveUsed' | 'poisonUsed' | 'sharpshooterUsed' | 'knightUsed'
   | 'fireWolfUsed' | 'spiritWolfSaveUsed' | 'spiritWolfPoisonUsed';
@@ -929,6 +938,61 @@ function newRole(id: string, name: string, team: Team, order: number, descriptio
     victoryAffiliation: team === 'wolf' ? 'wolf' : 'village', dualIdentity: 'single_only', isExtraOption: false, skills };
 }
 const control = (key: string, label: string) => ({ key, label, color: '#e94560' });
+ROLES.push({
+    id: 'trickster',
+    name: '詭術師',
+    emoji: '🃏',
+    defaultOrder: 4,
+        actionPrompt: '詭術師請睜眼，選擇兩名玩家交換號碼（每個號碼整局只能被換一次；可以空過）。交換只影響當天白天的放逐結果。',
+        description: '狼人陣營。入狼隊，可自爆。緊接在魔術師之後行動：每晚可交換兩名玩家的號碼，每個號碼整局只能被詭術師換一次（與魔術師同一晚交換同一對而失效時，這兩個號碼仍算已換過）。每晚都可以空過。交換只影響當天白天投票放逐：若 A、B 被交換且 A 被投票，實際被放逐的是 B。與魔術師同一晚交換完全相同的兩人時，兩邊交換都失效。',
+    team: 'wolf',
+    sideCategory: 'wolf',seerResult:'wolf',selfDestruct:'ends_day',wolfMeeting:'meets',nightStep:'every_night',victoryAffiliation:'wolf',dualIdentity:'none',isExtraOption:false,skills:[playerSkill('trickster.swap','交換號碼','tricksterSwap',{input:{type:'players',min:2,max:2},nightControl:{key:'trickswap',label:'交換號碼（選2人）',color:'#9c27b0'}}), SHARED_WOLF_KNIFE]});
+ROLES.push({
+    id: 'hidden_wolf',
+    name: '隱狼',
+    emoji: '🫥',
+    defaultOrder: 16,
+        actionPrompt: '隱狼請睜眼（僅第一晚，單獨確認，不與狼隊見面、全程沒有刀）。開局起即可得知狼隊號碼，狼隊不會知道你是隱狼。',
+        description: '獨狼，不入狼隊刀人，全程沒有刀，不能自爆。開局起知道狼隊友號碼，狼隊友不知道隱狼是誰。預言家查驗顯示好人；鄰座的訓熊師不會因此叫。若場上只剩隱狼（沒有其他能刀的狼人），狼人陣營失敗、好人獲勝。屠邊時仍算狼人。',
+    team: 'wolf',
+    sideCategory: 'wolf',seerResult:'good',selfDestruct:'none',wolfMeeting:'separate',nightStep:'first_night_single',victoryAffiliation:'wolf',dualIdentity:'none',isExtraOption:false,skills:[]});
+ROLES.push({
+    id: 'mech_wolf',
+    name: '機械狼',
+    emoji: '🤖',
+    defaultOrder: 18,
+        actionPrompt: '機械狼請睜眼（單獨行動，不與狼隊見面）。整局限一次，可選擇一名其他存活玩家學習並得知其身分，學到的技能下一晚起生效。',
+        description: '單身分限定。不與狼隊見面、不能自爆；整局限一次，任一夜可學習一名其他存活玩家並得知其身分，技能下一晚起生效（預言家：查陣營；通靈師：查具體身分；女巫：一瓶毒藥；獵人：死亡時帶人；守衛：每晚守護、擋狼刀並擋毒或反彈毒；狼人陣營：一次穿盾刀；其他：無技能）。普通狼人全部出局後接手狼刀。',
+    team: 'wolf',
+    sideCategory: 'wolf',seerResult:'wolf',selfDestruct:'none',wolfMeeting:'separate',nightStep:'every_night',victoryAffiliation:'wolf',dualIdentity:'single_only',isExtraOption:false,skills:[playerSkill('mech_wolf.learn','學習','mechWolfLearnTarget',{targets:OTHER_LIVING,nightControl:{key:'mechlearn',label:'學習身分',color:'#e94560'}}),playerSkill('mech_wolf.check','查驗','mechWolfCheckTarget',{targets:OTHER_LIVING,nightControl:{key:'mechcheck',label:'機械查驗',color:'#9c27b0'}}),playerSkill('mech_wolf.protect','守護','mechWolfProtectTarget',{nightControl:{key:'mechprotect',label:'機械守護',color:'#2196f3'}}),playerSkill('mech_wolf.poison','毒藥','mechWolfPoisonTarget',{damageType:'skill_knife',nightControl:{key:'mechpoison',label:'機械毒藥',color:'#e94560'}}),playerSkill('mech_wolf.knife','穿盾刀','mechWolfKillTarget',{damageType:'wolf_knife',nightControl:{key:'mechkill',label:'穿盾刀',color:'#e94560'}})],wolfMeetingTransition:'all_teammates_dead'});
+ROLES.push({
+    id: 'big_gray_wolf',
+    name: '大灰狼',
+    emoji: '🐺',
+    defaultOrder: 19,
+        actionPrompt: '大灰狼請睜眼（單獨行動）。首夜與小狼互相確認；第二夜起可使用整局一次的追刀。',
+        description: '獨狼，不入狼隊刀人。首夜與小狼互認後閉眼；之後單獨睜眼並得知狼隊號碼。第二夜起整局限一次追刀，女巫看不到刀口（守衛可守）。其他狼人全部出局後，改為加入狼隊刀人。預設可自爆（可在進階規則改為不能自爆）。',
+    team: 'wolf',
+    sideCategory: 'wolf',seerResult:'wolf',selfDestruct:'ends_day',wolfMeeting:'separate',nightStep:'every_night',victoryAffiliation:'wolf',dualIdentity:'none',isExtraOption:false,skills:[playerSkill('big_gray_wolf.knife','追刀','bigGrayWolfKillTarget',{damageType:'wolf_knife',usage:ONCE,nightControl:{key:'graykill',label:'追刀',color:'#e94560'}})],wolfMeetingTransition:'all_teammates_dead'});
+ROLES.push({
+    id: 'medium',
+    name: '通靈師',
+    emoji: '🪞',
+    defaultOrder: 24,
+        actionPrompt: '通靈師請睜眼，選擇一名其他玩家查驗其具體身分（可以重複查驗同一人）',
+        description: '神職。每晚查驗一名其他玩家的具體身分（不是只查陣營），可以重複查驗同一人。野孩子顯示為「野孩子」；雙身分顯示當前活躍角色牌。',
+    team: 'village',
+    sideCategory: 'god',seerResult:'good',selfDestruct:'none',wolfMeeting:'none',nightStep:'every_night',victoryAffiliation:'village',dualIdentity:'none',isExtraOption:false,skills:[playerSkill('medium.check','查驗具體身分','mediumCheckTarget',{targets:OTHER_LIVING,nightControl:{key:'mediumcheck',label:'查驗具體身分',color:'#7e57c2'}})]});
+ROLES.push({
+    id: 'black_market',
+    name: '黑市商人',
+    emoji: '💰',
+    defaultOrder: 32,
+        actionPrompt: '黑市商人請睜眼，整局一次，選擇「查驗」「毒藥」「獵槍」其中一種交給一名玩家（不能給自己，可以先不送）。',
+        description: '神職。整局一次，在夜晚把「查驗」「毒藥」「獵槍」三選一交給一名玩家（幸運兒）。不能給自己；還沒送出前，每晚都可以先不送。查驗和毒藥要到下一晚才能用，也可以空過；獵槍當天白天就可以用，拿到獵槍的玩家被毒殺不能開槍。若把禮物交給狼人，交易失敗，對方拿不到技能，黑市商人出局，這筆死訊在公布警長結果之後才公布。',
+    team: 'village',
+    sideCategory: 'god',seerResult:'good',selfDestruct:'none',wolfMeeting:'none',nightStep:'every_night',victoryAffiliation:'village',dualIdentity:'none',isExtraOption:false,skills:[playerSkill('black_market.gift','送禮','blackMarketTarget',{usage:ONCE,targets:OTHER_LIVING}),playerSkill('black_market.check','幸運兒查驗','luckyCheckTarget',{}),playerSkill('black_market.poison','幸運兒毒藥','luckyPoisonTarget',{damageType:'skill_knife',usage:ONCE})]});
+
 ROLES.push(
   { ...newRole('vampire', '吸血鬼', 'wolf', 5, '每晚入夜重設渴血，可吸血一次；吸到未虛弱神職重置本晚次數。虛弱目標再次被吸血產生致死效果；其他目標永久虛弱。最後一次吸血決定狀態：正常時夜間不死；渴血時狼刀、毒藥、查驗、照耀會致死，狼刀同吃解藥可存活。照耀先後死亡時點待確認。', [
     playerSkill('vampire.bite', '吸血', 'vampireTargets', { input: { type: 'players', min: 1, max: 100 }, damageType: 'skill_knife', report: ['immediate'], nightControl: control('bite', '吸血') }),
@@ -974,6 +1038,13 @@ for (const god of ROLES.filter(role => role.sideCategory === 'god')) {
 export const roleMechanic = (id: string | undefined): string | undefined => getRole(id)?.copiedFrom ?? id;
 export const isNewRole = (id: string) => ['vampire', 'sun_knight', 'guilt', 'clown', 'poisoner', 'plague_doctor', 'old_fisherman', 'executioner', 'nurarihyon', ...FISH_ROLES].includes(id) || !!getRole(id)?.copiedFrom;
 
+// Compatibility views derive from the canonical common fields.
+for (const role of ROLES) {
+  Object.defineProperties(role, { category: { get: () => role.sideCategory === 'conditional' ? 'god' : role.sideCategory }, hasNightAction: { get: () => role.nightStep !== 'none' } });
+  const legacyOrder: Record<string, number> = {"thief":0,"cupid":10,"gravedigger":220,"magician":30,"trickster":40,"dreamwalker":50,"guard":60,"bear_tamer":230,"blood_moon":70,"crow":80,"hidden_wolf":160,"werewolf":170,"mech_wolf":180,"shapeshifter":90,"big_gray_wolf":190,"wolf_king":310,"white_wolf":110,"tengu":120,"gargoyle":130,"anubis":100,"seer":240,"medium":240,"witch_hunter":260,"witch":200,"sharpshooter":300,"black_market":320,"hunter":320,"bishop":9990,"old_rogue":9990,"frankenstein":140,"idiot":9990,"wild_child":210,"golden_baby":20,"knight":9990,"spirit_wolf":150,"shaman":50,"slave_trader":250,"fire_wolf":150,"blind_swordsman":280,"monk":270,"explorer":290,"mummy":20,"villager":9990,"sun_knight":35,"vampire":145,"clown":65,"guilt":175,"fisher_heavy":181,"fisher_medium":182,"fisher_light":183,"fisher_healthy":184,"old_fisherman":185,"plague_doctor":191,"poisoner":255};
+  if (legacyOrder[roleMechanic(role.id)!] !== undefined) role.defaultOrder = legacyOrder[roleMechanic(role.id)!];
+}
+ROLES.sort((a,b) => a.defaultOrder - b.defaultOrder || Number(b.id === 'black_market') - Number(a.id === 'black_market'));
 // Execution order is separate from when information is reported to players.
 for (const role of ROLES) for (const skill of role.skills) {
   const beforeWin = ['dreamwalker.chain', 'cupid.chain', 'slave_trader.substitute', 'idiot.flip'].includes(skill.id);

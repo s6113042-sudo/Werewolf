@@ -28,7 +28,7 @@ const {
   getNightDeathCauseMap,
   mergePersistedGameState,
   MAX_GAME_LOG_ENTRIES,
-} = require('./src/store/gameStore.ts');
+} = require('../src/store/gameStore.ts');
 
 const same = (actual, expected, label) => {
   assert.deepStrictEqual([...actual].sort((a, b) => a - b), [...expected].sort((a, b) => a - b), label);
@@ -231,6 +231,7 @@ useGameStore.setState({
   upperDeadPlayers: [],
   playerCardMap: {},
   roleMembersMap: { seer: [2], fire_wolf: [1] },
+  fireWolfUsed: false,
   fireWolfBurnedPlayers: [],
   fireWolfBurnedCards: [],
   fireWolfBurnRecords: [],
@@ -238,7 +239,7 @@ useGameStore.setState({
 useGameStore.getState().recordAction({ roleId: 'fire_wolf', members: [1], fireWolfTarget: 2 });
 assert.deepStrictEqual(
   useGameStore.getState().nightActions[0],
-  { roleId: 'seer', members: [], invalidatedByFireWolf: true, invalidatedPlayers: [2] },
+  { roleId: 'seer', members: [], processedPlayers: [2], actorCards: undefined, phaseUpperDeadPlayers: undefined, invalidatedByFireWolf: true, invalidatedPlayers: [2] },
   'fire wolf must invalidate a god action that happened earlier the same night',
 );
 assert.deepStrictEqual(
@@ -257,6 +258,7 @@ useGameStore.setState({
   upperDeadPlayers: [],
   playerCardMap: {},
   roleMembersMap: { witch: [2], fire_wolf: [1] },
+  fireWolfUsed: false,
   fireWolfBurnedPlayers: [],
   fireWolfBurnedCards: [],
   fireWolfBurnRecords: [],
@@ -363,6 +365,7 @@ useGameStore.setState({
   upperDeadPlayers: [],
   playerCardMap: { 4: { upper: 'seer', lower: 'hunter' } },
   roleMembersMap: { seer: [4], hunter: [4], fire_wolf: [1] },
+  fireWolfUsed: false,
   fireWolfBurnedPlayers: [],
   fireWolfBurnedCards: [],
   fireWolfBurnRecords: [],
@@ -371,8 +374,8 @@ useGameStore.getState().captureNightStepSnapshot(0);
 useGameStore.getState().recordAction({ roleId: 'fire_wolf', members: [1], fireWolfTarget: 4 });
 assert.deepStrictEqual(
   useGameStore.getState().fireWolfBurnRecords,
-  [{ player: 4, slot: 'upper', originalRoleId: 'seer', night: 2, step: 0 }],
-  'fire wolf burn history must record the exact card slot and action time',
+  [],
+  'single-only fire wolf cannot burn a dormant dual card',
 );
 useGameStore.getState().rewindNightStep(0);
 assert.deepStrictEqual(
@@ -453,6 +456,7 @@ useGameStore.setState({
   playerCardMap: {},
   upperDeadPlayers: [],
   bishopHolder: 4,
+  fireWolfUsed: false,
   fireWolfBurnedPlayers: [],
   fireWolfBurnedCards: [],
   fireWolfBurnRecords: [],
@@ -474,6 +478,7 @@ useGameStore.setState({
   playerCardMap: {},
   upperDeadPlayers: [],
   bishopHolder: 4,
+  fireWolfUsed: false,
   fireWolfBurnedPlayers: [],
   fireWolfBurnedCards: [],
   fireWolfBurnRecords: [],
@@ -593,7 +598,7 @@ useGameStore.getState().endDay({
 });
 assert.deepStrictEqual(
   useGameStore.getState().deathRecords,
-  [{ night: 1, timing: 'night', player: 5, cause: '狼刀' }],
+  [{ night: 1, timing: 'night', player: 5, cardSlot: 'single', cause: '狼刀' }],
   'committed deaths must retain timing and cause',
 );
 assert.strictEqual(

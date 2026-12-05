@@ -1,3 +1,4 @@
+import { getBlackMarketState, getLuckyNightSkill } from '../store/gameStore';
 import { useHostHeader } from '../components/useHostHeader';
 import React, { useState, useEffect } from 'react';
 import { Text, TouchableOpacity, View, StyleSheet, useWindowDimensions, BackHandler } from 'react-native';
@@ -31,8 +32,11 @@ export default function NewRoleNightScreen() {
   const roleAt = (p: number) => roleForPlayer(p, state.playerCardMap, state.roleMembersMap, state.upperDeadPlayers);
   const currentBoard = earlier.length ? evaluateBoard(earlier, roleAt).state : state.boardState;
   const sealed = earlier.some(a => a.members.length && a.mummySealedRole === base);
-  const active = actor !== undefined && !sealed && fishCanAct(source, state.currentNight);
-  const skills = getRoleSkills(source).filter(skill => skill.phases.includes('night') && skill.trigger === 'manual' && !skill.shared);
+  const blackHistory = state.nightHistory.map(record => ({ ...record, actions: record.actions.filter(a => a.sourceRoleId === source || (source === 'black_market' && !a.sourceRoleId && a.roleId === source)) }));
+  const blackState = getBlackMarketState(blackHistory, state.currentNight, false);
+  const luckySkill = getLuckyNightSkill(blackState, state.currentNight, state.deadPlayers);
+  const active = !sealed && fishCanAct(source, state.currentNight) && (actor !== undefined || base === 'black_market' && luckySkill !== null);
+  const skills = getRoleSkills(source).filter(skill => skill.phases.includes('night') && skill.trigger === 'manual' && !skill.shared && (base !== 'black_market' || (skill.binding === 'blackMarketTarget' ? blackState.giftNight === undefined && actor !== undefined : skill.binding === 'luckyCheckTarget' ? luckySkill === 'check' : skill.binding === 'luckyPoisonTarget' && luckySkill === 'poison')));
   const action = { roleId: source, members: actor === undefined ? [] : [actor], ...values } as NightAction;
   const card = withActorCards({ ...action, roleId: base }, state.gameMode, state.upperDeadPlayers);
   const flags = getCardSkillFlags(card, [...state.nightHistory.filter(r => r.nightNumber < state.currentNight).flatMap(r => r.actions), ...earlier]);
@@ -56,6 +60,18 @@ export default function NewRoleNightScreen() {
     }
   };
   const finish = () => {
+    if (base === 'medium' && values.mediumCheckTarget !== undefined) {
+      if (!roleAt(swap(values.mediumCheckTarget))) { setError('請先確認查驗目標的生效身分。'); return; }
+      action.mediumCheckRole = roleAt(swap(values.mediumCheckTarget));
+    }
+    if (base === 'black_market' && (values.blackMarketGift !== undefined || values.blackMarketTarget !== undefined)) {
+      if (values.blackMarketGift === undefined || values.blackMarketTarget === undefined) { setError('請選擇禮物種類與送禮目標。'); return; }
+      action.blackMarketTradeFailed = getRole(roleAt(values.blackMarketTarget))?.team === 'wolf';
+    }
+    if (base === 'black_market' && values.luckyCheckTarget !== undefined) action.luckyCheckResult = isWolfCheckRole(roleAt(swap(values.luckyCheckTarget))) ? 'wolf' : 'good';
+    if (base === 'black_market' && values.luckyPoisonTarget !== undefined) {
+      action.luckyPoisonUser = blackState.luckyPlayer;
+    }
     if (!positions.length && state.gameMode === 'single') { setError('請先登記角色位置，再確認是否發動技能。'); return; }
     state.captureNightStepSnapshot(state.currentStep);
     if (JSON.stringify(state.roleMembersMap[source] ?? []) !== JSON.stringify(positions)) state.setRoleMembers(source, positions);
@@ -125,6 +141,8 @@ export default function NewRoleNightScreen() {
           setValues(reset); setField(skill.binding);
         }}><Text style={[styles.actionBtnText, { color: spent ? Colors.textMuted : selected ? Colors.primary : Colors.text }]}>{skill.name}{spent ? '（已使用）' : selected ? ' ✓' : ''}</Text></TouchableOpacity>;
     })}</View>}
+    {active && base === 'medium' && values.mediumCheckTarget !== undefined && <Text style={styles.infoCardBody}>查驗身分：{getRole(roleAt(swap(values.mediumCheckTarget)))?.name ?? '尚未登記'}</Text>}
+    {active && base === 'black_market' && blackState.giftNight === undefined && actor !== undefined && <View style={styles.actionRow}>{(['check','poison','gun'] as const).map(gift => button(gift === 'check' ? '送查驗' : gift === 'poison' ? '送毒藥' : '送獵槍', () => { setValues({ ...values, blackMarketGift:gift }); setField('blackMarketTarget'); }))}</View>}
     {active && base === 'sharpshooter' && values.sharpshooterDeclared && button('選擇射擊目標', () => setField('sharpshooterTarget'))}
     {active && ['old_fisherman','explorer'].includes(base) && button(base === 'old_fisherman' ? '回報最近漁人方向' : '回報最近狼人方向', () => {
       const result = nearestFisher(swap(actor!),state.playerCount,state.deadPlayers,base === 'old_fisherman' ? roleAt : p => getRole(roleAt(p))?.team === 'wolf' ? 'fisher_heavy' : undefined,base === 'old_fisherman' ? state.currentNight : 1);

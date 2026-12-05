@@ -22,7 +22,7 @@ const {
   getGravediggerLowerInfo,
   getPreviousDreamwalkerTarget,
   useGameStore,
-} = require('./src/store/gameStore.ts');
+} = require('../src/store/gameStore.ts');
 
 const tests = [];
 
@@ -49,14 +49,14 @@ expectEqual(
 );
 
 expectEqual(
-  'daytime dreamwalker death carries the protected player',
+  'daytime dreamwalker death does not carry the night target',
   resolveAutomaticDeathRounds(
     [2],
     'day',
     [{ roleId: 'dreamwalker', members: [2], dreamwalkerTarget: 6 }],
     { dreamwalker: [2] },
   ),
-  [[2], [6]],
+  [[2]],
 );
 
 expectEqual(
@@ -152,7 +152,7 @@ expectEqual(
 );
 
 expectEqual(
-  'lover death can lead to dreamwalker carry in later rounds',
+  'daytime lover death does not trigger night dream carry',
   resolveAutomaticDeathRounds(
     [1],
     'day',
@@ -165,7 +165,7 @@ expectEqual(
     [1, 2],
     'single',
   ),
-  [[1], [2], [6]],
+  [[1],[2]],
 );
 
 expectEqual(

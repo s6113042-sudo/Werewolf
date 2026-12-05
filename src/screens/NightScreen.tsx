@@ -4,7 +4,7 @@ import { nightStyles as styles } from '../theme/nightStyles';
 import { getIlluminated, getCircus, getWolfKnifeTargetError } from '../game/newRoles';
 import NewRoleNightScreen from './NewRoleNightScreen';
 import { isNewRole, roleMechanic } from '../data/roles';
-﻿import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { BackHandler, View, Text, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { CommonActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -21,9 +21,14 @@ import {
   computeNightDeaths,
   getMagicSwap,
   applyMagicSwapTarget,
+  getMechWolfState,
+  getMechWolfCampCheckOverrides,
+  getMechWolfSkillForRole,
+  getExactCheckDisplayedRole,
   getEffectiveDreamwalkerTarget,
   getActiveNightRoleMembers,
   canAssignNightRolePosition,
+  isRoleWolfForCampCheck,
   getWolfNightParticipants,
   getInPlayRoleEntries,
   isSpiritWolfMimicTargetAllowed,
@@ -32,17 +37,105 @@ import {
   getNightDeathAbilityStatus,
   getActiveRoleAtPhaseStart,
   getGravediggerLowerInfo,
+  getGravediggerSingleInfo,
+  getMagicianSwappedPlayers,
+  getTricksterSwappedPlayers,
+  canBigGrayWolfPierce,
+  getBlackMarketState,
+  getLuckyNightSkill,
+  isBlackMarketTradeFailed,
+  BLACK_MARKET_GIFT_LABELS,
+  BlackMarketGift,
+  isBigGrayWolfPierceUsed,
   getTenguKillAllowance,
   computeWinResult,
   projectDeathState,
+  WinResult,
   withActorCards, isSameSkillCard, getCardSkillFlags, getCardSkillLocks, getNightStepActors, getPreviousSkillTargets, getConsecutiveInputTargets,
 } from '../store/gameStore';
 import PlayerButton, { RoleInfo } from '../components/PlayerButton';
 import HeaderMenuButton from '../components/HeaderMenuButton';
+import ConfirmModal from '../components/ConfirmModal';
+import { archiveCurrentGame } from '../store/gameHistory';
+import PhaseAmbience from '../components/PhaseAmbience';
+import PhaseTransition from '../components/PhaseTransition';
+import NarrationCard from '../components/NarrationCard';
+import { getNightNarration, NarrationStage, NIGHT_END_LINE } from '../utils/nightNarration';
 import SpecialIdentityScreen from './SpecialIdentityScreen';
 import { getIdentityConfirmations } from '../game/identityConfirmation';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Night'>;
+
+// ── 行動按鈕設定（女巫/預言家/獵人/血月/白狼王/訓熊師/守墓人/神射手/盜賊 單獨處理） ──
+interface ActionDef { key: string; label: string; maxTargets: number; color: string; }
+const ROLE_CONFIG: Record<string, { memberHint: string; actions: ActionDef[] }> = {
+  cupid:       { memberHint: '點選丘比特是誰',      actions: [{ key: 'link',         label: '💘 連結戀人（選2人）', maxTargets: 2, color: Colors.warning }] },
+  dreamwalker: { memberHint: '點選攝夢人是誰',      actions: [{ key: 'dreamprotect', label: '💤 保護',             maxTargets: 1, color: '#2196f3' }] },
+  guard:       { memberHint: '點選守衛是誰',        actions: [{ key: 'protect',      label: '🛡️ 守護',            maxTargets: 1, color: '#2196f3' }] },
+  crow:        { memberHint: '點選烏鴉是誰',        actions: [{ key: 'surround',     label: '🐦‍⬛ 環繞（次日不可被投票）', maxTargets: 1, color: '#607d8b' }] },
+  werewolf:    { memberHint: '點選本局所有狼人',    actions: [{ key: 'kill',         label: '🔪 刀人',            maxTargets: 1, color: Colors.primary }] },
+  shapeshifter:{ memberHint: '點選變形怪是誰（與狼人同時睜眼）', actions: [] },
+  wolf_king:   { memberHint: '點選狼王是誰',        actions: [] },
+  tengu:       { memberHint: '點選天狗是誰',        actions: [{ key: 'kill',         label: '⚡ 擊殺（1人）',      maxTargets: 1, color: Colors.wolf }] },
+  gargoyle:    { memberHint: '點選石像鬼是誰',      actions: [{ key: 'ambush',       label: '🗿 偷襲神職',         maxTargets: 1, color: '#795548' }] },
+  anubis:      { memberHint: '點選阿努比斯是誰',    actions: [{ key: 'scale',        label: '⚖️ 天秤（選2人）',   maxTargets: 2, color: '#ff9800' }] },
+  seer:        { memberHint: '點選預言家是誰',      actions: [] },
+  medium:      { memberHint: '點選通靈師是誰',      actions: [{ key: 'mediumcheck', label: '🪞 查驗具體身分', maxTargets: 1, color: '#7e57c2' }] },
+  witch_hunter:{ memberHint: '點選獵魔人是誰',      actions: [{ key: 'hunt',         label: '🗡️ 狩獵',            maxTargets: 1, color: Colors.village }] },
+  witch:       { memberHint: '點選女巫是誰',        actions: [] },
+  magician:    { memberHint: '點選魔術師是誰',      actions: [{ key: 'swap',         label: '🎩 互換目標（選2人）',maxTargets: 2, color: '#9c27b0' }] },
+  trickster:   { memberHint: '點選詭術師是誰',      actions: [{ key: 'trickswap',    label: '🃏 交換號碼（選2人，可空過）', maxTargets: 2, color: '#e91e63' }] },
+  white_wolf:  { memberHint: '點選白狼王是誰',      actions: [] },
+  hunter:      { memberHint: '點選獵人是誰',        actions: [] },
+  blood_moon:  { memberHint: '點選血月使徒是誰',    actions: [] },
+  bear_tamer:  { memberHint: '點選訓熊師是誰',      actions: [] },
+  gravedigger: { memberHint: '點選守墓人是誰',      actions: [] },
+  sharpshooter:{ memberHint: '點選神射手是誰',      actions: [] },
+  thief:       { memberHint: '點選盜賊是誰',        actions: [] },
+  frankenstein:{ memberHint: '點選科學怪人是誰',   actions: [] },
+  wild_child:  { memberHint: '點選野孩子是誰',      actions: [] },
+  bishop:      { memberHint: '點選主教是誰',        actions: [] },
+  idiot:       { memberHint: '點選白痴是誰',        actions: [] },
+  knight:      { memberHint: '點選騎士是誰',        actions: [] },
+  old_rogue:   { memberHint: '點選老流氓是誰',      actions: [] },
+  golden_baby: { memberHint: '點選金寶寶是誰',      actions: [] },
+  spirit_wolf: { memberHint: '選擇靈狼玩家', actions: [
+    { key: 'mimic', label: '👻 模仿出局者', maxTargets: 1, color: Colors.wolf },
+    { key: 'spiritkill', label: '🔪 靈狼刀', maxTargets: 1, color: Colors.primary },
+    { key: 'spiritcheck', label: '🔮 模仿查驗', maxTargets: 1, color: '#9c27b0' },
+    { key: 'spiritsave', label: '💊 靈狼解藥', maxTargets: 1, color: Colors.village },
+    { key: 'spiritpoison', label: '☠️ 靈狼毒藥', maxTargets: 1, color: Colors.danger },
+  ] },
+  mech_wolf: { memberHint: '選擇機械狼玩家', actions: [
+    { key: 'mechlearn', label: '🤖 學習身分（整局一次）', maxTargets: 1, color: Colors.wolf },
+    { key: 'mechcheck', label: '🔮 機械查驗', maxTargets: 1, color: '#9c27b0' },
+    { key: 'mechprotect', label: '🛡️ 機械守護', maxTargets: 1, color: Colors.village },
+    { key: 'mechpoison', label: '☠️ 機械毒藥', maxTargets: 1, color: Colors.danger },
+    { key: 'mechkill', label: '🔪 穿盾刀', maxTargets: 1, color: Colors.primary },
+  ] },
+  hidden_wolf: { memberHint: '選擇隱狼玩家', actions: [] },
+  shaman: { memberHint: '選擇薩滿玩家', actions: [{ key: 'shaman', label: '🪬 指定目標', maxTargets: 1, color: Colors.village }] },
+  slave_trader: { memberHint: '選擇奴隸販子玩家', actions: [{ key: 'enslave', label: '⛓️ 奴役', maxTargets: 1, color: Colors.warning }] },
+  big_gray_wolf: { memberHint: '選擇大灰狼玩家', actions: [
+    { key: 'graykill', label: '🐺 追刀（整局一次）', maxTargets: 1, color: Colors.primary },
+  ] },
+  fire_wolf: { memberHint: '選擇火狼玩家', actions: [
+    { key: 'burn', label: '🔥 燒成平民', maxTargets: 1, color: Colors.wolf },
+    { key: 'firekill', label: '🔪 代替狼刀', maxTargets: 1, color: Colors.primary },
+  ] },
+  blind_swordsman: { memberHint: '選擇盲人武士玩家', actions: [
+    { key: 'monkstrike', label: '🙏 依僧侶票擊殺', maxTargets: 0, color: Colors.warning },
+    { key: 'swordkill', label: '🗡️ 自行擊殺', maxTargets: 1, color: Colors.danger },
+  ] },
+  monk: { memberHint: '選擇僧侶玩家', actions: [] },
+  explorer: { memberHint: '選擇探險家玩家', actions: [] },
+  mummy: { memberHint: '選擇木乃伊玩家', actions: [] },
+  black_market: { memberHint: '點選黑市商人是誰', actions: [
+    { key: 'bmgift', label: '💰 送出禮物（選1人，可空過）', maxTargets: 1, color: Colors.warning },
+    { key: 'luckycheck', label: '🔍 幸運兒查驗（可空過）', maxTargets: 1, color: '#9c27b0' },
+    { key: 'luckypoison', label: '☠️ 幸運兒毒藥（整局一瓶，可空過）', maxTargets: 1, color: Colors.danger },
+  ] },
+};
 
 export default function NightScreen() {
   const state = useGameStore();
@@ -60,11 +153,15 @@ function NightSkillScreen() {
     gameMode, playerCount, nightOrder, currentStep, currentNight, selectedRoles, singleWinRule,
     nightActions, nightHistory, saveUsed, poisonUsed, checkedPlayers,
     roleMembersMap, deadPlayers, upperDeadPlayers, playerCardMap,
-    winResult,
+    winResult, idiotFlippedPlayers, ruleOptions, bloodMoonSealedNight,
     lastDayExileInfo, lastDayExiledRoleId, sharpshooterUsed, anubisScaledPlayers, anubisScaledCards, cupidLovers,
     goldenBabyConfig, goldenBabyPlayers, spiritWolfMimic, spiritWolfSaveUsed, spiritWolfPoisonUsed, mummySealedRoles, monkVoteTarget, monkVoteCard, fireWolfBurnedPlayers, fireWolfBurnedCards, fireWolfBurnRecords, fireWolfUsed, slaveTraderSlaves, deathRecords,
     recordAction, captureNightStepSnapshot, nextStep, prevStep, rewindNightStep, restoreDayCommitSnapshot, finishNight, resetNight, resetGameProgress, setRoleMembers, transformThief, setGoldenBabyPlayers,
   } = useGameStore();
+  const leaveRef = useRef<{ win: WinResult | null; isDone: boolean }>({ win: null, isDone: false });
+  const requestLeaveRef = useRef<() => void>(() => {});
+  const leavingRef = useRef(false);
+  const [leavePrompt, setLeavePrompt] = useState(false);
   const inPlayRoles = getInPlayRoleEntries(selectedRoles, nightActions, nightHistory);
   const isDualMode = gameMode === 'dual';
   const { width } = useWindowDimensions();
@@ -103,6 +200,14 @@ function NightSkillScreen() {
   const [thiefChosenRole, setThiefChosenRole] = useState<string | null>(null);
   const [thiefUnusedRole, setThiefUnusedRole] = useState<string | null>(null);
   const [mummySelectedRole, setMummySelectedRole] = useState<string | null>(null);
+  // ── 黑市商人 ──
+  const [blackMarketGift, setBlackMarketGift] = useState<BlackMarketGift | null>(null);
+
+  // ── 上帝台詞階段（睜眼 / 行動 / 閉眼），換角色時回到睜眼 ──
+  const [narrationStage, setNarrationStage] = useState<NarrationStage>('wake');
+  useEffect(() => { setNarrationStage('wake'); }, [currentStep]);
+  // 剛進入夜晚（第一位角色）才顯示「天黑請閉眼」轉場
+  const showNightEntry = useRef(currentStep === 0).current;
 
   const isDone = currentStep >= nightOrder.length;
   const roleId = nightOrder[currentStep];
@@ -126,8 +231,69 @@ function NightSkillScreen() {
     actionHasActiveMummy(a) &&
     a.mummySealedRole === roleId
   );
-  const roleConfig = { memberHint: role ? `點選${role.name}是誰` : '確認後繼續' };
+  const isBloodMoonSealedNight =
+    ruleOptions.bloodMoonMode === 'day_explode' &&
+    bloodMoonSealedNight === currentNight;
+  const sealedByBloodMoon = isBloodMoonSealedNight && role?.sideCategory === 'god';
+  const roleConfig = ROLE_CONFIG[roleId] ?? { memberHint: role ? `點選${role.name}是誰` : '確認後繼續', actions: [] };
   const spiritMimicReady = spiritWolfMimic !== null && currentNight >= spiritWolfMimic.availableNight;
+  const spiritAllowedActionKeys = (() => {
+    if (roleId !== 'spirit_wolf') return null;
+    if (!spiritWolfMimic) return new Set(['mimic']);
+    if (!spiritMimicReady) return new Set<string>();
+    const mimicRole = ROLES.find(r => r.id === spiritWolfMimic.roleId);
+    if (mimicRole?.team === 'wolf') return new Set(['spiritkill']);
+    if (spiritWolfMimic.roleId === 'seer') return new Set(['spiritcheck']);
+    if (spiritWolfMimic.roleId === 'witch') {
+      return new Set([
+        ...(!spiritWolfSaveUsed ? ['spiritsave'] : []),
+        ...(!spiritWolfPoisonUsed ? ['spiritpoison'] : []),
+      ]);
+    }
+    return new Set<string>();
+  })();
+  // 機械狼：依歷史夜晚推算學習狀態；學習當晚只能學習，下一晚起才能用學到的技能
+  const mechState = getMechWolfState(nightHistory, currentNight);
+  const mechAllowedActionKeys = (() => {
+    if (roleId !== 'mech_wolf') return null;
+    if (mechState.learnNight === undefined) return new Set(['mechlearn']);
+    switch (mechState.skill) {
+      case 'check_camp':
+      case 'check_exact':
+        return new Set(['mechcheck']);
+      case 'protect':
+        return new Set(['mechprotect']);
+      case 'poison':
+        return new Set(mechState.poisonUsed ? [] : ['mechpoison']);
+      case 'pierce_kill':
+        return new Set(mechState.pierceUsed ? [] : ['mechkill']);
+      default:
+        return new Set<string>();
+    }
+  })();
+  const mechLearnedRoleDef = mechState.learnedRole ? ROLES.find(r => r.id === mechState.learnedRole) : undefined;
+  const witchHunterNight1Blocked =
+    roleId === 'witch_hunter' &&
+    ruleOptions.witchHunterFromNight2 &&
+    currentNight <= 1;
+  const magicianLockedPlayers =
+    roleId === 'magician' && ruleOptions.magicianSwapOncePerPlayer
+      ? getMagicianSwappedPlayers(nightHistory, currentNight)
+      : [];
+  // 詭術師：已換過的號碼整局不可再換（只算詭術師自己的交換）
+  const tricksterLockedPlayers = roleId === 'trickster' ? getTricksterSwappedPlayers(nightHistory, currentNight) : [];
+  // 大灰狼：追刀第二夜起、整局一次
+  const bigGrayCanPierce = roleId === 'big_gray_wolf' && canBigGrayWolfPierce(nightHistory, currentNight);
+  const bigGrayPierceUsed = roleId === 'big_gray_wolf' && isBigGrayWolfPierceUsed(nightHistory, currentNight);
+  const baseAvailableRoleActions = roleId === 'fire_wolf'
+    ? roleConfig.actions.filter(action => !fireWolfUsed && action.key === 'burn')
+    : roleId === 'big_gray_wolf'
+    ? (bigGrayCanPierce ? roleConfig.actions : [])
+    : witchHunterNight1Blocked
+    ? roleConfig.actions.filter(action => action.key !== 'hunt')
+    : roleId === 'gargoyle' && ruleOptions.gargoyleMode === 'official'
+    ? [{ key: 'gargoylecheck', label: '🗿 查驗具體身分', maxTargets: 1, color: '#795548' }]
+    : roleConfig.actions;
   const maxMembers = roleId === 'golden_baby'
     ? goldenBabyConfig.max
     : inPlayRoles.find(r => r.roleId === roleId)?.count ?? (roleId === 'werewolf' ? 0 : 1);
@@ -204,7 +370,7 @@ function NightSkillScreen() {
         playerCardMap,
         upperDeadPlayers,
         deadPlayers,
-        { selectedRoles, fireWolfUsed, nightHistory, currentNight, nightActions },
+        { selectedRoles, fireWolfUsed, nightHistory, currentNight, nightActions, gargoyleMode: ruleOptions.gargoyleMode },
       )
     : [];
   const wolfNightParticipants = roleId === 'werewolf'
@@ -234,13 +400,23 @@ function NightSkillScreen() {
   ]) : { saveUsed, poisonUsed, sharpshooterUsed, fireWolfUsed, spiritWolfSaveUsed, spiritWolfPoisonUsed };
   const availableRoleActions = getNightControls(roleId, {
     night: currentNight, mimic: spiritWolfMimic, usedFlags: skillUsedFlags,
-  });
+  }).map(control => roleId === 'gargoyle' && ruleOptions.gargoyleMode === 'official' ? { ...control, key: 'gargoylecheck', label: '查驗具體身分', skill: { ...control.skill, targets: { ...control.skill.targets, selectable: 'other_players' as const } } } : control).concat(roleId === 'black_market' ? roleConfig.actions.map(control => ({ ...control, skill: { ...getRoleSkill('seer', 'seer.check')!, binding: undefined, input: { type: 'players' as const, min: 1, max: control.maxTargets }, targets: { life: 'living' as const, selectable: 'players' as const, repeat: 'allowed' as const } } })) : []).filter(action => (!mechAllowedActionKeys || mechAllowedActionKeys.has(action.key)) && (!witchHunterNight1Blocked || action.key !== 'hunt') && (roleId !== 'big_gray_wolf' || bigGrayCanPierce));
   const singleUseNightSkillUsed = hasUsedNightSkill(roleId, nightHistory, currentNight, currentSkillCard);
-  const canUseRoleSkill = skillMembers.length > 0 && !sealedByMummy && !singleUseNightSkillUsed;
+  const canUseRoleSkill = skillMembers.length > 0 && !sealedByMummy && !sealedByBloodMoon && !singleUseNightSkillUsed;
+  // ── 黑市商人／幸運兒 ──
+  const blackMarketState = getBlackMarketState(nightHistory, currentNight, false);
+  const blackMarketGiftGiven = blackMarketState.giftNight !== undefined;
+  const luckyNightSkill = roleId === 'black_market'
+    ? getLuckyNightSkill(blackMarketState, currentNight, deadPlayers)
+    : null;
+  // 商人還能送禮物：本人存活可行動、整局還沒送過
+  const blackMarketCanGive = roleId === 'black_market' && canUseRoleSkill && !blackMarketGiftGiven;
+  // 幸運兒還有技能時，這一步不能直接當成跳過
+  const blackMarketStepActive = blackMarketCanGive || luckyNightSkill !== null;
   const hasSelectedRolePosition =
     rolePositionKnown || selectedRoleMembers.length > 0 || (roleId === 'werewolf' && wolfNightParticipants.length > 0);
   const shapeshifterMembers = roleMembersMap['shapeshifter'] ?? [];
-  // 預言家查驗：依 active card 判斷（上牌存活→上牌，上牌死→下牌），野孩子視為狼
+  // 預言家查驗：依 active card 判斷（上牌存活→上牌，上牌死→下牌），野孩子視為狼；隱狼顯示好人
   const wolfCheckPlayers = (() => {
     const result = new Set<number>();
     if (isDualMode) {
@@ -249,14 +425,18 @@ function NightSkillScreen() {
         const cards = playerCardMap[num];
         if (cards) {
           const activeRole = upperDeadPlayers.includes(num) ? cards.lower : cards.upper;
-          if (isWolfCheckRole(activeRole)) result.add(num);
+          if (isRoleWolfForCampCheck(activeRole)) result.add(num);
         }
       }
     } else {
       for (const [rid, ms] of Object.entries(roleMembersMap)) {
-        if (isWolfCheckRole(rid)) {
+        if (isRoleWolfForCampCheck(rid)) {
           for (const m of (ms ?? [])) result.add(m);
         }
+      }
+      // 機械狼學習生效後，被陣營查驗時顯示所學身分的陣營（學獵人 → 好人）
+      for (const [player, isWolf] of Object.entries(getMechWolfCampCheckOverrides(nightHistory, currentNight, roleMembersMap))) {
+        if (isWolf) result.add(Number(player)); else result.delete(Number(player));
       }
     }
     return [...result];
@@ -297,6 +477,7 @@ function NightSkillScreen() {
         true,
         [],
         fireWolfBurnRecords,
+        ruleOptions.gargoyleMode,
       )
     : [];
   const sharpshooterWillDie =
@@ -309,6 +490,7 @@ function NightSkillScreen() {
     (roleId === 'hunter' || roleId === 'wolf_king') &&
     skillMembers.length > 0 &&
     !sealedByMummy &&
+    !sealedByBloodMoon &&
     witchIsInGame &&
     !witchHasActed;
   const deathAbilityStatuses = (roleId === 'hunter' || roleId === 'wolf_king')
@@ -324,6 +506,8 @@ function NightSkillScreen() {
           cupidLovers,
           gameMode,
           fireWolfBurnRecords,
+          ruleOptions.dreamwalkerDeathSealsSkills,
+          isBloodMoonSealedNight,
         ),
       }))
     : [];
@@ -353,7 +537,28 @@ function NightSkillScreen() {
       fireWolfBurnRecords,
     );
   const getSingleRoleForPlayer = getEffectiveRoleForPlayer;
-  const isGodRole = isGodRoleId;
+  // 大灰狼：得知其他存活狼人（狼隊）的號碼
+  const bigGrayWolfTeamNumbers = roleId === 'big_gray_wolf'
+    ? playerNums.filter(num => {
+        if (deadPlayers.includes(num)) return false;
+        const activeRole = getEffectiveRoleForPlayer(num);
+        return activeRole !== undefined && activeRole !== 'big_gray_wolf' && ROLES.find(r => r.id === activeRole)?.team === 'wolf';
+      })
+    : [];
+  // 隱狼：開局起得知其他存活狼人號碼（不含自己；狼隊看不到隱狼）
+  const hiddenWolfTeamNumbers = roleId === 'hidden_wolf'
+    ? playerNums.filter(num => {
+        if (deadPlayers.includes(num) || activeMembers.includes(num)) return false;
+        const activeRole = getEffectiveRoleForPlayer(num);
+        return activeRole !== undefined && activeRole !== 'hidden_wolf' && ROLES.find(r => r.id === activeRole)?.team === 'wolf';
+      })
+    : [];
+  const isGodRole = (rid: string | undefined) => {
+    if (!rid || rid === 'villager' || rid === 'wild_child' || rid === 'golden_baby') return false;
+    const def = ROLES.find(r => r.id === rid);
+    return def?.team === 'village';
+  };
+  const wolfRoleIds = new Set(ROLES.filter(r => r.team === 'wolf').map(r => r.id));
   const activeWolfPlayers = playerNums.filter(player => {
     if (deadPlayers.includes(player)) return false;
     if (gameMode === 'dual') {
@@ -365,7 +570,7 @@ function NightSkillScreen() {
   });
   const explorerResult: number | 'unknown' = (() => {
     const explorer = activeMembers[0];
-    if (!explorer || sealedByMummy) return 'unknown';
+    if (!explorer || sealedByMummy || sealedByBloodMoon) return 'unknown';
     const getLivingDistance = (from: number, to: number, direction: 'cw' | 'ccw') => {
       let distance = 0;
       let cursor = from;
@@ -437,7 +642,20 @@ function NightSkillScreen() {
     return () => subscription.remove();
   }, [handleBack]));
 
-  useHostHeader(navigation, '第 ' + currentNight + ' 晚', resetGameProgress);
+  useEffect(() => {
+    navigation.setOptions({
+      title: `第 ${currentNight} 晚`,
+      headerLeft: () => (
+        <TouchableOpacity
+          onPress={() => requestLeaveRef.current()}
+          style={{ paddingHorizontal: 4, paddingVertical: 6 }}
+        >
+          <Text style={{ color: Colors.text, fontSize: 22, fontWeight: 'bold' }}>⌂</Text>
+        </TouchableOpacity>
+      ),
+      headerRight: () => null,
+    });
+  }, [navigation, currentNight, resetGameProgress]);
   // 單身分的首夜確認角色在後續夜晚自動跳過，雙身分保留確認步驟。
   useEffect(() => {
     const savedMembers = roleId === 'golden_baby'
@@ -462,7 +680,7 @@ function NightSkillScreen() {
           playerCardMap,
           upperDeadPlayers,
           deadPlayers,
-          { selectedRoles, fireWolfUsed, nightHistory, currentNight, nightActions },
+          { selectedRoles, fireWolfUsed, nightHistory, currentNight, nightActions, gargoyleMode: ruleOptions.gargoyleMode },
         )
       : activeSavedMembers;
     const savedRoleCanAct = savedSkillMembers.length > 0;
@@ -490,6 +708,7 @@ function NightSkillScreen() {
     setThiefChosenRole(null);
     setThiefUnusedRole(null);
     setMummySelectedRole(null);
+    setBlackMarketGift(null);
 
     if (roleId === 'werewolf') {
       setActiveKey(null);
@@ -504,6 +723,13 @@ function NightSkillScreen() {
     } else {
       // 尚無活躍成員，停在角色位置選擇模式。
       setActiveKey(null);
+    }
+    if (roleId === 'black_market') {
+      const bm = getBlackMarketState(nightHistory, currentNight, false);
+      const luckySkill = getLuckyNightSkill(bm, currentNight, deadPlayers);
+      if (luckySkill === 'check') setActiveKey('luckycheck');
+      else if (luckySkill === 'poison') setActiveKey('luckypoison');
+      else if (bm.giftNight !== undefined) setActiveKey(null);
     }
   }, [currentStep]);
 
@@ -618,9 +844,33 @@ function NightSkillScreen() {
         return [...prev, num];
       });
     } else {
-      if (!canUseRoleSkill) return;
+      const luckyActionKey = activeKey === 'luckycheck' || activeKey === 'luckypoison';
+      if (!canUseRoleSkill && !(roleId === 'black_market' && luckyActionKey && luckyNightSkill !== null)) return;
       const def = availableRoleActions.find(a => a.key === activeKey);
       if (!def || def.maxTargets === 0) return;
+      // 烏鴉不可環繞自己（members 是本步驟已點選的烏鴉玩家）
+      if (roleId === 'crow' && activeKey === 'surround' && members.includes(num)) return;
+      // 攝夢人不可保護自己
+      if (roleId === 'dreamwalker' && activeKey === 'dreamprotect' && activeMembers.includes(num)) return;
+      // 獵魔人不可狩獵自己
+      if (roleId === 'witch_hunter' && activeKey === 'hunt' && activeMembers.includes(num)) return;
+      // 石像鬼（官方模式）不可查驗自己
+      if (roleId === 'gargoyle' && activeKey === 'gargoylecheck' && activeMembers.includes(num)) return;
+      // 通靈師不可查驗自己
+      if (roleId === 'medium' && activeKey === 'mediumcheck' && activeMembers.includes(num)) return;
+      // 魔術師：已換過的號碼整局不可再換
+      if (roleId === 'magician' && activeKey === 'swap' && magicianLockedPlayers.includes(num)) return;
+      // 詭術師：已換過的號碼整局不可再換
+      if (roleId === 'trickster' && activeKey === 'trickswap' && tricksterLockedPlayers.includes(num)) return;
+      // 守衛不可連續守同一人
+      if (roleId === 'guard' && activeKey === 'protect' && num === lastGuardProtect) return;
+      // 機械狼：不可學習自己；機械守護不可連續守同一人
+      if (roleId === 'mech_wolf' && activeKey === 'mechlearn' && activeMembers.includes(num)) return;
+      if (roleId === 'mech_wolf' && activeKey === 'mechprotect' && num === mechState.lastProtectTarget) return;
+      // 黑市商人不可把禮物給自己
+      if (roleId === 'black_market' && activeKey === 'bmgift' && activeMembers.includes(num)) return;
+      // 阿努比斯：已上過天平且仍存活的角色牌不可再選
+      if (roleId === 'anubis' && activeKey === 'scale' && isAnubisScaledTargetLocked(num)) return;
       const previousAction = [...nightHistory].reverse().find(record => record.nightNumber < currentNight)?.actions.find(action => isSameSkillCard(action, currentSkillCard));
       if (getSkillTargetError(def.skill, num, {
         actors: skillMembers, deadPlayers, playerCount,
@@ -635,6 +885,23 @@ function NightSkillScreen() {
         if (curr.length < effectiveMax) return { ...prev, [activeKey]: [...curr, num] };
         return { ...prev, [activeKey]: [...curr.slice(curr.length - effectiveMax + 1), num] };
       });
+    }
+  };
+
+  // 幸運兒（查驗／毒藥）的行動：魔術師交換後判定查驗結果（與預言家相同的陣營查驗）
+  const applyLuckyNightSkill = (action: NightAction) => {
+    if (luckyNightSkill === 'check') {
+      const target = actionTargets['luckycheck']?.[0];
+      if (target !== undefined) {
+        action.luckyCheckTarget = target;
+        action.luckyCheckResult = wolfCheckPlayers.includes(target) ? 'wolf' : 'good';
+      }
+    } else if (luckyNightSkill === 'poison') {
+      const target = actionTargets['luckypoison']?.[0];
+      if (target !== undefined) {
+        action.luckyPoisonTarget = target;
+        action.luckyPoisonUser = blackMarketState.luckyPlayer;
+      }
     }
   };
 
@@ -653,13 +920,16 @@ function NightSkillScreen() {
       setRoleMembers(roleId, roleMemberWriteList);
     }
     if (!canUseRoleSkill) {
-      recordAction({
+      const skippedAction: NightAction = {
         roleId,
-        members: sealedByMummy ? skillMembers : [],
+        members: (sealedByMummy || sealedByBloodMoon) ? skillMembers : [],
         processedPlayers: actingMembers,
         invalidatedByFireWolf: burnedByFireWolf,
         invalidatedPlayers: burnedByFireWolf ? skillMembersRaw.filter(isBurnedByFireWolf) : undefined,
-      });
+      };
+      // 商人已死或被封印，但幸運兒還有技能 → 仍記錄幸運兒的行動
+      if (roleId === 'black_market' && luckyNightSkill !== null) applyLuckyNightSkill(skippedAction);
+      recordAction(skippedAction);
       nextStep();
       return;
     }
@@ -676,8 +946,35 @@ function NightSkillScreen() {
         action.checkResult = autoCheckResult;
         break;
       case 'blood_moon':
-        action.bloodMoonActivated = bloodMoonActivated;
+        if (ruleOptions.bloodMoonMode === 'night_delay') {
+          action.bloodMoonActivated = bloodMoonActivated;
+        }
         break;
+      case 'gargoyle':
+        if (ruleOptions.gargoyleMode === 'official') {
+          const target = actionTargets['gargoylecheck']?.[0];
+          if (target !== undefined) {
+            const effectiveTarget = applyMagicSwapTarget(target, currentMagicSwap);
+            action.gargoyleCheckTarget = target;
+            action.gargoyleCheckRole = effectiveTarget !== undefined
+              ? getExactCheckDisplayedRole(effectiveTarget, getEffectiveRoleForPlayer(effectiveTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
+              : undefined;
+          }
+        } else {
+          action.gargoyleTarget = actionTargets['ambush']?.[0];
+        }
+        break;
+      case 'medium': {
+        const target = actionTargets['mediumcheck']?.[0];
+        if (target !== undefined) {
+          const effectiveTarget = applyMagicSwapTarget(target, currentMagicSwap);
+          action.mediumCheckTarget = target;
+          action.mediumCheckRole = effectiveTarget !== undefined
+            ? getExactCheckDisplayedRole(effectiveTarget, getEffectiveRoleForPlayer(effectiveTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
+            : undefined;
+        }
+        break;
+      }
       case 'bear_tamer':
         // bearTamerResult 由 finishNight 自動計算，此處不手動設定
         break;
@@ -707,14 +1004,64 @@ function NightSkillScreen() {
         break;
       case 'spirit_wolf':
         if (action.spiritWolfCheckTarget !== undefined) {
-          action.spiritWolfCheckRole = getEffectiveRoleForPlayer(action.spiritWolfCheckTarget);
+          action.spiritWolfCheckRole = getExactCheckDisplayedRole(
+            action.spiritWolfCheckTarget,
+            getEffectiveRoleForPlayer(action.spiritWolfCheckTarget),
+            nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers,
+          );
         }
         action.spiritWolfMimicRole = spiritWolfMimic?.availableNight !== undefined && spiritWolfMimic.availableNight <= currentNight
           ? spiritWolfMimic.roleId
           : undefined;
         break;
+      case 'mech_wolf': {
+        const learnTarget = actionTargets['mechlearn']?.[0];
+        if (learnTarget !== undefined && mechState.learnNight === undefined) {
+          const effectiveLearnTarget = applyMagicSwapTarget(learnTarget, currentMagicSwap) ?? learnTarget;
+          action.mechWolfLearnTarget = learnTarget;
+          action.mechWolfLearnRole = getEffectiveRoleForPlayer(effectiveLearnTarget) ?? 'villager';
+        }
+        action.mechWolfActiveRole = mechState.activeRole;
+        const checkTarget = actionTargets['mechcheck']?.[0];
+        if (checkTarget !== undefined) {
+          const effectiveCheckTarget = applyMagicSwapTarget(checkTarget, currentMagicSwap) ?? checkTarget;
+          action.mechWolfCheckTarget = checkTarget;
+          if (mechState.skill === 'check_exact') {
+            action.mechWolfCheckRole = getExactCheckDisplayedRole(effectiveCheckTarget, getEffectiveRoleForPlayer(effectiveCheckTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers);
+          } else {
+            action.mechWolfCheckResult = wolfCheckPlayers.includes(effectiveCheckTarget) ? 'wolf' : 'good';
+          }
+        }
+        action.mechWolfProtectTarget = actionTargets['mechprotect']?.[0];
+        if (action.mechWolfProtectTarget !== undefined) {
+          action.mechWolfReflectPoison = ruleOptions.mechWolfGuardPoisonMode === 'reflect';
+        }
+        action.mechWolfPoisonTarget = actionTargets['mechpoison']?.[0];
+        action.mechWolfKillTarget = actionTargets['mechkill']?.[0];
+        break;
+      }
       case 'fire_wolf':
         break;
+      case 'big_gray_wolf':
+        action.bigGrayWolfKillTarget = bigGrayCanPierce ? actionTargets['graykill']?.[0] : undefined;
+        break;
+      case 'black_market': {
+        const giftTarget = blackMarketCanGive && blackMarketGift !== null ? actionTargets['bmgift']?.[0] : undefined;
+        if (giftTarget !== undefined && blackMarketGift !== null && !skillMembers.includes(giftTarget)) {
+          action.blackMarketGift = blackMarketGift;
+          action.blackMarketTarget = giftTarget;
+          action.blackMarketTradeFailed = isBlackMarketTradeFailed(
+            giftTarget,
+            gameMode,
+            roleMembersMap,
+            playerCardMap,
+            upperDeadPlayers,
+            fireWolfBurnRecords,
+          );
+        }
+        applyLuckyNightSkill(action);
+        break;
+      }
       case 'blind_swordsman':
         action.blindSwordsmanMode = activeKey === 'monkstrike' ? 'monk_vote' : activeKey === 'swordkill' ? 'kill' : undefined;
         action.blindSwordsmanTarget =
@@ -728,6 +1075,18 @@ function NightSkillScreen() {
         break;
       }
       default:
+        action.killTarget        = actionTargets['kill']?.[0];
+        action.protectTarget     = actionTargets['protect']?.[0];
+        action.dreamwalkerTarget = actionTargets['dreamprotect']?.[0];
+        action.surroundTarget    = actionTargets['surround']?.[0];
+        action.gargoyleTarget    = actionTargets['ambush']?.[0];
+        action.witchHunterTarget = actionTargets['hunt']?.[0];
+        if ((actionTargets['link'] ?? []).length === 2) action.linkTargets = actionTargets['link'];
+        if ((actionTargets['scale'] ?? []).length === 2) action.anubisTargets = actionTargets['scale'] as [number, number];
+        if (roleId === 'magician' && (actionTargets['swap'] ?? []).length === 2)
+          action.magicianSwap = actionTargets['swap'] as [number, number];
+        if (roleId === 'trickster' && (actionTargets['trickswap'] ?? []).length === 2)
+          action.tricksterSwap = actionTargets['trickswap'] as [number, number];
         break;
     }
     if (!recordAction(action)) { setSelectionError('輸入未通過檢查，請重新確認技能目標。'); return; }
@@ -798,6 +1157,18 @@ function NightSkillScreen() {
     // 烏鴉不可選自己 → 灰暗禁止
     if (roleId === 'crow' && activeKey === 'surround' && skillMembers.includes(num))
       return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
+    // 攝夢人不可選自己 → 灰暗禁止
+    if (roleId === 'dreamwalker' && activeKey === 'dreamprotect' && activeMembers.includes(num))
+      return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
+    // 獵魔人不可選自己 → 灰暗禁止
+    if (roleId === 'witch_hunter' && activeKey === 'hunt' && activeMembers.includes(num))
+      return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
+    // 魔術師：已換過號碼 → 灰暗禁止
+    if (roleId === 'magician' && activeKey === 'swap' && magicianLockedPlayers.includes(num))
+      return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
+    // 詭術師：已換過號碼 → 灰暗禁止
+    if (roleId === 'trickster' && activeKey === 'trickswap' && tricksterLockedPlayers.includes(num))
+      return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
     // 阿努比斯：已上過天平且仍存活的角色牌禁止再選 → 灰暗禁止
     if (roleId === 'anubis' && activeKey === 'scale' && isAnubisScaledTargetLocked(num))
       return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
@@ -843,6 +1214,7 @@ function NightSkillScreen() {
         if (key === 'link')         return idx === 0 ? '①' : '②';
         if (key === 'surround')     return '繞';
         if (key === 'ambush')       return '襲';
+        if (key === 'gargoylecheck') return '查';
         if (key === 'hunt')         return '獵';
         if (key === 'scale')        return idx === 0 ? '❶' : '❷';
         if (key === 'swap')         return idx === 0 ? 'A' : 'B';
@@ -875,6 +1247,7 @@ function NightSkillScreen() {
   const getModeLabel = () => {
     if (roleId === 'werewolf') return activeKey === 'kill' ? '點選擊殺目標' : '點選號碼登記狼人，再點一次取消';
     if (!hasSelectedRolePosition) return '請先選擇至少一名角色位置';
+    if (sealedByBloodMoon) return '🌑 血月封印';
     if (sealedByMummy) return '被封印';
     if (burnedByFireWolf) return '被燒成民了';
     if (rolePositionKnown && !canUseRoleSkill) return '場上無活躍角色，請手動跳過';
@@ -899,23 +1272,28 @@ function NightSkillScreen() {
       }
       return roleConfig.memberHint;
     }
-    if (roleId === 'blood_moon')   return bloodMoonActivated ? '🌑 技能已發動' : '選擇是否發動技能';
+    if (roleId === 'blood_moon') {
+      if (ruleOptions.bloodMoonMode === 'day_explode') {
+        return '🌑 官方規則：白天自爆發動，確認位置後繼續';
+      }
+      return bloodMoonActivated ? '🌑 技能已發動' : '選擇是否發動技能';
+    }
     if (roleId === 'bear_tamer')   return bearTamerResult === 'growl' ? '🐻 熊叫了！' : bearTamerResult === 'silent' ? '🔕 熊沒有叫' : '主持人確認鄰座結果後記錄';
-    if (roleId === 'gravedigger')  return '🪦 向守墓人告知下牌資訊';
+    if (roleId === 'gravedigger')  return isDualMode ? '🪦 向守墓人告知下牌資訊' : '🪦 向守墓人告知昨日放逐陣營';
     if (roleId === 'sharpshooter') return sharpshooterDeclared ? '🎯 技能已發動' : '選擇是否發動技能';
     if (roleId === 'thief') {
       const r = ROLES.find(x => x.id === thiefChosenRole);
-      return r ? `已選：${r.emoji} ${r.name}` : '選擇盜賊拿走的腳色牌';
+      return r ? `已選：${r.emoji} ${r.name}` : '選擇盜賊拿走的角色牌';
     }
     if (activeKey === null) return roleConfig.memberHint;
     const def = availableRoleActions.find(a => a.key === activeKey);
     return def ? `↑ 點選${def.label.replace(/^.+?\s/, '')}目標` : roleConfig.memberHint;
   };
 
-  // ── 守墓人：昨日放逐的下牌資訊 ──
+  // ── 守墓人：昨日放逐資訊 ──
   const gravediggerInfo = isDualMode
     ? getGravediggerLowerInfo(lastDayExileInfo, playerCardMap, deadPlayers)
-    : null;
+    : getGravediggerSingleInfo(lastDayExileInfo, lastDayExiledRoleId, roleMembersMap);
   const previewNightDeaths = isDone
     ? computeNightDeaths(
         nightActions,
@@ -928,6 +1306,7 @@ function NightSkillScreen() {
         true,
         slaveTraderSlaves,
         fireWolfBurnRecords,
+        ruleOptions.gargoyleMode,
       )
     : [];
   const previewNightDeathState = projectDeathState(
@@ -949,17 +1328,77 @@ function NightSkillScreen() {
         goldenBabyPlayers,
         fireWolfBurnedPlayers,
         resolutionPhase: 'night',
+        idiotFlippedPlayers,
+        idiotFlippedCountsAsGod: ruleOptions.idiotFlippedCountsAsGod,
       })
     : null;
   const displayedWinResult = previewNightWinResult ?? winResult;
+  leaveRef.current = { win: displayedWinResult, isDone };
+
   const goHome = () => navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Home' }] }));
+  const leaveToHome = () => {
+    resetGameProgress();
+    useGameStore.setState({ nightOrder: [] });
+    goHome();
+  };
+  const archiveDisplayedWin = async () => {
+    const win = leaveRef.current.win;
+    if (!win) return;
+    const shouldCommitNight = leaveRef.current.isDone && !useGameStore.getState().winResult;
+    if (shouldCommitNight) finishNight();
+    await archiveCurrentGame({
+      outcome: 'win',
+      winner: win.winner,
+      winReason: win.reason,
+    });
+    if (shouldCommitNight) resetNight();
+  };
+  const runLeave = (task: () => Promise<void> | void) => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    void Promise.resolve(task()).catch(() => {
+      leavingRef.current = false;
+    });
+  };
+  requestLeaveRef.current = () => {
+    if (leaveRef.current.win) {
+      runLeave(async () => {
+        await archiveDisplayedWin();
+        leaveToHome();
+      });
+      return;
+    }
+    setLeavePrompt(true);
+  };
+  const leaveModal = (
+    <ConfirmModal
+      visible={leavePrompt}
+      title="離開本局？"
+      message="這局還沒有分出勝負。要先存進歷史對局嗎？"
+      confirmLabel="儲存並離開"
+      secondaryLabel="不儲存"
+      onCancel={() => setLeavePrompt(false)}
+      onSecondary={() => {
+        setLeavePrompt(false);
+        leaveToHome();
+      }}
+      onConfirm={() => {
+        setLeavePrompt(false);
+        runLeave(async () => {
+          await archiveCurrentGame({ outcome: 'abandoned' });
+          leaveToHome();
+        });
+      }}
+    />
+  );
 
   // ── 完成夜晚畫面 ──
   if (isDone) {
     return (
       <View style={styles.doneContainer}>
         <Text style={styles.doneEmoji}>🌙</Text>
-        <Text style={styles.doneTitle}>夜晚行動完成</Text>
+        <Text style={[styles.doneTitle, displayedWinResult && { marginBottom: 40 }]}>夜晚行動完成</Text>
+        {!displayedWinResult && <Text style={styles.noActionText}>🎙️ {NIGHT_END_LINE}</Text>}
         {displayedWinResult && (
           <View style={[
             styles.winCard,
@@ -978,11 +1417,10 @@ function NightSkillScreen() {
           style={styles.doneBtn}
           onPress={() => {
             if (displayedWinResult) {
-              if (previewNightWinResult) {
-                finishNight();
-                resetNight();
-              }
-              goHome();
+              runLeave(async () => {
+                await archiveDisplayedWin();
+                goHome();
+              });
               return;
             }
             finishNight();
@@ -991,16 +1429,33 @@ function NightSkillScreen() {
         >
           <Text style={styles.doneBtnText}>{displayedWinResult ? '遊戲已結束，回首頁' : '☀️ 進入白天 →'}</Text>
         </TouchableOpacity>
+        {leaveModal}
       </View>
     );
   }
 
-  if (!role) return null;
+  if (!role) return leaveModal;
 
   const progress = (currentStep / nightOrder.length) * 100;
   const isLastStep = currentStep === nightOrder.length - 1;
   const seerCheckTarget = actionTargets['check']?.[0];
   const effectiveSeerCheckTarget = applyMagicSwapTarget(seerCheckTarget, currentMagicSwap);
+  const gargoyleCheckTarget = actionTargets['gargoylecheck']?.[0];
+  const effectiveGargoyleCheckTarget = applyMagicSwapTarget(gargoyleCheckTarget, currentMagicSwap);
+  const gargoyleCheckRoleId = effectiveGargoyleCheckTarget !== undefined
+    ? getExactCheckDisplayedRole(effectiveGargoyleCheckTarget, getEffectiveRoleForPlayer(effectiveGargoyleCheckTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
+    : undefined;
+  const gargoyleCheckRoleDef = gargoyleCheckRoleId
+    ? ROLES.find(r => r.id === gargoyleCheckRoleId)
+    : undefined;
+  const mediumCheckTarget = actionTargets['mediumcheck']?.[0];
+  const effectiveMediumCheckTarget = applyMagicSwapTarget(mediumCheckTarget, currentMagicSwap);
+  const mediumCheckRoleId = effectiveMediumCheckTarget !== undefined
+    ? getExactCheckDisplayedRole(effectiveMediumCheckTarget, getEffectiveRoleForPlayer(effectiveMediumCheckTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
+    : undefined;
+  const mediumCheckRoleDef = mediumCheckRoleId
+    ? ROLES.find(r => r.id === mediumCheckRoleId)
+    : undefined;
   // 自動判斷查驗結果（需要狼人成員已記錄）
   const autoCheckResult: 'wolf' | 'good' | undefined =
     effectiveSeerCheckTarget !== undefined
@@ -1040,6 +1495,28 @@ function NightSkillScreen() {
   const goldenBabyCountInvalid =
     roleId === 'golden_baby' &&
     (selectedRoleMembers.length < goldenBabyConfig.min || selectedRoleMembers.length > goldenBabyConfig.max);
+  const narration = getNightNarration(roleId, {
+    isFirstStep: currentStep === 0,
+    skillUnavailable: !canUseRoleSkill && !(roleId === 'black_market' && luckyNightSkill !== null) && (sealedByMummy || sealedByBloodMoon || burnedByFireWolf || hasSelectedRolePosition),
+    wolfKillTarget,
+    saveUsed,
+    poisonUsed,
+    witchSelfSaveBlocked,
+    seerTarget: seerCheckTarget,
+    seerResult: autoCheckResult,
+    gargoyleMode: ruleOptions.gargoyleMode,
+    gargoyleTarget: gargoyleCheckTarget,
+    gargoyleRoleName: gargoyleCheckRoleDef?.name,
+    mediumTarget: mediumCheckTarget,
+    mediumRoleName: mediumCheckRoleDef?.name,
+    witchHunterBlocked: witchHunterNight1Blocked,
+    magicianSwapOnce: ruleOptions.magicianSwapOncePerPlayer,
+    deathAbilityStatuses,
+    deathAbilityPending: deathAbilityStatusPending,
+    mechWolfGun: roleId === 'mech_wolf' && getMechWolfSkillForRole(mechState.activeRole) === 'gun',
+    gravediggerInfo,
+    hasLastExile: lastDayExileInfo !== null && lastDayExileInfo !== undefined,
+  });
 
   return <NightPage progress={progress} banner={<>      {displayedWinResult && (
         <View style={[
@@ -1065,7 +1542,7 @@ function NightSkillScreen() {
             <Text style={styles.modeLabel}>{getModeLabel()}</Text>
           </View>
           <HeaderMenuButton onBack={handleBack} />
-          <Text style={styles.stepBadge}>{currentStep + 1}/{nightOrder.length}</Text>
+          <Text style={styles.stepBadge}>🌙 {currentStep + 1}/{nightOrder.length}</Text>
         </View>
 
 </>} players={<>        <View style={styles.grid}>
@@ -1089,6 +1566,28 @@ function NightSkillScreen() {
                 upperDeadPlayers,
                 deadPlayers,
               );
+            const dreamwalkerSelfDisabled =
+              roleId === 'dreamwalker' &&
+              activeKey === 'dreamprotect' &&
+              activeMembers.includes(num);
+            const witchHunterSelfDisabled =
+              roleId === 'witch_hunter' &&
+              activeKey === 'hunt' &&
+              activeMembers.includes(num);
+            const gargoyleSelfDisabled =
+              roleId === 'gargoyle' &&
+              activeKey === 'gargoylecheck' &&
+              activeMembers.includes(num);
+            const magicianSwappedDisabled =
+              roleId === 'magician' &&
+              activeKey === 'swap' &&
+              magicianLockedPlayers.includes(num);
+            const tricksterSwappedDisabled =
+              roleId === 'trickster' &&
+              activeKey === 'trickswap' &&
+              tricksterLockedPlayers.includes(num);
+            const blackMarketSelfDisabled =
+              roleId === 'black_market' && activeKey === 'bmgift' && activeMembers.includes(num);
             const knownRoleMarker =
               !isDualMode &&
               knownRoleMembers.includes(num) &&
@@ -1112,7 +1611,7 @@ function NightSkillScreen() {
                 upperRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'upper') ? Colors.danger : undefined}
                 lowerRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'lower') ? Colors.danger : undefined}
                 upperDead={isDualMode && upperDeadPlayers.includes(num)}
-                disabled={positionUnavailable || (roleId === 'spirit_wolf' && activeKey === 'mimic' && !isSpiritWolfMimicTargetAllowed(num, deadPlayers, deathRecords, roleMembersMap))}
+                disabled={positionUnavailable || dreamwalkerSelfDisabled || witchHunterSelfDisabled || gargoyleSelfDisabled || magicianSwappedDisabled || tricksterSwappedDisabled || blackMarketSelfDisabled || (roleId === 'spirit_wolf' && activeKey === 'mimic' && !isSpiritWolfMimicTargetAllowed(num, deadPlayers, deathRecords, roleMembersMap))}
                 onPress={() => togglePlayer(num)}
               />
             );
@@ -1133,13 +1632,20 @@ function NightSkillScreen() {
         </TouchableOpacity></>}>
         {(roleId === 'werewolf' || role?.team === 'wolf') && selectedRoles.some(r => roleMechanic(r.roleId) === 'sun_knight') && <Text style={styles.noActionText}>當晚照耀的實際玩家：{getIlluminated(nightActions).join('、') || '無'}</Text>}
         {roleId === 'werewolf' && selectedRoles.some(r => roleMechanic(r.roleId) === 'clown') && <Text style={styles.noActionText}>馬戲團：{getCircus(nightActions).join('、') || '無人，自由刀'}{getCircus(nightActions).length > 0 ? '（狼刀僅限團內成員）' : ''}</Text>}
-        {!canUseRoleSkill && (
-          <View style={[styles.infoCard, { borderColor: sealedByMummy || burnedByFireWolf ? Colors.warning : Colors.textMuted }]}>
-            <Text style={[styles.infoCardTitle, { color: sealedByMummy || burnedByFireWolf ? Colors.warning : Colors.textMuted }]}>
-              {sealedByMummy ? '🪦 被封印' : burnedByFireWolf ? '🔥 被燒成民了' : singleUseNightSkillUsed ? '⏭️ 技能已使用' : hasSelectedRolePosition ? '⏭️ 場上無活躍角色' : '📍 尚未確認角色位置'}
+        <NarrationCard
+          stage={narrationStage}
+          lines={narration.stages[narrationStage]}
+          onAdvance={() => setNarrationStage(p => (p === 'wake' ? 'action' : 'close'))}
+        />
+        {!canUseRoleSkill && !(roleId === 'black_market' && luckyNightSkill !== null) && (
+          <View style={[styles.infoCard, { borderColor: sealedByMummy || sealedByBloodMoon || burnedByFireWolf ? Colors.warning : Colors.textMuted }]}>
+            <Text style={[styles.infoCardTitle, { color: sealedByMummy || sealedByBloodMoon || burnedByFireWolf ? Colors.warning : Colors.textMuted }]}>
+              {sealedByBloodMoon ? '🌑 血月封印' : sealedByMummy ? '🪦 被封印' : burnedByFireWolf ? '🔥 被燒成民了' : hasSelectedRolePosition ? '⏭️ 場上無活躍角色' : '📍 尚未確認角色位置'}
             </Text>
             <Text style={styles.infoCardBody}>
-              {sealedByMummy
+              {sealedByBloodMoon
+                ? '血月使徒自爆，今晚神職技能失效'
+                : sealedByMummy
                 ? '被木乃伊封印'
                 : burnedByFireWolf
                 ? '火狼已將這張神職牌燒成平民，本晚技能失效'
@@ -1239,8 +1745,20 @@ function NightSkillScreen() {
                 if (status === 'sealed') {
                   return (
                     <View key={player} style={[styles.infoCard, { borderColor: Colors.textMuted }]}>
-                      <Text style={[styles.infoCardTitle, { color: Colors.textMuted }]}>木乃伊封印：{player}號不可發動</Text>
-                      <Text style={styles.infoCardBody}>{isHunter ? '獵人不可開槍' : '狼王不可帶人'}</Text>
+                      <Text style={[styles.infoCardTitle, { color: Colors.textMuted }]}>
+                        {sealedByBloodMoon
+                          ? `🌑 血月封印：${player}號不可發動`
+                          : sealedByMummy
+                          ? `木乃伊封印：${player}號不可發動`
+                          : `💤 攝夢封印：${player}號不可發動`}
+                      </Text>
+                      <Text style={styles.infoCardBody}>
+                        {sealedByBloodMoon
+                          ? '血月使徒自爆，今晚神職技能失效'
+                          : sealedByMummy
+                          ? (isHunter ? '獵人不可開槍' : '狼王不可帶人')
+                          : '因攝夢死亡，不能發動技能'}
+                      </Text>
                     </View>
                   );
                 }
@@ -1257,21 +1775,28 @@ function NightSkillScreen() {
 
         {/* 血月使徒專用 */}
         {canUseRoleSkill && roleId === 'blood_moon' && (
-          <View style={styles.actionRow}>
-            <TouchableOpacity
-              style={[styles.actionBtn, { borderColor: Colors.wolf }, bloodMoonActivated && { backgroundColor: Colors.wolf + '30' }]}
-              onPress={() => setBloodMoonActivated(true)}
-            >
-              <Text style={[styles.actionBtnText, { color: Colors.wolf }]}>🌑 發動技能</Text>
-              <Text style={styles.actionSubText}>隔日宣布平安夜，技能延後</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.actionBtn, { borderColor: Colors.textDim }, !bloodMoonActivated && { backgroundColor: Colors.textDim + '20' }]}
-              onPress={() => setBloodMoonActivated(false)}
-            >
-              <Text style={[styles.actionBtnText, { color: Colors.textDim }]}>⏭️ 跳過</Text>
-            </TouchableOpacity>
-          </View>
+          ruleOptions.bloodMoonMode === 'day_explode' ? (
+            <View style={[styles.infoCard, { borderColor: Colors.wolf }]}>
+              <Text style={[styles.infoCardTitle, { color: Colors.wolf }]}>🌑 官方規則</Text>
+              <Text style={styles.infoCardBody}>官方規則：血月使徒於白天自爆發動，自爆後當晚所有神職技能封印</Text>
+            </View>
+          ) : (
+            <View style={styles.actionRow}>
+              <TouchableOpacity
+                style={[styles.actionBtn, { borderColor: Colors.wolf }, bloodMoonActivated && { backgroundColor: Colors.wolf + '30' }]}
+                onPress={() => setBloodMoonActivated(true)}
+              >
+                <Text style={[styles.actionBtnText, { color: Colors.wolf }]}>🌑 發動技能</Text>
+                <Text style={styles.actionSubText}>隔日宣布平安夜，技能延後</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.actionBtn, { borderColor: Colors.textDim }, !bloodMoonActivated && { backgroundColor: Colors.textDim + '20' }]}
+                onPress={() => setBloodMoonActivated(false)}
+              >
+                <Text style={[styles.actionBtnText, { color: Colors.textDim }]}>⏭️ 跳過</Text>
+              </TouchableOpacity>
+            </View>
+          )
         )}
 
         {/* 訓熊師專用 */}
@@ -1285,9 +1810,7 @@ function NightSkillScreen() {
         {/* 守墓人專用 */}
         {canUseRoleSkill && roleId === 'gravedigger' && (
           <>
-            {!isDualMode ? (
-              <Text style={styles.noActionText}>此技能僅在雙身分模式生效</Text>
-            ) : !lastDayExileInfo ? (
+            {!lastDayExileInfo ? (
               <Text style={styles.noActionText}>第一晚無資訊（昨日無放逐）</Text>
             ) : gravediggerInfo === null ? (
               <View style={[styles.infoCard, { borderColor: Colors.textDim }]}>
@@ -1300,7 +1823,9 @@ function NightSkillScreen() {
                   {gravediggerInfo.isWolf ? '🐺 狼人陣營' : '✅ 好人陣營'}
                 </Text>
                 <Text style={styles.infoCardBody}>
-                  {lastDayExileInfo.player}號被票逐上牌；只公布下牌陣營，不公布角色
+                  {isDualMode
+                    ? `${lastDayExileInfo.player}號被票逐上牌；只公布下牌陣營，不公布角色`
+                    : `${lastDayExileInfo.player}號昨日被票逐；只公布陣營，不公布角色`}
                 </Text>
               </View>
             )}
@@ -1386,7 +1911,7 @@ function NightSkillScreen() {
             <Text style={styles.infoCardBody}>
               {actionTargets['spiritcheck'][0]}號：
               {ROLES.find(r => r.id === (
-                getEffectiveRoleForPlayer(actionTargets['spiritcheck'][0])
+                getExactCheckDisplayedRole(actionTargets['spiritcheck'][0], getEffectiveRoleForPlayer(actionTargets['spiritcheck'][0]), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
               ))?.name ?? '未知'}
             </Text>
           </View>
@@ -1463,10 +1988,104 @@ function NightSkillScreen() {
           </>
         )}
 
+        {/* 黑市商人／幸運兒 */}
+        {roleId === 'black_market' && (
+          <>
+            {blackMarketGiftGiven && (
+              <View style={[styles.infoCard, { borderColor: blackMarketState.failed ? Colors.danger : Colors.village }]}>
+                <Text style={[styles.infoCardTitle, { color: blackMarketState.failed ? Colors.danger : Colors.village }]}>
+                  💰 第 {blackMarketState.giftNight} 晚已送出「{blackMarketState.gift ? BLACK_MARKET_GIFT_LABELS[blackMarketState.gift] : ''}」給 {blackMarketState.luckyPlayer}號
+                  {blackMarketState.failed ? '（交易失敗：對方是狼人）' : '（幸運兒）'}
+                </Text>
+                {!blackMarketState.failed && blackMarketState.gift === 'gun' && (
+                  <Text style={styles.infoCardBody}>幸運兒持有獵槍：死亡時可開槍，被毒殺則不能開槍。</Text>
+                )}
+                {!blackMarketState.failed && blackMarketState.gift === 'poison' && blackMarketState.luckyPoisonUsedBefore && (
+                  <Text style={styles.infoCardBody}>幸運兒的毒藥已用掉。</Text>
+                )}
+                {!blackMarketState.failed && luckyNightSkill === null && blackMarketState.luckyPlayer !== undefined && deadPlayers.includes(blackMarketState.luckyPlayer) && (
+                  <Text style={styles.infoCardBody}>幸運兒已出局。</Text>
+                )}
+              </View>
+            )}
+            {blackMarketCanGive && (
+              <>
+                <Text style={styles.noActionText}>整局一次：選擇一種禮物，再點選一名玩家（不能給自己；可以先不送）</Text>
+                <View style={styles.actionRow}>
+                  {(['check', 'poison', 'gun'] as BlackMarketGift[]).map(gift => (
+                    <TouchableOpacity
+                      key={gift}
+                      style={[styles.actionBtn, { borderColor: Colors.warning }, blackMarketGift === gift && { backgroundColor: Colors.warning + '30' }]}
+                      onPress={() => {
+                        setBlackMarketGift(p => p === gift ? null : gift);
+                        setActiveKey('bmgift');
+                      }}
+                    >
+                      <Text style={[styles.actionBtnText, { color: Colors.warning }]}>
+                        {gift === 'check' ? '🔍 查驗' : gift === 'poison' ? '☠️ 毒藥' : '🔫 獵槍'}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                {blackMarketGift !== null && (
+                  <View style={[styles.infoCard, { borderColor: Colors.warning }]}>
+                    <Text style={styles.infoCardBody}>
+                      禮物：{BLACK_MARKET_GIFT_LABELS[blackMarketGift]}
+                      {(actionTargets['bmgift']?.[0] !== undefined) ? `　對象：${actionTargets['bmgift'][0]}號` : '　請點選要送的玩家'}
+                    </Text>
+                    <Text style={styles.infoCardBody}>
+                      {blackMarketGift === 'gun' ? '獵槍：當天白天就可以用（被毒殺不能開槍）。' : '下一晚起才能用，可以空過。'}
+                    </Text>
+                  </View>
+                )}
+              </>
+            )}
+            {!blackMarketGiftGiven && !blackMarketCanGive && (
+              <View style={[styles.infoCard, { borderColor: Colors.textMuted }]}>
+                <Text style={styles.infoCardBody}>黑市商人本晚不能送禮物，而且還沒送出過禮物。</Text>
+              </View>
+            )}
+            {luckyNightSkill !== null && (
+              <>
+                <View style={styles.actionRow}>
+                  <TouchableOpacity
+                    style={[styles.actionBtn, { borderColor: luckyNightSkill === 'check' ? '#9c27b0' : Colors.danger }, activeKey === (luckyNightSkill === 'check' ? 'luckycheck' : 'luckypoison') && { backgroundColor: (luckyNightSkill === 'check' ? '#9c27b0' : Colors.danger) + '30' }]}
+                    onPress={() => {
+                      const key = luckyNightSkill === 'check' ? 'luckycheck' : 'luckypoison';
+                      setActiveKey(p => p === key ? null : key);
+                    }}
+                  >
+                    <Text style={[styles.actionBtnText, { color: luckyNightSkill === 'check' ? '#9c27b0' : Colors.danger }]}>
+                      {luckyNightSkill === 'check' ? `🔍 ${blackMarketState.luckyPlayer}號幸運兒查驗（可空過）` : `☠️ ${blackMarketState.luckyPlayer}號幸運兒毒藥（整局一瓶，可空過）`}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                {luckyNightSkill === 'check' && actionTargets['luckycheck']?.[0] !== undefined && (() => {
+                  const target = actionTargets['luckycheck'][0];
+                  const isWolf = wolfCheckPlayers.includes(target);
+                  return (
+                    <View style={[styles.checkResultCard, { borderColor: isWolf ? Colors.wolf : Colors.village }]}>
+                      <Text style={[styles.checkResultText, { color: isWolf ? Colors.wolf : Colors.village }]}>
+                        幸運兒查驗結果：{target}號 → {isWolf ? '狼人陣營 🐺' : '好人陣營 ✅'}
+                      </Text>
+                    </View>
+                  );
+                })()}
+                {luckyNightSkill === 'poison' && actionTargets['luckypoison']?.[0] !== undefined && (
+                  <View style={styles.infoCard}>
+                    <Text style={styles.infoCardBody}>幸運兒毒殺：{actionTargets['luckypoison'][0]}號</Text>
+                  </View>
+                )}
+              </>
+            )}
+          </>
+        )}
+
         {/* 通用行動按鈕（排除已有特殊 UI 的腳色） */}
         {(canUseRoleSkill || roleId === 'werewolf') && roleId !== 'witch' && roleId !== 'seer' && roleId !== 'hunter' && roleId !== 'wolf_king' &&
          roleId !== 'blood_moon' && roleId !== 'bear_tamer' && roleId !== 'gravedigger' &&
-         roleId !== 'sharpshooter' && roleId !== 'thief' && roleId !== 'explorer' && roleId !== 'mummy' && (
+         roleId !== 'sharpshooter' && roleId !== 'thief' && roleId !== 'explorer' && roleId !== 'mummy' &&
+         roleId !== 'black_market' && (
           <>
             {availableRoleActions.length > 0 && skillMembers.length === 0 && (
               <View style={[styles.infoCard, { borderColor: Colors.textMuted }]}>
@@ -1519,6 +2138,41 @@ function NightSkillScreen() {
                       {roleId === 'crow' && def.key === 'surround' && (
                         <Text style={styles.actionSubText}>⛔ 烏鴉不可選自己</Text>
                       )}
+                      {roleId === 'dreamwalker' && def.key === 'dreamprotect' && (
+                        <Text style={styles.actionSubText}>⛔ 攝夢人不可選自己</Text>
+                      )}
+                      {roleId === 'witch_hunter' && def.key === 'hunt' && (
+                        <Text style={styles.actionSubText}>⛔ 獵魔人不可選自己</Text>
+                      )}
+                      {roleId === 'gargoyle' && def.key === 'gargoylecheck' && (
+                        <Text style={styles.actionSubText}>⛔ 石像鬼不可查驗自己</Text>
+                      )}
+                      {roleId === 'mech_wolf' && def.key === 'mechlearn' && (
+                        <Text style={styles.actionSubText}>⛔ 不可學習自己；學到的技能下一晚起生效</Text>
+                      )}
+                      {roleId === 'mech_wolf' && def.key === 'mechprotect' && (
+                        <Text style={styles.actionSubText}>
+                          {mechState.lastProtectTarget !== undefined ? `⛔ ${mechState.lastProtectTarget}號 本晚不可再守；` : ''}
+                          {ruleOptions.mechWolfGuardPoisonMode === 'reflect' ? '女巫毒藥會反彈給女巫' : '可擋下女巫毒藥'}
+                        </Text>
+                      )}
+                      {roleId === 'mech_wolf' && def.key === 'mechkill' && (
+                        <Text style={styles.actionSubText}>整局一次，無視守衛，女巫看不到也救不了</Text>
+                      )}
+                      {roleId === 'magician' && def.key === 'swap' && ruleOptions.magicianSwapOncePerPlayer && (
+                        <Text style={styles.actionSubText}>
+                          {magicianLockedPlayers.length > 0
+                            ? `⛔ 已被換過的號碼不能再換（${magicianLockedPlayers.join('、')}號）`
+                            : '⛔ 已被換過的號碼不能再換'}
+                        </Text>
+                      )}
+                      {roleId === 'trickster' && def.key === 'trickswap' && (
+                        <Text style={styles.actionSubText}>
+                          {tricksterLockedPlayers.length > 0
+                            ? `每晚都可以空過；⛔ 已被換過的號碼不能再換（${tricksterLockedPlayers.join('、')}號）`
+                            : '每晚都可以空過'}
+                        </Text>
+                      )}
                       {targets.length > 0 && (
                         <Text style={styles.actionSubText}>目標：{targets.map(n => `${n}號`).join(' / ')}</Text>
                       )}
@@ -1527,8 +2181,85 @@ function NightSkillScreen() {
                 })}
               </View>
             ) : availableRoleActions.length === 0 ? (
-              <Text style={styles.noActionText}>此腳色無夜間行動，確認後繼續</Text>
+              <Text style={styles.noActionText}>
+                {witchHunterNight1Blocked
+                  ? '第一晚不能狩獵（第二晚起）'
+                  : roleId === 'big_gray_wolf'
+                  ? (bigGrayPierceUsed ? '追刀已用完，確認後繼續' : '首夜不能追刀（第二夜起），確認後繼續')
+                  : roleId === 'hidden_wolf'
+                  ? '隱狼只需確認身分與狼隊號碼，不能刀人'
+                  : '此角色無夜間行動，確認後繼續'}
+              </Text>
             ) : null}
+            {roleId === 'mech_wolf' && (() => {
+              const learnTarget = actionTargets['mechlearn']?.[0];
+              const checkTarget = actionTargets['mechcheck']?.[0];
+              const roleLabel = (id?: string) => {
+                const def = id ? ROLES.find(r => r.id === id) : undefined;
+                return def ? `${def.emoji} ${def.name}` : '未知';
+              };
+              const effectiveOf = (target: number) => applyMagicSwapTarget(target, currentMagicSwap) ?? target;
+              return (
+                <>
+                  {mechState.learnNight !== undefined && (
+                    <View style={[styles.infoCard, { borderColor: Colors.wolf }]}>
+                      <Text style={[styles.infoCardTitle, { color: Colors.wolf }]}>
+                        🤖 第 {mechState.learnNight} 晚已學習 {mechState.learnTarget}號：{mechLearnedRoleDef ? `${mechLearnedRoleDef.emoji} ${mechLearnedRoleDef.name}` : '未知'}
+                      </Text>
+                      <Text style={styles.infoCardBody}>
+                        {mechState.skill === 'check_camp' ? '每晚可查驗一名玩家陣營'
+                          : mechState.skill === 'check_exact' ? '每晚可查驗一名玩家具體身分'
+                          : mechState.skill === 'protect' ? '每晚可守護一名玩家（擋狼刀；不可連續守同一人）'
+                          : mechState.skill === 'poison' ? (mechState.poisonUsed ? '毒藥已用完' : '有一瓶毒藥（沒有解藥）')
+                          : mechState.skill === 'pierce_kill' ? (mechState.pierceUsed ? '穿盾刀已用完' : '有一次穿盾刀')
+                          : mechState.skill === 'gun' ? '死亡時可開槍帶走一名玩家（被毒死不能開槍），夜間無動作'
+                          : '學到的身分沒有可用技能'}
+                      </Text>
+                    </View>
+                  )}
+                  {learnTarget !== undefined && (
+                    <View style={[styles.checkResultCard, { borderColor: Colors.wolf }]}>
+                      <Text style={[styles.checkResultText, { color: Colors.text }]}>
+                        學習結果：{learnTarget}號 → {roleLabel(getEffectiveRoleForPlayer(effectiveOf(learnTarget)) ?? 'villager')}（下一晚生效）
+                      </Text>
+                    </View>
+                  )}
+                  {checkTarget !== undefined && (
+                    <View style={[styles.checkResultCard, { borderColor: '#9c27b0' }]}>
+                      <Text style={[styles.checkResultText, { color: Colors.text }]}>
+                        查驗結果：{checkTarget}號 → {mechState.skill === 'check_exact'
+                          ? roleLabel(getExactCheckDisplayedRole(effectiveOf(checkTarget), getEffectiveRoleForPlayer(effectiveOf(checkTarget)), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers))
+                          : (wolfCheckPlayers.includes(effectiveOf(checkTarget)) ? '狼人 🐺' : '好人 ✅')}
+                      </Text>
+                    </View>
+                  )}
+                </>
+              );
+            })()}
+            {roleId === 'hidden_wolf' && (
+              <View style={[styles.infoCard, { borderColor: Colors.wolf }]}>
+                <Text style={[styles.infoCardTitle, { color: Colors.wolf }]}>
+                  🫥 狼隊號碼：{hiddenWolfTeamNumbers.length > 0 ? hiddenWolfTeamNumbers.map(n => `${n}號`).join('、') : '目前沒有其他存活的狼人'}
+                </Text>
+                <Text style={styles.infoCardBody}>
+                  開局起即可看到狼隊友；他們不會知道你是隱狼。全程沒有刀，也不能自爆。場上只剩隱狼時，狼人陣營失敗。
+                </Text>
+              </View>
+            )}
+            {roleId === 'gargoyle' && ruleOptions.gargoyleMode === 'official' && gargoyleCheckTarget !== undefined && (
+              <View style={[styles.checkResultCard, { borderColor: '#795548' }]}>
+                <Text style={[styles.checkResultText, { color: Colors.text }]}>
+                  查驗結果：{gargoyleCheckTarget}號 → {gargoyleCheckRoleDef ? `${gargoyleCheckRoleDef.emoji} ${gargoyleCheckRoleDef.name}` : '未知'}
+                </Text>
+              </View>
+            )}
+            {roleId === 'medium' && mediumCheckTarget !== undefined && (
+              <View style={[styles.checkResultCard, { borderColor: '#7e57c2' }]}>
+                <Text style={[styles.checkResultText, { color: Colors.text }]}>
+                  查驗結果：{mediumCheckTarget}號 → {mediumCheckRoleDef ? `${mediumCheckRoleDef.emoji} ${mediumCheckRoleDef.name}` : '未知'}
+                </Text>
+              </View>
+            )}
             {roleId === 'fire_wolf' && actionTargets['burn']?.[0] !== undefined && (() => {
               const target = actionTargets['burn'][0];
               const targetRole = gameMode === 'dual'
@@ -1542,6 +2273,19 @@ function NightSkillScreen() {
                 </View>
               );
             })()}
+            {roleId === 'big_gray_wolf' && (
+              <View style={[styles.infoCard, { borderColor: Colors.wolf }]}>
+                <Text style={[styles.infoCardTitle, { color: Colors.wolf }]}>
+                  🐺 狼隊號碼：{bigGrayWolfTeamNumbers.length > 0 ? bigGrayWolfTeamNumbers.map(n => `${n}號`).join('、') : '沒有其他存活的狼人'}
+                </Text>
+                <Text style={styles.infoCardBody}>
+                  {currentNight <= 1
+                    ? '首夜：請與小狼互相確認身分後閉眼（只認人，不能交談）。'
+                    : '單獨睜眼，只告知狼隊號碼，不互通訊息。'}
+                  {bigGrayCanPierce ? ' 追刀整局一次，女巫看不到刀口，守衛可守。' : ''}
+                </Text>
+              </View>
+            )}
           </>
         )}
 

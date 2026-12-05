@@ -1,7 +1,7 @@
 import { cloneBoard, emptyBoardState, evaluateBoard, sunConditions, recordPressureVote, type BoardState } from './newRoles';
 import { getRole, roleMechanic, getNightTaskSpecifications, canRoleSelfDestruct, selfDestructEndsDay } from '../data/roles';
 import {
-  canPlayerSelfDestruct, computeNightDeaths, resolveAutomaticDeathRounds, resolveTimedDeathSkillTarget,
+  getBlackMarketGunHolder, resolveTricksterExile, type RuleOptions, canPlayerSelfDestruct, computeNightDeaths, resolveAutomaticDeathRounds, resolveTimedDeathSkillTarget,
   getDeathSkillTriggers, getActiveRoleAtPhaseStart, computeWinResult, getSkillCardKey,
   getMagicSwap, applyMagicSwapTarget, getNightDeathCauseMap, getInPlayRoleEntries, buildDeathCauseMap,
   type NightAction, type NightRecord, type RoleEntry, type FireWolfBurnRecord, type WinResult,
@@ -13,6 +13,7 @@ export type CardSlot = 'upper' | 'lower';
 export interface CardRef { player: number; slot: CardSlot }
 export interface DualDeath extends CardRef { timing: 'night' | 'day'; cause: string; batch: number }
 export interface DualContext {
+  ruleOptions?: Partial<RuleOptions>; bloodMoonSealedNight?: number | null; nextBloodMoonSealedNight?: number;
   lovers?: [number, number] | null; slaves?: number[];
   mode?: 'single' | 'dual'; singleWinRule?: 'edge' | 'city'; boardBefore?: BoardState;
   night: number; playerCount: number; selectedRoles: RoleEntry[];
@@ -127,7 +128,7 @@ function checkVictory(flow: DualFlow, timing: 'night' | 'day'): void {
   const projected = deathProjection(flow);
   flow.winner = computeWinResult({ gameMode: flow.context.mode ?? 'dual', singleWinRule: flow.context.singleWinRule ?? 'edge', boardState: flow.boardState, selectedRoles: flow.context.selectedRoles,
     nightActions: flow.context.actions, nightHistory: flow.context.history, roleMembersMap: flow.context.members,
-    playerCardMap: flow.context.cards, ...projected, goldenBabyPlayers: flow.context.goldenBabies, resolutionPhase: timing });
+    playerCardMap: flow.context.cards, ...projected, goldenBabyPlayers: flow.context.goldenBabies, resolutionPhase: timing, idiotFlippedPlayers: flow.usedSkills.filter(id => id.startsWith('idiot.flip:')).map(id => Number(id.split(':')[1])), idiotFlippedCountsAsGod: flow.context.ruleOptions?.idiotFlippedCountsAsGod });
   flow.audit.push(`第${flow.batch}批死亡：勝利判定${flow.winner ? ` → ${flow.winner.reason}` : ' → 無勝方'}`);
   if (flow.winner) { flow.stage = 'ended'; flow.pending = []; flow.queuedShots = []; }
 }
@@ -144,6 +145,7 @@ function eligibleNightActions(flow: DualFlow): NightAction[] {
   return flow.context.actions;
 }
 function sealed(flow: DualFlow, role: string | undefined, timing: 'night' | 'day'): boolean {
+  if (timing === 'night' && flow.context.ruleOptions?.bloodMoonMode === 'day_explode' && flow.context.bloodMoonSealedNight === flow.context.night && getRole(role)?.sideCategory === 'god') return true;
   return timing === 'night' && flow.context.actions.some(action => action.roleId === 'mummy' && action.members.length > 0 && action.mummySealedRole === role);
 }
 function enqueueChoices(flow: DualFlow, deaths: DualDeath[], selfDestruct: number[]): void {
@@ -156,7 +158,9 @@ function enqueueChoices(flow: DualFlow, deaths: DualDeath[], selfDestruct: numbe
     };
     if (!sealed(flow, role, death.timing)) {
       const trigger = getDeathSkillTriggers([[death.player]], death.timing, actions, flow.context.members,
-        flow.context.cards, death.slot === 'lower' ? [...flow.context.upperDead, death.player] : flow.context.upperDead.filter(p => p !== death.player), flow.context.mode ?? 'dual', flow.context.burns)[0];
+        flow.context.cards, death.slot === 'lower' ? [...flow.context.upperDead, death.player] : flow.context.upperDead.filter(p => p !== death.player), flow.context.mode ?? 'dual', flow.context.burns, flow.context.previousDreamTarget, flow.context.ruleOptions?.dreamwalkerDeathSealsSkills ?? true,
+        flow.context.ruleOptions?.bloodMoonMode === 'day_explode' && flow.context.bloodMoonSealedNight === flow.context.night,
+        getBlackMarketGunHolder([...flow.context.history.filter(h => h.nightNumber !== flow.context.night), {nightNumber:flow.context.night,actions,summary:[]}],flow.context.night))[0];
       if (trigger && !(trigger.roleId === 'wolf_king' && selfDestruct.includes(death.player))) add(trigger.roleId);
       if (role === 'white_wolf' && death.timing === 'day' && selfDestruct.includes(death.player)) add('white_wolf');
       if (role === 'sharpshooter' && death.timing === 'night') {
@@ -322,9 +326,10 @@ export function useDaySkill(flow: DualFlow, actor: number, kind: 'self_destruct'
   const card = activeCard(flow, actor), role = cardRole(flow, card);
   const next = copy(flow);
   if (kind === 'self_destruct') {
-    if (!['sheriff', 'speech'].includes(flow.stage) || !canPlayerSelfDestruct(actor, flow.context.mode ?? 'dual', flow.context.members, flow.context.cards, flow.context.upperDead, deathProjection(flow).deadPlayers, { selectedRoles: flow.context.selectedRoles, nightActions: flow.context.actions, nightHistory: flow.context.history, currentNight: flow.context.night, fireWolfUsed: flow.context.history.some(r => r.actions.some(a => a.fireWolfTarget !== undefined)) || flow.context.actions.some(a => a.fireWolfTarget !== undefined) })) return flow;
+    if (!['sheriff', 'speech'].includes(flow.stage) || !canPlayerSelfDestruct(actor, flow.context.mode ?? 'dual', flow.context.members, flow.context.cards, flow.context.upperDead, deathProjection(flow).deadPlayers, { gargoyleMode: flow.context.ruleOptions?.gargoyleMode, bigGrayWolfCanSelfDestruct: flow.context.ruleOptions?.bigGrayWolfCanSelfDestruct, selectedRoles: flow.context.selectedRoles, nightActions: flow.context.actions, nightHistory: flow.context.history, currentNight: flow.context.night, fireWolfUsed: flow.context.history.some(r => r.actions.some(a => a.fireWolfTarget !== undefined)) || flow.context.actions.some(a => a.fireWolfTarget !== undefined) })) return flow;
     if (role === 'old_rogue' && flow.stage !== 'speech') return flow;
     next.endDayRequested = selfDestructEndsDay(role);
+    if (roleMechanic(role) === 'blood_moon' && next.context.ruleOptions?.bloodMoonMode === 'day_explode') next.context.nextBloodMoonSealedNight = next.context.night + 1;
     if (flow.stage === 'sheriff') {
       next.sheriffExplosionCount++;
       const threshold = next.context.sheriffExplosionRule === 'single' ? 1 : next.context.sheriffExplosionRule === 'double' ? 2 : Infinity;
@@ -354,10 +359,12 @@ export function votePlayer(flow: DualFlow, target: number | null, voters: number
     next.audit.push(`${executioner}號劊子手發動：全部選票改投${target}號。`);
   }
   if (target !== null) {
+    target = resolveTricksterExile(target, next.context.actions);
+    if (!livingPlayers(next).includes(target)) return flow;
     const card = activeCard(next, target), role = cardRole(next, card), id = `idiot.flip:${card.player}:${card.slot}`;
-    if (roleMechanic(role) === 'idiot' && !next.usedSkills.includes(id)) { next.usedSkills.push(id); next.audit.push(`${target}號白痴翻牌存活，保留投票權。`); }
+    if (roleMechanic(role) === 'idiot' && !next.usedSkills.includes(id)) { next.usedSkills.push(id); next.audit.push(`${target}號白痴翻牌存活，${next.context.ruleOptions?.idiotFlippedCanVote === false ? '失去投票權' : '保留投票權'}。`); }
     else {
-      if (next.context.mode === 'single') next.boardState = recordPressureVote(next.boardState ?? emptyBoardState(), target, voters.filter(p => livingPlayers(flow).includes(p)));
+      if (next.context.mode === 'single') next.boardState = recordPressureVote(next.boardState ?? emptyBoardState(), target, voters.filter(p => livingPlayers(flow).includes(p) && (flow.context.ruleOptions?.idiotFlippedCanVote !== false || !flow.usedSkills.includes('idiot.flip:'+p+':'+activeCard(flow,p).slot))));
       next.lastExiled = card; resolveBatch(next, [target], 'day', '投票放逐'); }
   } else next.audit.push('本日流票。');
   if (!next.winner) next.stage = next.bloodMoon ? 'blood_results' : next.context.mode === 'single' ? 'next_night' : 'night_switch';

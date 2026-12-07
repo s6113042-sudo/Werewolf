@@ -309,6 +309,7 @@ export default function DayScreen() {
       setKnightDuelResolved(false);
       setKnightDuelKills([]);
       setKnightEndsDay(false);
+      setSequencePrinceExtraSpeech(false);
     }
     if (fromStep >= 1) {
       setDayResolvedWinResult(null);
@@ -596,7 +597,7 @@ export default function DayScreen() {
     && sequencePrinceFlippedPlayers.includes(sequencePrincePlayer);
   // 只有「當日第一次放逐投票結束後、確定結果前」可發動：
   // 平票後的 PK 輪（voteRound === 2）與警長投票不能發動，流票同屬第一輪仍可發動。
-  // 刻意不以胜负预览作为条件：被放逐且這次放逐會結束遊戲的王子仍要能翻牌，
+  // 刻意不以勝負預覽作為條件：被放逐且這次放逐會結束遊戲的王子仍要能翻牌，
   // 而且在決定之前遊戲不能結束（由 resultFlowComplete／canAdvance 擋住）。
   const canUseSequencePrince =
     step === 4 &&
@@ -2820,43 +2821,6 @@ export default function DayScreen() {
       );
     }
 
-    // 定序王子：放逐投票後、確定結果前的技能確認。
-    // 刻意放在票逐死訊公布、警徽移交、主教傳承、血月延後死訊、黑市白天槍等區塊之後，
-    // 不擋任何既有流程；只透過 resultFlowComplete／canAdvance 阻止在王子決定前自動結束白天。
-    if (canUseSequencePrince) {
-      return (
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollPad}>
-          {renderVoteHeader(
-            sequencePrincePlayer === resolvedExiledPlayer
-              ? '定序王子被放逐：遊戲尚未結束，他自己仍可翻牌重投'
-              : exiledPlayer === undefined
-              ? '流票（第一輪）：定序王子可發動技能'
-              : '定序王子技能',
-          )}
-          <View style={[styles.banner, { borderColor: Colors.warning }]}>
-            <Text style={[styles.bannerText, { color: Colors.warning }]}>
-              🤴 定序王子（{sequencePrincePlayer} 號）可翻開角色牌發動技能
-            </Text>
-            <Text style={[styles.hint, { marginTop: 6, textAlign: 'center' }]}>
-              發動：時間回到這次投票前並重新投票；重投前定序王子可額外發言一次，期間狼隊與老流氓不可自爆、騎士不能使用技能。{'\n'}
-              整局只能發動一次且必須翻牌；翻牌只是表明身分、不代表死亡，若他是警長仍保留警徽。
-            </Text>
-          </View>
-          <TouchableOpacity style={styles.confirmBtn} onPress={handleSequencePrinceRewind}>
-            <Text style={styles.confirmBtnText}>🤴 翻牌發動：回到投票前重新投票</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.abilityBtn} onPress={handleSequencePrinceSkip}>
-            <Text style={styles.abilityBtnText}>❌ 不發動（技能保留到之後的白天）</Text>
-          </TouchableOpacity>
-          {sequencePrinceFlipped && (
-            <View style={[styles.banner, styles.bannerNeutral]}>
-              <Text style={styles.hint}>🤴 定序王子已翻牌（整局一次已用過）</Text>
-            </View>
-          )}
-        </ScrollView>
-      );
-    }
-
     if (!exileAbilityResolved && (exileAbility === 'hunter' || exileAbility === 'wolfking')) {
       return (
         <View style={styles.skillScreen}>
@@ -2893,6 +2857,43 @@ export default function DayScreen() {
             </View>
           )}
         </View>
+      );
+    }
+
+    // 定序王子：放逐投票後、確定結果前的技能確認。
+    // 刻意放在票逐死訊公布、警徽移交、主教傳承、血月延後死訊、黑市白天槍及放逐後獵人／狼王開槍之後，
+    // 不擋任何既有流程；只透過 resultFlowComplete／canAdvance 阻止在王子決定前自動結束白天。
+    if (canUseSequencePrince) {
+      return (
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollPad}>
+          {renderVoteHeader(
+            sequencePrincePlayer === resolvedExiledPlayer
+              ? '定序王子被放逐：遊戲尚未結束，他自己仍可翻牌重投'
+              : exiledPlayer === undefined
+              ? '流票（第一輪）：定序王子可發動技能'
+              : '定序王子技能',
+          )}
+          <View style={[styles.banner, { borderColor: Colors.warning }]}>
+            <Text style={[styles.bannerText, { color: Colors.warning }]}>
+              🤴 定序王子（{sequencePrincePlayer} 號）可翻開角色牌發動技能
+            </Text>
+            <Text style={[styles.hint, { marginTop: 6, textAlign: 'center' }]}>
+              發動：時間回到這次投票前並重新投票；重投前定序王子可額外發言一次，期間狼隊與老流氓不可自爆、騎士不能使用技能。{'\n'}
+              整局只能發動一次且必須翻牌；翻牌只是表明身分、不代表死亡，若他是警長仍保留警徽。
+            </Text>
+          </View>
+          <TouchableOpacity style={styles.confirmBtn} onPress={handleSequencePrinceRewind}>
+            <Text style={styles.confirmBtnText}>🤴 翻牌發動：回到投票前重新投票</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.abilityBtn} onPress={handleSequencePrinceSkip}>
+            <Text style={styles.abilityBtnText}>❌ 不發動（技能保留到之後的白天）</Text>
+          </TouchableOpacity>
+          {sequencePrinceFlipped && (
+            <View style={[styles.banner, styles.bannerNeutral]}>
+              <Text style={styles.hint}>🤴 定序王子已翻牌（整局一次已用過）</Text>
+            </View>
+          )}
+        </ScrollView>
       );
     }
 
@@ -3273,8 +3274,8 @@ export default function DayScreen() {
       }
       setVoteDeathRoundStart(dayDeathRounds.length);
       if (sequencePrinceExtraSpeech) setSequencePrinceExtraSpeech(false);
-      // 一般投票（非 PK 輪）保持 voteRound = 1；平票時改由 enterPkVoteRound 呼叫 setVoteRound(2)
-      setVoteRound(1);
+      // 若已在 PK 輪（voteRound === 2）保留 2，不重設為 1；一般投票保持 1
+      setVoteRound(prev => (prev === 2 ? 2 : 1));
       setSequencePrinceSkippedThisVote(false);
       setStep(3);
       return;
@@ -3332,7 +3333,7 @@ export default function DayScreen() {
 
   const canAdvance = (): boolean => {
     // 定序王子技能尚未決定：只能用頁面上的「翻牌發動／不發動」按鈕；
-    // 即使 Already 已有胜负預覽，也要先讓王子決定，遊戲不能在此時結束。
+    // 即使 Already 已有勝負預覽，也要先讓王子決定，遊戲不能在此時結束。
     if (canUseSequencePrince) return false;
     if (displayedWinResult) return true;
     if (pendingDayDeathSkill) return true;

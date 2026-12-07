@@ -263,6 +263,18 @@ export const ROLES: RoleDefinition[] = [
     category: 'wolf',
   },
   {
+    id: 'fortune_teller',
+    name: '占卜師',
+    emoji: '🔭',
+    defaultOrder: 10,
+    hasNightAction: true,
+    actionPrompt: '占卜師請睜眼，是否發動「神算」？（整局一次）選擇一名存活玩家（可選自己），該玩家與其左右存活鄰座當晚被鎖定，狼人陣營當晚的殺人只能對鎖定的玩家。可以不發動。',
+    actionType: 'select_player',
+    description: '單身分限定。神職。整局一次，夜晚可選擇一名存活玩家（可選自己），該玩家與其左右存活鄰座當晚被「鎖定」，狼人陣營當晚的刀（狼刀、追刀、天狗刀等）只能對鎖定圈內的玩家生效；薩滿刀與阿努比斯天秤不受限（不提供任何查驗情報）。',
+    team: 'village',
+    category: 'god',
+  },
+  {
     id: 'anubis',
     name: '阿努比斯',
     emoji: '⚖️',

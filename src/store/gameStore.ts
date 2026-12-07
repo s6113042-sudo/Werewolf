@@ -79,6 +79,9 @@ export interface NightAction {
   luckyCheckResult?: 'wolf' | 'good';
   luckyPoisonTarget?: number;         // 幸運兒（毒藥）使用毒藥（整局一瓶；不套用魔術師交換）
   luckyPoisonUser?: number;           // 使用毒藥的幸運兒（機械守衛反彈時的目標）
+  // 占卜師（fortune_teller）：整局一次神算鎖定圈
+  fortuneTellerTarget?: number;
+  fortuneTellerLockedPlayers?: number[];
   invalidatedByFireWolf?: boolean;
   invalidatedPlayers?: number[];
 }
@@ -1160,6 +1163,10 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       }
     }
 
+    const fortuneLockedPlayers = getFortuneTellerLockedPlayers(updated);
+    updated = updated.map(existing =>
+      sanitizeFortuneTellerLockAction(existing, fortuneLockedPlayers, ruleOptions.gargoyleMode),
+    );
     const magicSwap = getMagicSwap(updated);
     set({ nightActions: updated });
 
@@ -2971,24 +2978,36 @@ export function getNightDeathCauseMap(
   };
 
   for (const action of actions) {
-    if ((action.roleId === 'werewolf' || action.roleId === 'wolf_king')) addTarget(action.killTarget, '狼刀');
+    if ((action.roleId === 'werewolf' || action.roleId === 'wolf_king') && isFortuneTellerLockTargetAllowed(actions, action.killTarget)) {
+      addTarget(action.killTarget, '狼刀');
+    }
     if (action.roleId === 'witch') addTarget(action.poisonTarget, '女巫毒藥');
     if (action.roleId === 'black_market' && action.luckyPoisonTarget !== undefined && firstRound.includes(action.luckyPoisonTarget)) {
       appendDeathCause(causes, action.luckyPoisonTarget, '幸運兒毒藥');
     }
     if (action.roleId === 'spirit_wolf') {
-      addTarget(action.spiritWolfKillTarget, '靈狼刀');
+      if (isFortuneTellerLockTargetAllowed(actions, action.spiritWolfKillTarget)) addTarget(action.spiritWolfKillTarget, '靈狼刀');
       addTarget(action.spiritWolfPoisonTarget, '靈狼毒藥');
     }
     if (action.roleId === 'shaman' && action.shamanMode === 'knife') addTarget(action.shamanTarget, '薩滿刀');
-    if (action.roleId === 'tengu') action.tenguKillTargets?.forEach(target => addTarget(target, '天狗刀'));
-    if (action.roleId === 'big_gray_wolf') addTarget(action.bigGrayWolfKillTarget, '大灰狼追刀');
-    if (action.roleId === 'fire_wolf') addTarget(action.fireWolfKillTarget, '火狼刀');
+    if (action.roleId === 'tengu') {
+      action.tenguKillTargets?.filter(t => isFortuneTellerLockTargetAllowed(actions, t)).forEach(target => addTarget(target, '天狗刀'));
+    }
+    if (action.roleId === 'big_gray_wolf' && isFortuneTellerLockTargetAllowed(actions, action.bigGrayWolfKillTarget)) {
+      addTarget(action.bigGrayWolfKillTarget, '大灰狼追刀');
+    }
+    if (action.roleId === 'fire_wolf' && isFortuneTellerLockTargetAllowed(actions, action.fireWolfKillTarget)) {
+      addTarget(action.fireWolfKillTarget, '火狼刀');
+    }
     if (action.roleId === 'mech_wolf') {
-      addTarget(action.mechWolfKillTarget, `${getMechWolfLabel(action.mechWolfActiveRole)}穿盾刀`);
+      if (isFortuneTellerLockTargetAllowed(actions, action.mechWolfKillTarget)) {
+        addTarget(action.mechWolfKillTarget, `${getMechWolfLabel(action.mechWolfActiveRole)}穿盾刀`);
+      }
       addTarget(action.mechWolfPoisonTarget, `${getMechWolfLabel(action.mechWolfActiveRole)}毒藥`);
     }
-    if (action.roleId === 'gargoyle') addTarget(action.gargoyleTarget, '石像鬼偷襲');
+    if (action.roleId === 'gargoyle' && isFortuneTellerLockTargetAllowed(actions, action.gargoyleTarget)) {
+      addTarget(action.gargoyleTarget, '石像鬼偷襲');
+    }
     if (action.roleId === 'anubis') action.anubisTargets?.forEach(target => addTarget(target, '阿努比斯天秤'));
     if (action.roleId === 'sharpshooter' && action.sharpshooterDeclared) addTarget(action.sharpshooterTarget, '神射手擊殺');
 
@@ -3017,10 +3036,10 @@ export function getNightDeathCauseMap(
     }
   }
 
-  const effectiveWolfKill = applyMagicSwapTarget(
-    actions.find(action => action.roleId === 'werewolf' || action.roleId === 'wolf_king')?.killTarget,
-    magicSwap,
-  );
+  const rawWolfKillForCause = actions.find(action => action.roleId === 'werewolf' || action.roleId === 'wolf_king')?.killTarget;
+  const effectiveWolfKill = isFortuneTellerLockTargetAllowed(actions, rawWolfKillForCause)
+    ? applyMagicSwapTarget(rawWolfKillForCause, magicSwap)
+    : undefined;
   const effectiveGuardTarget = applyMagicSwapTarget(
     actions.find(action => action.roleId === 'guard')?.protectTarget,
     magicSwap,
@@ -3369,8 +3388,12 @@ export function computeNightDeaths(
   const spiritWolfSaveTargets: number[] = [];
   const spiritWolfPoisonTargets: number[] = [];
 
+  const isAllowedByFortuneTeller = (target: number | undefined) => isFortuneTellerLockTargetAllowed(actions, target);
+
   for (const a of actions) {
-    if ((a.roleId === 'werewolf' || a.roleId === 'wolf_king') && a.killTarget !== undefined) wolfKill = a.killTarget;
+    if ((a.roleId === 'werewolf' || a.roleId === 'wolf_king') && a.killTarget !== undefined && isAllowedByFortuneTeller(a.killTarget)) {
+      wolfKill = a.killTarget;
+    }
     if (a.roleId === 'guard') guardProtect = a.protectTarget;
     if (a.roleId === 'dreamwalker') dreamwalkerProtect = a.dreamwalkerTarget;
     if (a.roleId === 'witch') { witchSave = a.saveTarget; witchPoison = a.poisonTarget; }
@@ -3395,7 +3418,9 @@ export function computeNightDeaths(
   // 機械狼：學守衛的守護（擋狼刀，並擋毒或反彈毒）、學女巫的毒藥、學狼的穿盾刀
   const mechProtect = applyMagicSwapTarget(mechWolfAction?.mechWolfProtectTarget, magicSwap);
   const mechPoison = applyMagicSwapTarget(mechWolfAction?.mechWolfPoisonTarget, magicSwap);
-  const mechPierceKill = applyMagicSwapTarget(mechWolfAction?.mechWolfKillTarget, magicSwap);
+  const mechPierceKill = isAllowedByFortuneTeller(mechWolfAction?.mechWolfKillTarget)
+    ? applyMagicSwapTarget(mechWolfAction?.mechWolfKillTarget, magicSwap)
+    : undefined;
   const witchPoisonReflected =
     mechProtect !== undefined &&
     witchPoison === mechProtect &&
@@ -3589,7 +3614,7 @@ export function computeNightDeaths(
 
   for (const a of actions) {
     // 石像鬼：偷中神職則神職死亡（僅限偷襲模式）
-    if (gargoyleMode === 'ambush' && a.roleId === 'gargoyle' && a.gargoyleTarget !== undefined) {
+    if (gargoyleMode === 'ambush' && a.roleId === 'gargoyle' && a.gargoyleTarget !== undefined && isAllowedByFortuneTeller(a.gargoyleTarget)) {
       const t = applyMagicSwapTarget(a.gargoyleTarget, magicSwap)!;
       if (isVillageNightRole(t) && !isShielded(t)) deaths.add(t);
     }
@@ -3621,7 +3646,8 @@ export function computeNightDeaths(
 
     // 天狗刀視為狼刀。
     if (a.roleId === 'tengu' && a.tenguKillTargets) {
-      const targets = (applyMagicSwapTargets(a.tenguKillTargets, magicSwap) ?? []).slice(0, 1);
+      const allowedRaw = a.tenguKillTargets.filter(target => isAllowedByFortuneTeller(target));
+      const targets = (applyMagicSwapTargets(allowedRaw, magicSwap) ?? []).slice(0, 1);
       targets.forEach(target => addKnife(target));
     }
 
@@ -3630,19 +3656,19 @@ export function computeNightDeaths(
       addKnife(t);
     }
 
-    if (a.roleId === 'spirit_wolf' && a.spiritWolfKillTarget !== undefined) {
+    if (a.roleId === 'spirit_wolf' && a.spiritWolfKillTarget !== undefined && isAllowedByFortuneTeller(a.spiritWolfKillTarget)) {
       const t = applyMagicSwapTarget(a.spiritWolfKillTarget, magicSwap)!;
       addKnife(t);
     }
 
-    if (a.roleId === 'fire_wolf' && a.fireWolfKillTarget !== undefined) {
+    if (a.roleId === 'fire_wolf' && a.fireWolfKillTarget !== undefined && isAllowedByFortuneTeller(a.fireWolfKillTarget)) {
       const t = applyMagicSwapTarget(a.fireWolfKillTarget, magicSwap)!;
       addKnife(t);
     }
 
     // 大灰狼追刀：算一刀，守衛可擋。與其他刀（狼刀、天狗刀、薩滿刀、靈狼刀、火狼刀）同一目標時
     // 不疊成多刀：和其他刀一樣，守衛或解藥任一都可以救（沒有刀穿）
-    if (a.roleId === 'big_gray_wolf' && a.bigGrayWolfKillTarget !== undefined) {
+    if (a.roleId === 'big_gray_wolf' && a.bigGrayWolfKillTarget !== undefined && isAllowedByFortuneTeller(a.bigGrayWolfKillTarget)) {
       const grayKill = applyMagicSwapTarget(a.bigGrayWolfKillTarget, magicSwap)!;
       if ((knifeCounts.get(grayKill) ?? 0) === 0) addKnife(grayKill);
     }
@@ -3906,6 +3932,117 @@ export function canBigGrayWolfPierce(nightHistory: NightRecord[], currentNight: 
   return currentNight >= 2 && !isBigGrayWolfPierceUsed(nightHistory, currentNight);
 }
 
+// ── 占卜師 fortune_teller ─────────────────────────────────────────────────────
+/** 計算神算鎖定圈（中心＋左右存活鄰座，去重並遞增排序；若中心已死亡則不包含中心）。 */
+export function computeFortuneTellerLock(
+  center: number,
+  deadPlayers: number[],
+  totalPlayers: number,
+): number[] {
+  if (totalPlayers <= 0 || center < 1 || center > totalPlayers) return [];
+  const isAlive = (p: number) => !deadPlayers.includes(p);
+  const result = new Set<number>();
+  if (isAlive(center)) result.add(center);
+  const idx = center - 1;
+  for (let i = 1; i < totalPlayers; i++) {
+    const c = ((idx - i) % totalPlayers + totalPlayers) % totalPlayers + 1;
+    if (isAlive(c) && c !== center) { result.add(c); break; }
+  }
+  for (let i = 1; i < totalPlayers; i++) {
+    const c = (idx + i) % totalPlayers + 1;
+    if (isAlive(c) && c !== center) { result.add(c); break; }
+  }
+  return [...result].sort((a, b) => a - b);
+}
+
+/** 從當晚行動中取得占卜師鎖定圈（若無則回傳 undefined）。 */
+export function getFortuneTellerLockedPlayers(actions: NightAction[]): number[] | undefined {
+  const locked = actions.find(a => a.roleId === 'fortune_teller')?.fortuneTellerLockedPlayers;
+  return locked && locked.length > 0 ? locked : undefined;
+}
+
+/** 神算整局限一次：依已結束的夜晚紀錄判斷是否已使用。 */
+export function isFortuneTellerUsed(nightHistory: NightRecord[], currentNight: number): boolean {
+  return nightHistory.some(night =>
+    night.nightNumber < currentNight &&
+    night.actions.some(action => action.roleId === 'fortune_teller' && action.fortuneTellerTarget !== undefined),
+  );
+}
+
+/** 神算：第一夜起、整局一次。 */
+export function canFortuneTellerUse(nightHistory: NightRecord[], currentNight: number): boolean {
+  return currentNight >= 1 && !isFortuneTellerUsed(nightHistory, currentNight);
+}
+
+/** 檢查目標是否在當晚占卜師鎖定圈內（沒有鎖定圈時一律回傳 true）。 */
+export function isFortuneTellerLockTargetAllowed(
+  actions: NightAction[],
+  target: number | undefined,
+): boolean {
+  if (target === undefined) return true;
+  const locked = getFortuneTellerLockedPlayers(actions);
+  if (!locked || locked.length === 0) return true;
+  return locked.includes(target);
+}
+
+/** 若當晚已有占卜師鎖定圈，清除不在鎖定圈內的狼人陣營刀人目標。 */
+export function sanitizeFortuneTellerLockAction(
+  action: NightAction,
+  lockedPlayers: number[] | undefined,
+  gargoyleMode: GargoyleRuleMode = 'ambush',
+): NightAction {
+  if (!lockedPlayers || lockedPlayers.length === 0) return action;
+  const allowed = (t: number) => lockedPlayers.includes(t);
+  switch (action.roleId) {
+    case 'werewolf':
+    case 'wolf_king':
+      if (action.killTarget !== undefined && !allowed(action.killTarget)) {
+        const { killTarget: _, ...rest } = action;
+        return rest;
+      }
+      return action;
+    case 'big_gray_wolf':
+      if (action.bigGrayWolfKillTarget !== undefined && !allowed(action.bigGrayWolfKillTarget)) {
+        const { bigGrayWolfKillTarget: _, ...rest } = action;
+        return rest;
+      }
+      return action;
+    case 'tengu':
+      if (action.tenguKillTargets?.some(t => !allowed(t))) {
+        const filtered = action.tenguKillTargets.filter(allowed);
+        const { tenguKillTargets: _, ...rest } = action;
+        return filtered.length > 0 ? { ...rest, tenguKillTargets: filtered } : rest;
+      }
+      return action;
+    case 'spirit_wolf':
+      if (action.spiritWolfKillTarget !== undefined && !allowed(action.spiritWolfKillTarget)) {
+        const { spiritWolfKillTarget: _, ...rest } = action;
+        return rest;
+      }
+      return action;
+    case 'fire_wolf':
+      if (action.fireWolfKillTarget !== undefined && !allowed(action.fireWolfKillTarget)) {
+        const { fireWolfKillTarget: _, ...rest } = action;
+        return rest;
+      }
+      return action;
+    case 'mech_wolf':
+      if (action.mechWolfKillTarget !== undefined && !allowed(action.mechWolfKillTarget)) {
+        const { mechWolfKillTarget: _, ...rest } = action;
+        return rest;
+      }
+      return action;
+    case 'gargoyle':
+      if (gargoyleMode === 'ambush' && action.gargoyleTarget !== undefined && !allowed(action.gargoyleTarget)) {
+        const { gargoyleTarget: _, ...rest } = action;
+        return rest;
+      }
+      return action;
+    default:
+      return action;
+  }
+}
+
 export function computeBearTamerResult(
   bearTamerMembers: number[],
   roleMembersMap: Record<string, number[]>,
@@ -3977,7 +4114,9 @@ export function buildNightSummary(
   let witchPoison: number | undefined;
 
   for (const a of actions) {
-    if ((a.roleId === 'werewolf' || a.roleId === 'wolf_king') && a.killTarget !== undefined) wolfKill = a.killTarget;
+    if ((a.roleId === 'werewolf' || a.roleId === 'wolf_king') && a.killTarget !== undefined && isFortuneTellerLockTargetAllowed(actions, a.killTarget)) {
+      wolfKill = a.killTarget;
+    }
     if (a.roleId === 'guard') guardProtect = a.protectTarget;
     if (a.roleId === 'dreamwalker') dreamwalkerProtect = a.dreamwalkerTarget;
     if (a.roleId === 'witch') { witchSave = a.saveTarget; witchPoison = a.poisonTarget; }
@@ -4075,6 +4214,13 @@ export function buildNightSummary(
           lines.push(`${role.emoji} ${role.name}${who} → 天秤：${fmt(a.anubisTargets[0])} vs ${fmt(a.anubisTargets[1])}`);
         else
           lines.push(`${role.emoji} ${role.name}${who} → 未放天秤`);
+        break;
+      case 'fortune_teller':
+        lines.push(`${role.emoji} ${role.name}${who} → ${
+          a.fortuneTellerLockedPlayers?.length
+            ? `鎖定 ${a.fortuneTellerLockedPlayers.map(fmt).join('、')}`
+            : '未發動'
+        }`);
         break;
       case 'witch_hunter':
         lines.push(`${role.emoji} ${role.name}${who} → ${a.witchHunterTarget ? `狩獵 ${fmt(a.witchHunterTarget)}` : '未狩獵'}`);

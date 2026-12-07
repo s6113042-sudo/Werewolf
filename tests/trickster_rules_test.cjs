@@ -59,7 +59,7 @@ expectEqual('order groups are consecutive integers starting at 0',
 expectEqual('relative order kept (old ties kept)',
   groups.map(g => g.ids.slice().sort().join('+')),
   ['thief', 'cupid', 'dancer+golden_baby+mummy', 'magician', 'trickster', 'dreamwalker+shaman', 'guard', 'blood_moon',
-   'crow', 'shapeshifter', 'anubis', 'white_wolf', 'tengu', 'gargoyle', 'frankenstein', 'fire_wolf+spirit_wolf',
+   'crow', 'shapeshifter', 'anubis+fortune_teller', 'white_wolf', 'tengu', 'gargoyle', 'frankenstein', 'fire_wolf+spirit_wolf',
    'hidden_wolf+mask', 'werewolf', 'mech_wolf', 'big_gray_wolf', 'witch', 'wild_child', 'gravedigger', 'bear_tamer',
    'medium+seer', 'slave_trader', 'witch_hunter', 'monk', 'blind_swordsman', 'explorer', 'sharpshooter',
    'wolf_king', 'black_market+hunter']);

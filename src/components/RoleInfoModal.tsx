@@ -25,7 +25,7 @@ const CATEGORY_COLORS = {
   villager: Colors.village,
 } as const;
 
-const SINGLE_ONLY_ROLE_IDS = new Set(['spirit_wolf', 'shaman', 'slave_trader', 'mech_wolf', 'mask', 'dancer']);
+const SINGLE_ONLY_ROLE_IDS = new Set(['spirit_wolf', 'shaman', 'slave_trader', 'mech_wolf', 'fortune_teller', 'mask', 'dancer']);
 
 interface RoleInfoModalProps {
   role: RoleDefinition | null;

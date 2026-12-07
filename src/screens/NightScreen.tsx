@@ -29,6 +29,11 @@ import {
   getMaskPreviousTargets,
   getDanceFloor,
   canBigGrayWolfPierce,
+  computeFortuneTellerLock,
+  getFortuneTellerLockedPlayers,
+  isFortuneTellerUsed,
+  canFortuneTellerUse,
+  isFortuneTellerLockTargetAllowed,
   getBlackMarketState,
   getLuckyNightSkill,
   isBlackMarketTradeFailed,
@@ -64,6 +69,7 @@ const ROLE_CONFIG: Record<string, { memberHint: string; actions: ActionDef[] }> 
   tengu:       { memberHint: '點選天狗是誰',        actions: [{ key: 'kill',         label: '⚡ 擊殺（1人）',      maxTargets: 1, color: Colors.wolf }] },
   gargoyle:    { memberHint: '點選石像鬼是誰',      actions: [{ key: 'ambush',       label: '🗿 偷襲神職',         maxTargets: 1, color: '#795548' }] },
   anubis:      { memberHint: '點選阿努比斯是誰',    actions: [{ key: 'scale',        label: '⚖️ 天秤（選2人）',   maxTargets: 2, color: '#ff9800' }] },
+  fortune_teller: { memberHint: '點選占卜師是誰',   actions: [{ key: 'fortunelock',  label: '🔭 神算（選1人，可空過）', maxTargets: 1, color: '#00acc1' }] },
   seer:        { memberHint: '點選預言家是誰',      actions: [] },
   medium:      { memberHint: '點選通靈師是誰',      actions: [{ key: 'mediumcheck', label: '🪞 查驗具體身分', maxTargets: 1, color: '#7e57c2' }] },
   witch_hunter:{ memberHint: '點選獵魔人是誰',      actions: [{ key: 'hunt',         label: '🗡️ 狩獵',            maxTargets: 1, color: Colors.village }] },
@@ -279,10 +285,15 @@ export default function NightScreen() {
   const maskNight1Blocked = roleId === 'mask' && currentNight <= 1;
   // 舞者：第一晚只確認身分，不能進舞池（與假面、大灰狼、獵魔人相同，不自動跳過）
   const dancerNight1Blocked = roleId === 'dancer' && currentNight <= 1;
+  // 占卜師：神算第一夜起、整局一次
+  const fortuneTellerCanUse = roleId === 'fortune_teller' && canFortuneTellerUse(nightHistory, currentNight);
+  const fortuneTellerUsed = roleId === 'fortune_teller' && isFortuneTellerUsed(nightHistory, currentNight);
   const baseAvailableRoleActions = roleId === 'fire_wolf'
     ? roleConfig.actions.filter(action => !fireWolfUsed && action.key === 'burn')
     : roleId === 'big_gray_wolf'
     ? (bigGrayCanPierce ? roleConfig.actions : [])
+    : roleId === 'fortune_teller'
+    ? (fortuneTellerCanUse ? roleConfig.actions : [])
     : witchHunterNight1Blocked
     ? roleConfig.actions.filter(action => action.key !== 'hunt')
     : (maskNight1Blocked || dancerNight1Blocked)
@@ -529,10 +540,32 @@ export default function NightScreen() {
   })();
 
   // 今晚狼人的刀人目標（給女巫用）
-  const wolfKillTarget =
+  const rawWolfKillTarget =
     effectiveNightActions.find(a => a.roleId === 'werewolf' || a.roleId === 'wolf_king')?.killTarget ??
     effectiveNightActions.find(a => a.roleId === 'tengu')?.tenguKillTargets?.[0];
+  const wolfKillTarget = isFortuneTellerLockTargetAllowed(effectiveNightActions, rawWolfKillTarget)
+    ? rawWolfKillTarget
+    : undefined;
   const shamanKnifeTarget = effectiveNightActions.find(a => a.roleId === 'shaman' && a.shamanMode === 'knife')?.shamanTarget;
+  const fortuneTellerLockedPlayers = getFortuneTellerLockedPlayers(effectiveNightActions);
+  const fortuneTellerAliveLockedPlayers = fortuneTellerLockedPlayers?.filter(p => !deadPlayers.includes(p)) ?? [];
+  const hasFortuneTellerLockConstraint = fortuneTellerAliveLockedPlayers.length > 0;
+  const isFortuneTellerKillRestrictedStep =
+    (roleId === 'werewolf' && activeKey === 'kill') ||
+    (roleId === 'tengu' && activeKey === 'kill') ||
+    (roleId === 'spirit_wolf' && activeKey === 'spiritkill') ||
+    (roleId === 'fire_wolf' && activeKey === 'firekill') ||
+    (roleId === 'mech_wolf' && activeKey === 'mechkill') ||
+    (roleId === 'big_gray_wolf' && activeKey === 'graykill') ||
+    (roleId === 'gargoyle' && activeKey === 'ambush');
+  const isBlockedByFortuneTellerLock = (num: number) =>
+    isFortuneTellerKillRestrictedStep &&
+    hasFortuneTellerLockConstraint &&
+    !fortuneTellerAliveLockedPlayers.includes(num);
+  const fortuneTellerPreviewLock =
+    roleId === 'fortune_teller' && actionTargets['fortunelock']?.[0] !== undefined
+      ? computeFortuneTellerLock(actionTargets['fortunelock'][0], deadPlayers, playerCount)
+      : [];
 
   const getOriginalSingleRoleForPlayer = (player: number): string | undefined =>
     Object.entries(roleMembersMap).find(([, list]) => (list ?? []).includes(player))?.[0];
@@ -866,6 +899,8 @@ export default function NightScreen() {
       if (roleId === 'black_market' && activeKey === 'bmgift' && activeMembers.includes(num)) return;
       // 阿努比斯：已上過天平且仍存活的角色牌不可再選
       if (roleId === 'anubis' && activeKey === 'scale' && isAnubisScaledTargetLocked(num)) return;
+      // 占卜師神算鎖定圈：純刀人步驟只能選鎖定圈內的存活玩家
+      if (isBlockedByFortuneTellerLock(num)) return;
       const effectiveMax = roleId === 'tengu' && activeKey === 'kill' ? tenguMaxKills : def.maxTargets;
       setActionTargets(prev => {
         const curr = prev[activeKey] ?? [];
@@ -1041,6 +1076,14 @@ export default function NightScreen() {
       case 'big_gray_wolf':
         action.bigGrayWolfKillTarget = bigGrayCanPierce ? actionTargets['graykill']?.[0] : undefined;
         break;
+      case 'fortune_teller': {
+        const target = fortuneTellerCanUse ? actionTargets['fortunelock']?.[0] : undefined;
+        if (target !== undefined && !deadPlayers.includes(target)) {
+          action.fortuneTellerTarget = target;
+          action.fortuneTellerLockedPlayers = computeFortuneTellerLock(target, deadPlayers, playerCount);
+        }
+        break;
+      }
       case 'black_market': {
         const giftTarget = blackMarketCanGive && blackMarketGift !== null ? actionTargets['bmgift']?.[0] : undefined;
         if (giftTarget !== undefined && blackMarketGift !== null && !skillMembers.includes(giftTarget)) {
@@ -1187,6 +1230,9 @@ export default function NightScreen() {
     // 阿努比斯：已上過天平且仍存活的角色牌禁止再選 → 灰暗禁止
     if (roleId === 'anubis' && activeKey === 'scale' && isAnubisScaledTargetLocked(num))
       return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
+    // 占卜師神算鎖定圈：純刀人步驟圈外玩家 → 灰暗禁止
+    if (isBlockedByFortuneTellerLock(num))
+      return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
     // 通用行動目標（預言家已在上方處理，不走此分支）
     for (const [key, targets] of Object.entries(actionTargets)) {
       if (targets.includes(num)) {
@@ -1202,6 +1248,10 @@ export default function NightScreen() {
       return { bg: Colors.wolf + '22', border: Colors.wolf, textColor: Colors.text };
     if (members.includes(num))
       return { bg: '#ffffff15', border: Colors.textDim, textColor: Colors.text };
+    if (roleId !== 'fortune_teller' && fortuneTellerLockedPlayers?.includes(num))
+      return { bg: '#00acc118', border: '#00acc1', textColor: Colors.text };
+    if (roleId === 'fortune_teller' && fortuneTellerPreviewLock.includes(num))
+      return { bg: '#00acc120', border: '#00acc1', textColor: Colors.text };
     return { bg: Colors.surface, border: Colors.surfaceLight, textColor: Colors.textDim };
   };
 
@@ -1233,9 +1283,12 @@ export default function NightScreen() {
         if (key === 'explode')      return '爆';
         if (key === 'maskcheck')    return '問';
         if (key === 'maskgive')     return '面';
+        if (key === 'fortunelock')  return '算';
       }
     }
     if ((!rolePositionKnown && members.includes(num)) || pendingRolePlayers.includes(num)) return '★';
+    if (roleId !== 'fortune_teller' && fortuneTellerLockedPlayers?.includes(num)) return '鎖';
+    if (roleId === 'fortune_teller' && fortuneTellerPreviewLock.includes(num)) return '鎖';
     return '';
   };
 
@@ -1544,6 +1597,14 @@ export default function NightScreen() {
           <Text style={styles.stepBadge}>🌙 {currentStep + 1}/{nightOrder.length}</Text>
         </View>
 
+        {roleId !== 'fortune_teller' && fortuneTellerLockedPlayers && fortuneTellerLockedPlayers.length > 0 && (
+          <View style={[styles.infoCard, { borderColor: '#00acc1', padding: 6, marginBottom: 6 }]}>
+            <Text style={[styles.infoCardBody, { color: '#00acc1', fontWeight: 'bold' }]}>
+              🔭 占卜師鎖定：{fortuneTellerLockedPlayers.map(n => `${n}號`).join('、')}（狼人陣營今晚只能殺這幾位）
+            </Text>
+          </View>
+        )}
+
         <View style={styles.grid}>
           {playerNums.map(num => {
             const { bg, border, textColor, dead } = getPlayerStyle(num);
@@ -1610,7 +1671,7 @@ export default function NightScreen() {
                 upperRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'upper') ? Colors.danger : undefined}
                 lowerRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'lower') ? Colors.danger : undefined}
                 upperDead={isDualMode && upperDeadPlayers.includes(num)}
-                disabled={positionUnavailable || dreamwalkerSelfDisabled || witchHunterSelfDisabled || gargoyleSelfDisabled || magicianSwappedDisabled || tricksterSwappedDisabled || blackMarketSelfDisabled ||
+                disabled={positionUnavailable || dreamwalkerSelfDisabled || witchHunterSelfDisabled || gargoyleSelfDisabled || magicianSwappedDisabled || tricksterSwappedDisabled || blackMarketSelfDisabled || isBlockedByFortuneTellerLock(num) ||
                   (roleId === 'dancer' && activeKey === 'dance' && dancerLockedPlayers.includes(num))}
                 onPress={() => togglePlayer(num)}
               />
@@ -2159,6 +2220,8 @@ export default function NightScreen() {
                   ? '第一晚不能狩獵（第二晚起）'
                   : roleId === 'big_gray_wolf'
                   ? (bigGrayPierceUsed ? '追刀已用完，確認後繼續' : '首夜不能追刀（第二夜起），確認後繼續')
+                  : roleId === 'fortune_teller'
+                  ? (fortuneTellerUsed ? '神算技能已用完，確認後繼續' : '目前無法使用神算，確認後繼續')
                   : roleId === 'hidden_wolf'
                   ? '隱狼只需確認身分與狼隊號碼，不能刀人'
                   : maskNight1Blocked
@@ -2292,6 +2355,13 @@ export default function NightScreen() {
                 </View>
               );
             })()}
+            {roleId === 'fortune_teller' && fortuneTellerPreviewLock.length > 0 && (
+              <View style={[styles.checkResultCard, { borderColor: '#00acc1' }]}>
+                <Text style={[styles.checkResultText, { color: '#00acc1' }]}>
+                  🔭 今晚鎖定：{fortuneTellerPreviewLock.map(n => `${n}號`).join('、')}
+                </Text>
+              </View>
+            )}
             {roleId === 'big_gray_wolf' && (
               <View style={[styles.infoCard, { borderColor: Colors.wolf }]}>
                 <Text style={[styles.infoCardTitle, { color: Colors.wolf }]}>

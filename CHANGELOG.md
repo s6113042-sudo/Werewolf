@@ -15,6 +15,7 @@ Android `versionCode` 目前仍為 `2`，與既有 `v1.0.1` APK 發布一致。�
 ## V0.1.023（2026-12-07）
 
 - 將已確認的「殭屍」與丘比特第三方獲勝規則寫進 `RULES_GROK.md`（規則已定、程式尚未實作；殭屍為獨立第三方，不計入角色數量）。`RULES.md` 未修改。
+- 來源：[PR #28](https://github.com/s6113042-sudo/Werewolf/pull/28)
 - 作者：Honeycake_Werewolf
 
 ## V0.1.022（2026-12-07）

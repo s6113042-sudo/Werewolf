@@ -4,8 +4,6 @@
 
 目前顯示版本為 `V0.1.017`（見 `src/version.ts`）。`app.json` 與 `package.json` 的 semver 為 `0.1.17`。編號規則見下方「版本編號」與 `CHANGELOG.md`。
 
-> 原始專案來自 [as87878721-hue/werewolf-host](https://github.com/as87878721-hue/werewolf-host)。本倉庫是整理後的複本。`src/data/roles.ts` 裡沒有吸血鬼（Vampire）、太陽騎士（Sun Knight）、處刑者（Executioner）。實作請以 `src/data/roles.ts` 與 `src/store/gameStore.ts` 為準。
-
 ## 規則文件分工
 
 | 檔案 | 誰維護 | 說明 |

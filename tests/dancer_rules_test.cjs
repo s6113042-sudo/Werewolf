@@ -46,12 +46,21 @@ expectEqual('role ids are unique', ROLES.length, new Set(ROLES.map(r => r.id)).s
 expectEqual('dancer is listed right after mummy (same order group, sealable by the mummy)',
   ROLES.indexOf(dancer) === ROLES.findIndex(r => r.id === 'mummy') + 1 && dancer.defaultOrder === ROLES.find(r => r.id === 'mummy').defaultOrder, true);
 
-// ── NightScreen auto-skip condition (source guard): hidden wolf skips from night 2, dancer skips night 1 ──
+// ── NightScreen：隱狼第二晚起自動跳過；舞者第一晚叫起來確認身分，不能進舞池 ──
 const nightScreen = fs.readFileSync(path.join(__dirname, '../src/screens/NightScreen.tsx'), 'utf8');
 expectEqual('NightScreen: hidden wolf is skipped from night 2 onward',
   /roleId === 'hidden_wolf' && currentNight > 1/.test(nightScreen), true);
-expectEqual('NightScreen: dancer is skipped on night 1 only',
-  /roleId === 'dancer' && currentNight <= 1/.test(nightScreen), true);
+const autoSkipAssign = (nightScreen.split('const autoSkip')[1] || '').split(';')[0];
+expectEqual('NightScreen: dancer is NOT auto-skipped on night 1',
+  autoSkipAssign.includes('dancer'), false);
+expectEqual('NightScreen: auto-skip is only hidden wolf from night 2',
+  autoSkipAssign.includes("roleId === 'hidden_wolf' && currentNight > 1") && !autoSkipAssign.includes('dancer'), true);
+expectEqual('NightScreen: dancer night 1 only blocks the skill (cannot enter the dance floor)',
+  /dancerNight1Blocked = roleId === 'dancer' && currentNight <= 1/.test(nightScreen), true);
+expectEqual('NightScreen: night 1 blocked roles include dancer (actions emptied like mask)',
+  nightScreen.includes('maskNight1Blocked || dancerNight1Blocked'), true);
+expectEqual('NightScreen: handleNext does not record a dance floor on night 1',
+  nightScreen.includes("const targets = dancerNight1Blocked ? [] : (actionTargets['dance'] ?? [])"), true);
 expectEqual('NightScreen: old hidden-wolf-only skip line is gone',
   nightScreen.includes("if (roleId !== 'hidden_wolf' || currentNight <= 1) return;"), false);
 

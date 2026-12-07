@@ -277,13 +277,15 @@ export default function NightScreen() {
   // 假面：第二晚起才有技能（首夜只確認位置）；不能連續兩晚查驗／給同一人面具
   const maskPreviousTargets = roleId === 'mask' ? getMaskPreviousTargets(nightHistory, currentNight) : {};
   const maskNight1Blocked = roleId === 'mask' && currentNight <= 1;
+  // 舞者：第一晚只確認身分，不能進舞池（與假面、大灰狼、獵魔人相同，不自動跳過）
+  const dancerNight1Blocked = roleId === 'dancer' && currentNight <= 1;
   const baseAvailableRoleActions = roleId === 'fire_wolf'
     ? roleConfig.actions.filter(action => !fireWolfUsed && action.key === 'burn')
     : roleId === 'big_gray_wolf'
     ? (bigGrayCanPierce ? roleConfig.actions : [])
     : witchHunterNight1Blocked
     ? roleConfig.actions.filter(action => action.key !== 'hunt')
-    : maskNight1Blocked
+    : (maskNight1Blocked || dancerNight1Blocked)
     ? []
     : roleId === 'gargoyle' && ruleOptions.gargoyleMode === 'official'
     ? [{ key: 'gargoylecheck', label: '🗿 查驗具體身分', maxTargets: 1, color: '#795548' }]
@@ -407,11 +409,11 @@ export default function NightScreen() {
   const skillMembers = skillMembersRaw.filter(player => !isBurnedByFireWolf(player));
   const canUseRoleSkill = skillMembers.length > 0 && !sealedByMummy && !sealedByBloodMoon;
   const dancerNeedThree =
-    roleId === 'dancer' && canUseRoleSkill && dancerEligiblePlayers.length >= 3;
+    roleId === 'dancer' && canUseRoleSkill && !dancerNight1Blocked && dancerEligiblePlayers.length >= 3;
   const dancerTargetCount = (actionTargets['dance'] ?? []).length;
   const dancerIncomplete = dancerNeedThree && dancerTargetCount < 3;
   const dancerSkillUnavailable =
-    roleId === 'dancer' && canUseRoleSkill && dancerEligiblePlayers.length < 3;
+    roleId === 'dancer' && canUseRoleSkill && !dancerNight1Blocked && dancerEligiblePlayers.length < 3;
 
   // ── 黑市商人／幸運兒 ──
   const blackMarketState = getBlackMarketState(nightHistory, currentNight, false);
@@ -665,10 +667,8 @@ export default function NightScreen() {
     const previous = nightStepDirectionRef.current;
     const goingBack = currentStep < previous.step || (currentStep === previous.step && previous.back);
     nightStepDirectionRef.current = { step: currentStep, back: goingBack };
-    // 隱狼只在第一晚睜眼 → 第二晚起自動跳過；舞者第二晚才開始跳 → 第一晚自動跳過
-    const autoSkip =
-      (roleId === 'hidden_wolf' && currentNight > 1) ||
-      (roleId === 'dancer' && currentNight <= 1);
+    // 隱狼只在第一晚睜眼 → 第二晚起自動跳過。舞者、假面第一晚仍會叫起來確認身分，不自動跳過。
+    const autoSkip = roleId === 'hidden_wolf' && currentNight > 1;
     if (!autoSkip) return;
     if (goingBack) {
       if (currentStep > 0) rewindNightStep(currentStep - 1);
@@ -1066,7 +1066,8 @@ export default function NightScreen() {
             : actionTargets['swordkill']?.[0];
         break;
       case 'dancer': {
-        const targets = actionTargets['dance'] ?? [];
+        // 第一晚不能進舞池，即使誤選也不記錄
+        const targets = dancerNight1Blocked ? [] : (actionTargets['dance'] ?? []);
         if (targets.length === 3) action.dancerTargets = targets;
         break;
       }
@@ -1294,6 +1295,7 @@ export default function NightScreen() {
     if (roleId === 'gravedigger')  return isDualMode ? '🪦 向守墓人告知下牌資訊' : '🪦 向守墓人告知昨日放逐陣營';
     if (roleId === 'sharpshooter') return sharpshooterDeclared ? '🎯 技能已發動' : '選擇是否發動技能';
     if (roleId === 'dancer') {
+      if (dancerNight1Blocked) return '首夜舞者沒有技能（第二晚起），只需確認身分後繼續';
       if (dancerSkillUnavailable) return '💃 符合條件的存活玩家不足 3 人，本晚跳過';
       return dancerIncomplete
         ? `💃 必選 3 人進入舞池（已選 ${dancerTargetCount}/3）`
@@ -2161,6 +2163,8 @@ export default function NightScreen() {
                   ? '隱狼只需確認身分與狼隊號碼，不能刀人'
                   : maskNight1Blocked
                   ? '首夜假面沒有技能（第二晚起），只需確認身分後繼續'
+                  : dancerNight1Blocked
+                  ? '首夜舞者沒有技能（第二晚起），只需確認身分後繼續'
                   : '此角色無夜間行動，確認後繼續'}
               </Text>
             ) : null}
@@ -2249,7 +2253,7 @@ export default function NightScreen() {
                 </Text>
               </View>
             )}
-            {roleId === 'dancer' && (
+            {roleId === 'dancer' && !dancerNight1Blocked && (
               <View style={[styles.infoCard, { borderColor: dancerIncomplete ? Colors.danger : Colors.warning }]}>
                 <Text style={[styles.infoCardTitle, { color: dancerIncomplete ? Colors.danger : Colors.warning }]}>
                   💃 舞池：{dancerTargetCount}/3{dancerSkillUnavailable ? '（不足 3 人，本晚跳過）' : '（不能空舞）'}

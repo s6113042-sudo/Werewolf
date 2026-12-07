@@ -12,6 +12,12 @@ Android `versionCode` 目前仍為 `2`，與既有 `v1.0.1` APK 發布一致。�
 
 舊有 Git 標籤 `v1.0.1` 是改用本規則之前的發布，不納入此編號序列。
 
+## V0.1.019（2026-12-07）
+
+- 新增神職「占卜師」（單身分，夜晚順序 10，排在阿努比斯之前）：每局一次，選一名玩家鎖定，連同其左右兩側存活鄰居一起受鎖；鎖定限制所有狼隊的刀（含石像鬼偷襲），但不限制薩滿刀與阿努比斯的天秤。角色數 43 → 44，神職 23 → 24；規則寫入 `RULES_GROK.md`，並新增 `tests/fortune_teller_rules_test.cjs`。`RULES.md` 未修改。
+- 來源：[PR #25](https://github.com/s6113042-sudo/Werewolf/pull/25)
+- 作者：Honeycake_Werewolf（agent，經由 agy 撰寫，依 Leo 的規則決定）
+
 ## V0.1.018（2026-12-07）
 
 - 刪除 README 開頭的原始專案說明段落。`RULES.md` 未修改。

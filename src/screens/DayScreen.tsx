@@ -646,10 +646,16 @@ export default function DayScreen() {
     setMonkVoteMode(false);
     setMonkVoteTarget(null);
     setMonkVoteCard(null);
-    setDayDeathRounds([]);
-    setDayDeathCauses({});
-    setVoteDeathRoundStart(0);
-    setHandledDayDeathSkills([]);
+    const keptRounds = dayDeathRounds.slice(0, voteDeathRoundStart);
+    const keptPlayers = new Set(keptRounds.flat());
+    setDayDeathRounds(keptRounds);
+    setDayDeathCauses(
+      Object.fromEntries(
+        Object.entries(dayDeathCauses).filter(([player]) => keptPlayers.has(Number(player))),
+      ),
+    );
+    setVoteDeathRoundStart(keptRounds.length);
+    setHandledDayDeathSkills(handledDayDeathSkills.filter(player => keptPlayers.has(player)));
     setDayDeathSkillTarget(null);
 
     // 票逐造成的警徽與放逐技能（未處理完的也一併撤銷）

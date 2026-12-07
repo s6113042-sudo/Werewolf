@@ -606,6 +606,10 @@ interface GameState {
   monkVoteCard: { player: number; slot: 'upper' | 'lower' } | null;
   /** 舞者：整局已進過舞池的玩家（每人整局只能進一次） */
   dancerUsedPlayers: number[];
+  /** 定序王子：整局限發動一次（每個白天的第一次放逐投票後、確定結果前可翻牌重投） */
+  sequencePrinceUsed: boolean;
+  /** 定序王子：已翻開角色牌的玩家（只表明身分，不代表死亡，不動警徽） */
+  sequencePrinceFlippedPlayers: number[];
   goldenBabyConfig: GoldenBabyConfig;
   goldenBabyPlayers: number[];
   singleWinRule: SingleWinRule;
@@ -661,6 +665,8 @@ interface GameState {
   setSheriffExplosionState: (count: number, badgeDestroyed: boolean) => void;
   setBishopHolder: (player: number | null) => void;
   setKnightUsed: (used: boolean) => void;
+  setSequencePrinceUsed: (used: boolean) => void;
+  setSequencePrinceFlippedPlayers: (players: number[]) => void;
   setMonkVoteTarget: (player: number | null) => void;
   setMonkVoteCard: (card: { player: number; slot: 'upper' | 'lower' } | null) => void;
   endDay: (opts: {
@@ -710,6 +716,8 @@ interface GameUndoSnapshot {
   monkVoteCard: { player: number; slot: 'upper' | 'lower' } | null;
   goldenBabyPlayers: number[];
   dancerUsedPlayers: number[];
+  sequencePrinceUsed: boolean;
+  sequencePrinceFlippedPlayers: number[];
   winResult: WinResult | null;
   gameLog: GameLogEntry[];
   deathRecords: DeathRecord[];
@@ -771,6 +779,8 @@ function createGameUndoSnapshot(state: GameState): GameUndoSnapshot {
     monkVoteCard: state.monkVoteCard ? { ...state.monkVoteCard } : null,
     goldenBabyPlayers: [...state.goldenBabyPlayers],
     dancerUsedPlayers: [...state.dancerUsedPlayers],
+    sequencePrinceUsed: state.sequencePrinceUsed,
+    sequencePrinceFlippedPlayers: [...state.sequencePrinceFlippedPlayers],
     winResult: state.winResult ? { ...state.winResult } : null,
     gameLog: state.gameLog.map(log => ({ ...log })),
     deathRecords: state.deathRecords.map(record => ({ ...record })),
@@ -823,6 +833,8 @@ function restoreGameUndoSnapshot(snapshot: GameUndoSnapshot) {
     monkVoteCard: snapshot.monkVoteCard ? { ...snapshot.monkVoteCard } : null,
     goldenBabyPlayers: [...snapshot.goldenBabyPlayers],
     dancerUsedPlayers: [...snapshot.dancerUsedPlayers],
+    sequencePrinceUsed: snapshot.sequencePrinceUsed,
+    sequencePrinceFlippedPlayers: [...snapshot.sequencePrinceFlippedPlayers],
     winResult: snapshot.winResult ? { ...snapshot.winResult } : null,
     gameLog: snapshot.gameLog.map(log => ({ ...log })),
     deathRecords: snapshot.deathRecords.map(record => ({ ...record })),
@@ -928,6 +940,8 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   monkVoteTarget: null,
   monkVoteCard: null,
   dancerUsedPlayers: [],
+  sequencePrinceUsed: false,
+  sequencePrinceFlippedPlayers: [],
   goldenBabyConfig: { min: 0, max: 0 },
   goldenBabyPlayers: [],
   singleWinRule: DEFAULT_SINGLE_CONFIG.singleWinRule,
@@ -999,6 +1013,8 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     monkVoteTarget: null,
     monkVoteCard: null,
     dancerUsedPlayers: [],
+    sequencePrinceUsed: false,
+    sequencePrinceFlippedPlayers: [],
   }),
   saveCurrentConfig: () => {
     const { gameMode, playerCount, selectedRoles, goldenBabyConfig, configName, singleWinRule, sheriffExplosionRule, ruleOptions } = get();
@@ -1690,6 +1706,8 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     monkVoteTarget: null,
     monkVoteCard: null,
     dancerUsedPlayers: [],
+    sequencePrinceUsed: false,
+    sequencePrinceFlippedPlayers: [],
     goldenBabyPlayers: [],
     winResult: null,
     historyRecordId: null,
@@ -1747,6 +1765,8 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       monkVoteTarget: null,
       monkVoteCard: null,
       dancerUsedPlayers: [],
+      sequencePrinceUsed: false,
+      sequencePrinceFlippedPlayers: [],
       goldenBabyConfig: { ...baseConfig.goldenBabyConfig },
       goldenBabyPlayers: [],
       singleWinRule: baseConfig.singleWinRule,
@@ -1765,6 +1785,9 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   }),
   setBishopHolder: (player) => set({ bishopHolder: player }),
   setKnightUsed: (used) => set({ knightUsed: used }),
+  setSequencePrinceUsed: (used) => set({ sequencePrinceUsed: used }),
+  setSequencePrinceFlippedPlayers: (players) =>
+    set({ sequencePrinceFlippedPlayers: [...new Set(players)] }),
   setMonkVoteTarget: (player) => set({ monkVoteTarget: player }),
   setMonkVoteCard: (card) => set({ monkVoteCard: card }),
 

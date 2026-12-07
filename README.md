@@ -2,7 +2,7 @@
 
 協助主持人引導狼人殺流程的輔助 App（Expo / React Native）。畫面標題為「🐺 狼人殺主持」／「狼人殺主持輔助」，用來設定角色、調整夜晚順序、逐步執行夜間行動、公布結果，並進入白天階段。
 
-目前顯示版本為 `V0.1.019`（見 `src/version.ts`）。`app.json` 與 `package.json` 的 semver 為 `0.1.19`。編號規則見下方「版本編號」與 `CHANGELOG.md`。
+目前顯示版本為 `V0.1.021`（見 `src/version.ts`）。`app.json` 與 `package.json` 的 semver 為 `0.1.21`。編號規則見下方「版本編號」與 `CHANGELOG.md`。
 
 ## 規則文件分工
 
@@ -26,7 +26,7 @@
 
 ## 支援角色
 
-以下 46 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同，並依 `ROLES` 陣列順序排列）。`initNightOrder` 只會把 `hasNightAction === true` 且本局有選到的角色排進夜晚順序。
+以下 47 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同，並依 `ROLES` 陣列順序排列）。`initNightOrder` 只會把 `hasNightAction === true` 且本局有選到的角色排進夜晚順序。
 
 **狼人陣營（18）**
 
@@ -49,7 +49,7 @@
 | 19 | 大灰狼 |
 | 31 | 狼王 |
 
-**好人陣營（27）**
+**好人陣營（28）**
 
 | 預設順序 | 角色 |
 |---------|------|
@@ -71,7 +71,7 @@
 | 29 | 探險家 |
 | 30 | 神射手 |
 | 32 | 黑市商人、獵人 |
-| 999 | 主教、村民、白痴、老流氓、騎士 |
+| 999 | 主教、村民、白痴、老流氓、騎士、定序王子 |
 
 **中立（1）**：丘比特（預設順序 1）。
 
@@ -186,7 +186,7 @@ node tests/pw_t37_quick.cjs
 ├── assets/                     # 圖示與 splash
 ├── src/
 │   ├── components/             # 選單、玩家按鈕、角色資訊卡、台詞卡等
-│   ├── data/roles.ts           # 角色定義（46 種）與 defaultOrder（預設夜晚順序）
+│   ├── data/roles.ts           # 角色定義（47 種）與 defaultOrder（預設夜晚順序）
 │   ├── screens/
 │   │   ├── HomeScreen.tsx      # 首頁
 │   │   ├── ConfigScreen.tsx    # 選擇配置
@@ -243,7 +243,7 @@ node tests/pw_t37_quick.cjs
 
 ## 版本編號
 
-格式為 `V{狀態}.{大版本}.{序號}`（例如目前的 `V0.1.020`）：
+格式為 `V{狀態}.{大版本}.{序號}`（例如目前的 `V0.1.021`）：
 
 - **V0** 代表測試版。
 - **中間的數字**只在大版本更新時才改。

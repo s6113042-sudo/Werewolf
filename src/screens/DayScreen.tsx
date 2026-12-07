@@ -605,6 +605,11 @@ export default function DayScreen() {
     !sequencePrinceSkippedThisVote &&
     isFirstExileVote &&
     sequencePrincePlayer !== undefined;
+  const isSequencePrinceEligibleThisVote =
+    !sequencePrinceUsed &&
+    !sequencePrinceSkippedThisVote &&
+    isFirstExileVote &&
+    sequencePrincePlayer !== undefined;
 
   const clearSpeechPhaseState = () => {
     setPendingSelfDestruct(null);
@@ -689,9 +694,20 @@ export default function DayScreen() {
     setStep(2);
   };
 
+  const applyExileVoteDeath = () => {
+    if (typeof resolvedExiledPlayer === 'number') {
+      const activeRole = getActiveDayRole(resolvedExiledPlayer);
+      if (activeRole !== 'idiot') appendDayDeathRounds(
+        [resolvedExiledPlayer],
+        tricksterExileRedirected ? `投票放逐（詭術師交換：投票 ${exiledPlayer} 號 → 實際放逐 ${resolvedExiledPlayer} 號）` : '投票放逐',
+      );
+    }
+  };
+
   /** 不發動：本次投票照原結果繼續；技能保留到之後的白天，不算用掉整局一次。 */
   const handleSequencePrinceSkip = () => {
     if (!canUseSequencePrince || sequencePrincePlayer === undefined) return;
+    applyExileVoteDeath();
     // 結束本次確認狀態（不改 sequencePrinceUsed），結果流程才能繼續確定、白天才能結束。
     setSequencePrinceSkippedThisVote(true);
     appendLog(
@@ -1012,7 +1028,7 @@ export default function DayScreen() {
 
   // 白痴第一次被票逐自動翻牌存活（強制，非選填）
   useEffect(() => {
-    if (step !== 4 || typeof resolvedExiledPlayer !== 'number') return;
+    if (step !== 4 || canUseSequencePrince || typeof resolvedExiledPlayer !== 'number') return;
     if (exileAbilityResolved || exileAbility !== 'none') return;
     if (idiotFlippedPlayers.includes(resolvedExiledPlayer)) return;
     const isIdiot = getActiveDayRole(resolvedExiledPlayer) === 'idiot';
@@ -1020,7 +1036,7 @@ export default function DayScreen() {
       setExileAbility('idiot');
       setExileAbilityResolved(true);
     }
-  }, [step, exiledPlayer, resolvedExiledPlayer]);
+  }, [step, canUseSequencePrince, exiledPlayer, resolvedExiledPlayer]);
 
   // 血月延後死亡仍屬夜晚死亡，沿用夜晚的毒殺、木乃伊封印等技能判定。
   const bloodMoonDeathSkillTriggers = delayedDeathAnnouncementRequired
@@ -2711,6 +2727,43 @@ export default function DayScreen() {
 
     if (pendingDayDeathSkill) return renderDayDeathSkill(true);
 
+    // 定序王子：放逐投票結果出來後，先由定序王子決定是否翻牌重投，之後才結算放逐
+    // （死訊公布、遺言、警徽、主教、血月延後死訊、黑市／血月槍、放逐後獵人／狼王／機械狼開槍）；
+    // 不發動（或本輪不能發動）後，這些流程照常進行，不會被擋住或跳過。
+    if (canUseSequencePrince) {
+      return (
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollPad}>
+          {renderVoteHeader(
+            sequencePrincePlayer === resolvedExiledPlayer
+              ? '定序王子被放逐：遊戲尚未結束，他自己仍可翻牌重投'
+              : exiledPlayer === undefined
+              ? '流票（第一輪）：定序王子可發動技能'
+              : '定序王子技能',
+          )}
+          <View style={[styles.banner, { borderColor: Colors.warning }]}>
+            <Text style={[styles.bannerText, { color: Colors.warning }]}>
+              🤴 定序王子（{sequencePrincePlayer} 號）可翻開角色牌發動技能
+            </Text>
+            <Text style={[styles.hint, { marginTop: 6, textAlign: 'center' }]}>
+              發動：時間回到這次投票前並重新投票；重投前定序王子可額外發言一次，期間狼隊與老流氓不可自爆、騎士不能使用技能。{'\n'}
+              整局只能發動一次且必須翻牌；翻牌只是表明身分、不代表死亡，若他是警長仍保留警徽。
+            </Text>
+          </View>
+          <TouchableOpacity style={styles.confirmBtn} onPress={handleSequencePrinceRewind}>
+            <Text style={styles.confirmBtnText}>🤴 翻牌發動：回到投票前重新投票</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.abilityBtn} onPress={handleSequencePrinceSkip}>
+            <Text style={styles.abilityBtnText}>❌ 不發動（技能保留到之後的白天）</Text>
+          </TouchableOpacity>
+          {sequencePrinceFlipped && (
+            <View style={[styles.banner, styles.bannerNeutral]}>
+              <Text style={styles.hint}>🤴 定序王子已翻牌（整局一次已用過）</Text>
+            </View>
+          )}
+        </ScrollView>
+      );
+    }
+
     if (needsResultDayDeathAnnouncement && !resultDayDeathsAnnounced) {
       return (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollPad}>
@@ -2863,43 +2916,6 @@ export default function DayScreen() {
             </View>
           )}
         </View>
-      );
-    }
-
-    // 定序王子：放逐投票後、確定結果前的技能確認。
-    // 刻意放在票逐死訊公布、警徽移交、主教傳承、血月延後死訊、黑市白天槍及放逐後獵人／狼王開槍之後，
-    // 不擋任何既有流程；只透過 resultFlowComplete／canAdvance 阻止在王子決定前自動結束白天。
-    if (canUseSequencePrince) {
-      return (
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollPad}>
-          {renderVoteHeader(
-            sequencePrincePlayer === resolvedExiledPlayer
-              ? '定序王子被放逐：遊戲尚未結束，他自己仍可翻牌重投'
-              : exiledPlayer === undefined
-              ? '流票（第一輪）：定序王子可發動技能'
-              : '定序王子技能',
-          )}
-          <View style={[styles.banner, { borderColor: Colors.warning }]}>
-            <Text style={[styles.bannerText, { color: Colors.warning }]}>
-              🤴 定序王子（{sequencePrincePlayer} 號）可翻開角色牌發動技能
-            </Text>
-            <Text style={[styles.hint, { marginTop: 6, textAlign: 'center' }]}>
-              發動：時間回到這次投票前並重新投票；重投前定序王子可額外發言一次，期間狼隊與老流氓不可自爆、騎士不能使用技能。{'\n'}
-              整局只能發動一次且必須翻牌；翻牌只是表明身分、不代表死亡，若他是警長仍保留警徽。
-            </Text>
-          </View>
-          <TouchableOpacity style={styles.confirmBtn} onPress={handleSequencePrinceRewind}>
-            <Text style={styles.confirmBtnText}>🤴 翻牌發動：回到投票前重新投票</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.abilityBtn} onPress={handleSequencePrinceSkip}>
-            <Text style={styles.abilityBtnText}>❌ 不發動（技能保留到之後的白天）</Text>
-          </TouchableOpacity>
-          {sequencePrinceFlipped && (
-            <View style={[styles.banner, styles.bannerNeutral]}>
-              <Text style={styles.hint}>🤴 定序王子已翻牌（整局一次已用過）</Text>
-            </View>
-          )}
-        </ScrollView>
       );
     }
 
@@ -3287,18 +3303,15 @@ export default function DayScreen() {
       return;
     }
     if (step === 3) {
-      if (typeof resolvedExiledPlayer === 'number') {
-        const activeRole = getActiveDayRole(resolvedExiledPlayer);
-        if (activeRole !== 'idiot') appendDayDeathRounds(
-          [resolvedExiledPlayer],
-          tricksterExileRedirected ? `投票放逐（詭術師交換：投票 ${exiledPlayer} 號 → 實際放逐 ${resolvedExiledPlayer} 號）` : '投票放逐',
-        );
+      if (!isSequencePrinceEligibleThisVote) {
+        applyExileVoteDeath();
       }
       setStep(4);
       return;
     }
 
     // Step 4 → end day
+    if (canUseSequencePrince) return;
     if (needsResultDayDeathAnnouncement && !resultDayDeathsAnnounced) {
       setResultDayDeathsAnnounced(true);
       return;

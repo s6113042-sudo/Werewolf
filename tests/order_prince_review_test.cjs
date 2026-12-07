@@ -319,14 +319,22 @@ expectTrue(
   const bloodMoonBlock = dayScreenSrc.indexOf('delayedDeathAnnouncementRequired && !bloodMoonDeathsAnnounced', resultFnStart);
   const princeBlock = dayScreenSrc.indexOf('if (canUseSequencePrince)', resultFnStart);
   expectTrue(
-    '【r1-2b】確認頁在票逐死訊公布、警徽、血月延後死訊之後，不擋住這些流程',
-    princeBlock > deathAnnounce && princeBlock > badgeBlock && princeBlock > bloodMoonBlock,
+    '【r1-2b】確認頁在票逐死訊公布、警徽、血月延後死訊、放逐後獵人／狼王開槍之前（先決定，才結算放逐）',
+    princeBlock > -1 &&
+    deathAnnounce > -1 &&
+    badgeBlock > -1 &&
+    bloodMoonBlock > -1 &&
+    princeBlock < deathAnnounce &&
+    princeBlock < badgeBlock &&
+    princeBlock < bloodMoonBlock,
   );
   const hunterExile = dayScreenSrc.indexOf("!exileAbilityResolved && (exileAbility === 'hunter' || exileAbility === 'wolfking')", resultFnStart);
-  // lucky gun / 放逐後獵人開槍 在確認頁之後就會被提早 return 擋住
   expectTrue(
-    '【r1-2c】確認頁也不應擋住放逐後獵人／狼王／黑市獵槍（目前若插在這段之前會提早 return）',
-    hunterExile > -1 && princeBlock > hunterExile,
+    '【r1-2c】確認頁在放逐後開槍之前，且不擋住「不發動之後」的放逐後開槍（skip 會 applyExileVoteDeath）',
+    hunterExile > -1 &&
+    princeBlock < hunterExile &&
+    skipFn.includes('applyExileVoteDeath()') &&
+    dayScreenSrc.indexOf('appendDayDeathRounds', dayScreenSrc.indexOf('const applyExileVoteDeath =')) > -1,
   );
 }
 
@@ -427,6 +435,51 @@ expectFalse('DayScreen 註解／文案不應夾雜簡體「胜负」', dayScreen
 
 expectTrue('RULES.md 內容未被改動（與套用前雜湊由審查者另外核對；此處確認沒寫入新條目）',
   !rulesSrc.includes('enterPkVoteRound') && !rulesSrc.includes('sequencePrinceSkippedThisVote'));
+
+// =============================================================================
+// 8. 先決定、才判定／結算放逐（V0.1.021 流程調整）
+// =============================================================================
+{
+  const handleNextFn = dayScreenSrc.slice(
+    dayScreenSrc.indexOf('const handleNext = () => {'),
+    dayScreenSrc.indexOf('const canAdvance = (): boolean =>'),
+  );
+  const step3Block = handleNextFn.slice(
+    handleNextFn.indexOf('if (step === 3)'),
+    handleNextFn.indexOf('// Step 4 → end day'),
+  );
+  const step4Head = handleNextFn.slice(
+    handleNextFn.indexOf('// Step 4 → end day'),
+    handleNextFn.indexOf('needsResultDayDeathAnnouncement && !resultDayDeathsAnnounced'),
+  );
+
+  expectTrue(
+    '從 step 3 進 step 4 時，若這輪王子還能決定（isSequencePrinceEligibleThisVote），跳過 applyExileVoteDeath／appendDayDeathRounds',
+    step3Block.includes('!isSequencePrinceEligibleThisVote') &&
+    step3Block.includes('applyExileVoteDeath()') &&
+    !step3Block.includes('appendDayDeathRounds('),
+  );
+
+  expectTrue(
+    'handleNext 在 step 4 開頭若 canUseSequencePrince 應直接 return，避免誤把死訊標成已公布',
+    step4Head.includes('if (canUseSequencePrince) return;'),
+  );
+
+  expectTrue(
+    '翻牌重投本身不呼叫 applyExileVoteDeath／appendDayDeathRounds，只有 skip 才套用放逐死亡',
+    !rewindFn.includes('applyExileVoteDeath') &&
+    !rewindFn.includes('appendDayDeathRounds') &&
+    skipFn.includes('applyExileVoteDeath()'),
+  );
+
+  const idiotEffectStart = dayScreenSrc.indexOf('// 白痴第一次被票逐自動翻牌存活');
+  const idiotEffectBlock = dayScreenSrc.slice(idiotEffectStart, dayScreenSrc.indexOf('// 血月延後死亡仍屬夜晚死亡', idiotEffectStart));
+  expectTrue(
+    '白痴自動翻牌 useEffect 有 canUseSequencePrince 守衛，且依賴陣列含 canUseSequencePrince',
+    /if\s*\([^)]*canUseSequencePrince[^)]*\)\s*return;/.test(idiotEffectBlock) &&
+    /\[[^\]]*canUseSequencePrince[^\]]*\]/.test(idiotEffectBlock),
+  );
+}
 
 // =============================================================================
 const failed = tests.filter(t => !t.pass);

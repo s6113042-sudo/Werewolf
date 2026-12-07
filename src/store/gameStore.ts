@@ -2861,9 +2861,7 @@ export function getNightDeathCauseMap(
       if (isFortuneTellerLockTargetAllowed(actions, action.spiritWolfKillTarget)) addTarget(action.spiritWolfKillTarget, '靈狼刀');
       addTarget(action.spiritWolfPoisonTarget, '靈狼毒藥');
     }
-    if (action.roleId === 'shaman' && action.shamanMode === 'knife' && isFortuneTellerLockTargetAllowed(actions, action.shamanTarget)) {
-      addTarget(action.shamanTarget, '薩滿刀');
-    }
+    if (action.roleId === 'shaman' && action.shamanMode === 'knife') addTarget(action.shamanTarget, '薩滿刀');
     if (action.roleId === 'tengu') {
       action.tenguKillTargets?.filter(t => isFortuneTellerLockTargetAllowed(actions, t)).forEach(target => addTarget(target, '天狗刀'));
     }
@@ -2882,9 +2880,7 @@ export function getNightDeathCauseMap(
     if (action.roleId === 'gargoyle' && isFortuneTellerLockTargetAllowed(actions, action.gargoyleTarget)) {
       addTarget(action.gargoyleTarget, '石像鬼偷襲');
     }
-    if (action.roleId === 'anubis') {
-      action.anubisTargets?.filter(t => isFortuneTellerLockTargetAllowed(actions, t)).forEach(target => addTarget(target, '阿努比斯天秤'));
-    }
+    if (action.roleId === 'anubis') action.anubisTargets?.forEach(target => addTarget(target, '阿努比斯天秤'));
     if (action.roleId === 'sharpshooter' && action.sharpshooterDeclared) addTarget(action.sharpshooterTarget, '神射手擊殺');
     if (action.roleId === 'blind_swordsman') {
       if (action.blindSwordsmanTarget !== undefined) addTarget(action.blindSwordsmanTarget, '盲人武士擊殺');
@@ -3473,11 +3469,10 @@ export function computeNightDeaths(
         if (activeRole !== undefined) return wolfTeamIds.has(activeRole) || activeRole === 'wild_child';
         return getPlayerRoleIds(p).some(rid => wolfTeamIds.has(rid) || rid === 'wild_child');
       };
-      const [raw1, raw2] = a.anubisTargets!;
       const [t1, t2] = applyMagicSwapTargets(a.anubisTargets, magicSwap)!;
       const w1 = isWolfTeamForAnubis(t1), w2 = isWolfTeamForAnubis(t2);
-      if (w1 && !w2 && isAllowedByFortuneTeller(raw2) && !isShielded(t2)) deaths.add(t2);
-      else if (!w1 && w2 && isAllowedByFortuneTeller(raw1) && !isShielded(t1)) deaths.add(t1);
+      if (w1 && !w2 && !isShielded(t2)) deaths.add(t2);
+      else if (!w1 && w2 && !isShielded(t1)) deaths.add(t1);
     }
 
     // 天狗刀視為狼刀。
@@ -3487,7 +3482,7 @@ export function computeNightDeaths(
       targets.forEach(target => addKnife(target));
     }
 
-    if (a.roleId === 'shaman' && a.shamanMode === 'knife' && a.shamanTarget !== undefined && isAllowedByFortuneTeller(a.shamanTarget)) {
+    if (a.roleId === 'shaman' && a.shamanMode === 'knife' && a.shamanTarget !== undefined) {
       const t = applyMagicSwapTarget(a.shamanTarget, magicSwap)!;
       addKnife(t);
     }

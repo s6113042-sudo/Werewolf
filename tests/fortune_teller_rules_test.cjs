@@ -127,12 +127,12 @@ expectEqual('tengu kill outside/inside lock',
   ],
   [[], [5]]);
 
-expectEqual('shaman knife outside/inside lock',
+expectEqual('shaman knife is NOT restricted by lock',
   [
     computeNightDeaths([lock5, { roleId: 'shaman', members: [8], shamanMode: 'knife', shamanTarget: 3 }], rolesMap),
     computeNightDeaths([lock5, { roleId: 'shaman', members: [8], shamanMode: 'knife', shamanTarget: 4 }], rolesMap),
   ],
-  [[], [4]]);
+  [[3], [4]]);
 
 expectEqual('spirit_wolf kill outside/inside lock',
   [
@@ -162,12 +162,12 @@ expectEqual('gargoyle ambush outside/inside lock (seer=9 outside, ft=1 outside; 
   ],
   [[], [4]]);
 
-expectEqual('anubis death outside/inside lock',
+expectEqual('anubis balance death is NOT restricted by lock',
   [
     computeNightDeaths([lock5, { roleId: 'anubis', members: [8], anubisTargets: [8, 2] }], rolesMap),
     computeNightDeaths([lock5, { roleId: 'anubis', members: [8], anubisTargets: [8, 5] }], rolesMap),
   ],
-  [[], [5]]);
+  [[2], [5]]);
 
 expectEqual('witch poison and witch_hunter NOT restricted by lock',
   computeNightDeaths([

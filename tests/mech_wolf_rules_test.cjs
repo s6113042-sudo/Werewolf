@@ -30,6 +30,8 @@ const {
   getMechWolfLabel,
   getMechWolfCampCheckOverrides,
   computeBearTamerResult,
+  NEVER_SELF_DESTRUCT_ROLE_IDS,
+  canRoleSelfDestruct,
 } = require('../src/store/gameStore.ts');
 const { getNightNarration } = require('../src/utils/nightNarration.ts');
 
@@ -193,6 +195,9 @@ expectEqual('mech narration with gun mentions skill activation', mechNarr.includ
 expectEqual('night summary shows learning', buildNightSummary([
   { roleId: 'mech_wolf', members: [3], mechWolfLearnTarget: 5, mechWolfLearnRole: 'guard' },
 ], roles).some(line => line.includes('學習 5號') && line.includes('守衛')), true);
+
+expectEqual('mech wolf is in the never-self-destruct set', NEVER_SELF_DESTRUCT_ROLE_IDS.has('mech_wolf'), true);
+expectEqual('mech wolf cannot self-destruct, including sheriff explosion', canRoleSelfDestruct('mech_wolf'), false);
 
 let failed = 0;
 for (const t of tests) {

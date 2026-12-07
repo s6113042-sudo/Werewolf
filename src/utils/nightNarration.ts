@@ -166,6 +166,10 @@ function actionLinesFor(roleId: string, name: string, ctx: NarrationContext): st
       return ['整局一次，請選擇「查驗」「毒藥」「獵槍」其中一種，交給一名你以外的玩家；也可以先不送。如果你把禮物交給狼人，交易失敗，你會出局。'];
     case 'hidden_wolf':
       return ['（僅第一晚）請確認身分。我會告訴你狼隊的號碼，他們不會知道你是隱狼。你全程沒有刀。'];
+    case 'mask':
+      return ['（第二晚起）你可以詢問一名玩家是否在舞池，再選一名玩家給予面具；也可以都不做。首夜只需確認身分。'];
+    case 'dancer':
+      return ['（第二晚起）請選 3 名存活玩家進入舞池，可以包含自己；不能空舞，也不能選已進過舞池或已死亡的玩家。第一晚會自動跳過。'];
     case 'spirit_wolf':
       return ['請選擇要模仿的出局玩家，或使用已模仿的技能。'];
     case 'mech_wolf':

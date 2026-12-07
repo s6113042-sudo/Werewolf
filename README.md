@@ -2,7 +2,7 @@
 
 協助主持人引導狼人殺流程的輔助 App（Expo / React Native）。畫面標題為「🐺 狼人殺主持」／「狼人殺主持輔助」，用來設定角色、調整夜晚順序、逐步執行夜間行動、公布結果，並進入白天階段。
 
-目前顯示版本為 `V0.1.018`（見 `src/version.ts`）。`app.json` 與 `package.json` 的 semver 為 `0.1.18`。編號規則見下方「版本編號」與 `CHANGELOG.md`。
+目前顯示版本為 `V0.1.019`（見 `src/version.ts`）。`app.json` 與 `package.json` 的 semver 為 `0.1.19`。編號規則見下方「版本編號」與 `CHANGELOG.md`。
 
 ## 規則文件分工
 
@@ -26,9 +26,9 @@
 
 ## 支援角色
 
-以下 43 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同，並依 `ROLES` 陣列順序排列）。`initNightOrder` 只會把 `hasNightAction === true` 且本局有選到的角色排進夜晚順序。
+以下 45 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同，並依 `ROLES` 陣列順序排列）。`initNightOrder` 只會把 `hasNightAction === true` 且本局有選到的角色排進夜晚順序。
 
-**狼人陣營（17）**
+**狼人陣營（18）**
 
 | 預設順序 | 角色 |
 |---------|------|
@@ -43,18 +43,18 @@
 | 13 | 石像鬼 |
 | 14 | 科學怪人 |
 | 15 | 火狼、靈狼 |
-| 16 | 隱狼 |
+| 16 | 隱狼、假面 |
 | 17 | 狼人 |
 | 18 | 機械狼 |
 | 19 | 大灰狼 |
 | 31 | 狼王 |
 
-**好人陣營（25）**
+**好人陣營（26）**
 
 | 預設順序 | 角色 |
 |---------|------|
 | 0 | 盜賊 |
-| 2 | 金寶寶 |
+| 2 | 金寶寶、舞者 |
 | 3 | 魔術師 |
 | 5 | 攝夢人、薩滿 |
 | 6 | 守衛 |
@@ -185,7 +185,7 @@ node tests/pw_t37_quick.cjs
 ├── assets/                     # 圖示與 splash
 ├── src/
 │   ├── components/             # 選單、玩家按鈕、角色資訊卡、台詞卡等
-│   ├── data/roles.ts           # 角色定義（43 種）與 defaultOrder（預設夜晚順序）
+│   ├── data/roles.ts           # 角色定義（45 種）與 defaultOrder（預設夜晚順序）
 │   ├── screens/
 │   │   ├── HomeScreen.tsx      # 首頁
 │   │   ├── ConfigScreen.tsx    # 選擇配置
@@ -215,7 +215,7 @@ node tests/pw_t37_quick.cjs
 - `src/data/roles.ts`：`ROLES`、`defaultOrder`、`team`（狼／好人／中立）、`category`（屠邊用的狼人／神職／平民）。
 - `src/store/gameStore.ts`：夜晚順序初始化、`getWolfNightParticipants`（狼刀參與者；`soloWolfIds` 為獨狼、其他能刀的狼人死光才加入）、`NEVER_KILL_WOLF_IDS`（目前為隱狼，永遠不加入狼刀）、`computeWinResult`（勝負）、查驗與技能結算。
 - `src/utils/nightNarration.ts`：`getNightNarration`，依角色與規則選項產生主持台詞。
-- `src/screens/SetupScreen.tsx`、`src/components/RoleInfoModal.tsx`：`SINGLE_ONLY_ROLE_IDS`（目前：靈狼、薩滿、奴隸販子、機械狼）在兩處各寫一份，雙身分局要一起改。
+- `src/screens/SetupScreen.tsx`、`src/components/RoleInfoModal.tsx`：`SINGLE_ONLY_ROLE_IDS`（目前：靈狼、薩滿、奴隸販子、機械狼、假面、舞者）在兩處各寫一份，雙身分局要一起改。
 
 ## 如何新增角色
 
@@ -225,7 +225,7 @@ node tests/pw_t37_quick.cjs
 
 1. **`src/data/roles.ts`**：新增一筆（`id`、`name`、`emoji`、`defaultOrder`、`hasNightAction`、`actionPrompt`、`actionType`、`description`、`team`、`category`）。`defaultOrder` 決定預設夜晚順序；數字可與現有角色相同（此時依陣列順序排列，例如預言家與通靈師都是 24，通靈師排在預言家之後）。
 2. **夜晚順序**：確認 `hasNightAction` 與 `defaultOrder` 正確。只需確認身分、沒有夜間技能的角色，也要想好要不要排進夜晚順序。
-3. **狼刀參與**：若是狼人，檢查 `getWolfNightParticipants`。獨狼（其他能刀的狼人還在時不一起刀）加進 `soloWolfIds`（目前有機械狼、大灰狼，以及官方模式的石像鬼）。全程不能刀的角色加進 `NEVER_KILL_WOLF_IDS`（隱狼必須永遠排除在狼刀之外，不可漏改）。
+3. **狼刀參與**：若是狼人，檢查 `getWolfNightParticipants`。獨狼（其他能刀的狼人還在時不一起刀）加進 `soloWolfIds`（目前有機械狼、大灰狼、假面，以及官方模式的石像鬼）。全程不能刀的角色加進 `NEVER_KILL_WOLF_IDS`（隱狼必須永遠排除在狼刀之外，不可漏改）。
 4. **單身分限定**：若雙身分局不顯示也不使用，把 id 加進 `SetupScreen.tsx` 與 `RoleInfoModal.tsx` 的 `SINGLE_ONLY_ROLE_IDS`。
 5. **勝利條件**：`category` 會影響屠邊（狼人全滅／神職全滅／平民全滅）。中立或特殊敗北條件（例如場上只剩隱狼則狼人敗）要在 `computeWinResult` 處理。
 6. **查驗與互動**：陣營查驗、具體身分查驗、訓熊師、守衛、解藥、決鬥類技能等，都要確認新角色不會跟現有規則打架。
@@ -242,7 +242,7 @@ node tests/pw_t37_quick.cjs
 
 ## 版本編號
 
-格式為 `V{狀態}.{大版本}.{序號}`（例如目前的 `V0.1.018`）：
+格式為 `V{狀態}.{大版本}.{序號}`（例如目前的 `V0.1.019`）：
 
 - **V0** 代表測試版。
 - **中間的數字**只在大版本更新時才改。

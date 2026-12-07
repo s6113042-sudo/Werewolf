@@ -74,9 +74,9 @@ expectEqual('DEFAULT_SINGLE_CONFIG roles unchanged', roleMap(DEFAULT_SINGLE_CONF
   villager: 3,
 });
 expectEqual(
-  'DEFAULT_SINGLE_CONFIG sheriffExplosionRule unchanged',
+  'DEFAULT_SINGLE_CONFIG sheriffExplosionRule defaults to double',
   DEFAULT_SINGLE_CONFIG.sheriffExplosionRule,
-  'none',
+  'double',
 );
 
 expectEqual('DEFAULT_DUAL_CONFIG name unchanged', DEFAULT_DUAL_CONFIG.name, '雙身分 9 人預設');

@@ -24,6 +24,7 @@ import {
   getMechWolfState,
   getMechWolfSkillForRole,
   getNightDeathAbilityStatus,
+  getBlackMarketState,
   getBlackMarketGunHolder,
   resolveTimedDeathSkillTarget,
   computeWinResult,
@@ -38,6 +39,8 @@ import {
 import PlayerButton, { RoleInfo } from '../components/PlayerButton';
 import HeaderMenuButton from '../components/HeaderMenuButton';
 import ConfirmModal from '../components/ConfirmModal';
+import { getDayDeathSkillSkipConfirm, getSequencePrinceSkipConfirm, SkipConfirm } from '../utils/skipConfirm';
+import { getGuardedPlayers, getPoisonedPlayers, getPlayerStatusMarkers } from '../utils/playerStatusMarkers';
 import { archiveCurrentGame } from '../store/gameHistory';
 import { hasNightDeathStepTransientState } from '../utils/dayBackState';
 import PhaseAmbience from '../components/PhaseAmbience';
@@ -56,6 +59,7 @@ export default function DayScreen() {
     gameMode, playerCount, currentNight, selectedRoles, nightOrder,
     nightActions, nightHistory, deadPlayers, upperDeadPlayers, playerCardMap, roleMembersMap,
     singleWinRule, sheriffExplosionRule, sheriffExplosionCount, sheriffBadgeDestroyed, winResult, ruleOptions,
+    badgeEnabled, dayUiStep, setDayUiStep, dayUiPrince, setDayUiPrince,
     dayCommitRestoreVersion,
     sheriffPlayer, lostVotePlayers, idiotFlippedPlayers,
     cupidLovers, bishopHolder, knightUsed, goldenBabyPlayers, monkVoteTarget, slaveTraderSlaves,
@@ -216,6 +220,7 @@ export default function DayScreen() {
     sheriffExplosionRule,
     sheriffExplosionCount,
     sheriffBadgeDestroyed,
+    badgeEnabled,
   );
 
   useEffect(() => {
@@ -234,7 +239,19 @@ export default function DayScreen() {
   }, [navigation, currentNight, resetGameProgress]);
 
   // 0=警長  1=公布死亡  2=發言  3=投票  4=放逐結果
-  const [step, setStep] = useState(shouldShowSheriffStep ? 0 : 1);
+  const [skipConfirm, setSkipConfirm] = useState<{ confirm: SkipConfirm; proceed: () => void } | null>(null);
+  const [step, setStepState] = useState(() => {
+    // 自動存檔：回到白天時接續上次的白天步驟；沒有警徽時不會停在警長步驟。
+    if (dayUiStep >= 0 && dayUiStep <= 4 && (dayUiStep !== 0 || shouldShowSheriffStep)) return dayUiStep;
+    return shouldShowSheriffStep ? 0 : 1;
+  });
+  const setStep = (next: number | ((previous: number) => number)) => {
+    setStepState(previous => {
+      const value = typeof next === 'function' ? next(previous) : next;
+      setDayUiStep(value);
+      return value;
+    });
+  };
 
   const clearDayStepState = (fromStep: number) => {
     restoreDayStepSnapshot(fromStep);
@@ -388,14 +405,27 @@ export default function DayScreen() {
   const [monkVoteMode, setMonkVoteMode] = useState(false);
   // 定序王子翻牌後的「額外發言期間」：只有定序王子多講一次（不是整輪重來）。
   // 期間狼隊與老流氓不可自爆、騎士不能使用技能。
-  const [sequencePrinceExtraSpeech, setSequencePrinceExtraSpeech] = useState(false);
+  // 自動存檔：只有接續同一個白天（dayUiStep 有效）時才還原定序王子的暫存狀態。
+  const [restoredDayUiPrince] = useState(() => (dayUiStep >= 0 ? dayUiPrince : null));
+  const [sequencePrinceExtraSpeech, setSequencePrinceExtraSpeech] = useState(restoredDayUiPrince?.extraSpeech ?? false);
   // 本次放逐投票已按「不發動」：結束確認狀態、讓結果繼續確定；技能保留到之後的白天，
   // 因此不會把 sequencePrinceUsed 設為 true。
-  const [sequencePrinceSkippedThisVote, setSequencePrinceSkippedThisVote] = useState(false);
+  const [sequencePrinceSkippedThisVote, setSequencePrinceSkippedThisVote] = useState(restoredDayUiPrince?.skippedThisVote ?? false);
   // 放逐投票輪次旗標：1＝當日第一次放逐投票（定序王子可發動）；2＝平票後的 PK 輪（不可發動）。
   // 警長投票不走本白天流程，因此天然不會觸發定序王子技能。
   const [voteRound, setVoteRound] = useState(1);
   const isFirstExileVote = voteRound === 1;
+  // 自動存檔還原：接續同一個白天時，PK 輪（第二輪）不會被倒回第一輪。
+  useEffect(() => {
+    if (restoredDayUiPrince?.voteRound === 2) setVoteRound(2);
+  }, [restoredDayUiPrince]);
+  useEffect(() => {
+    setDayUiPrince({
+      extraSpeech: sequencePrinceExtraSpeech,
+      skippedThisVote: sequencePrinceSkippedThisVote,
+      voteRound,
+    });
+  }, [setDayUiPrince, sequencePrinceExtraSpeech, sequencePrinceSkippedThisVote, voteRound]);
 
   // Step 4: badge handover when sheriff is exiled
   const [exileBadgeAction, setExileBadgeAction] = useState<BadgeAction>(null);
@@ -435,6 +465,10 @@ export default function DayScreen() {
   useEffect(() => {
     captureDayStepSnapshot(step);
   }, [captureDayStepSnapshot, step]);
+
+  useEffect(() => {
+    setDayUiStep(step);
+  }, [setDayUiStep, step]);
 
   useEffect(() => {
     if (dayCommitRestoreVersion === handledCommitRestoreVersion.current) return;
@@ -642,7 +676,7 @@ export default function DayScreen() {
     setSequencePrinceFlippedPlayers([...sequencePrinceFlippedPlayers, sequencePrincePlayer]);
     appendLog(
       '白天技能',
-      `🤴 定序王子 ${sequencePrincePlayer} 號翻牌發動技能：時間回到這次投票前，重新投票（整局一次；翻牌不代表死亡，警徽保留）`,
+      `🤴 定序王子 ${sequencePrincePlayer} 號翻牌發動技能：時間回到這次投票前，重新投票（整局一次；翻牌不代表死亡${badgeEnabled ? '，警徽保留' : ''}）`,
     );
 
     // 撤銷本次投票造成的所有白天結算
@@ -714,6 +748,15 @@ export default function DayScreen() {
       '白天技能',
       `🤴 定序王子 ${sequencePrincePlayer} 號不發動技能：本次投票結果確定，技能保留到之後的白天`,
     );
+  };
+
+  /** 「不發動」前先確認（空過確認）。 */
+  const requestSequencePrinceSkip = () => {
+    if (!canUseSequencePrince || sequencePrincePlayer === undefined) return;
+    setSkipConfirm({
+      confirm: getSequencePrinceSkipConfirm(sequencePrincePlayer),
+      proceed: handleSequencePrinceSkip,
+    });
   };
 
   // 血月延後結算時，先排除白天已死亡者，再重新建立夜晚死訊。
@@ -1396,6 +1439,42 @@ export default function DayScreen() {
     );
   };
 
+  // 白天玩家格子下方的狀態標記
+  const lastNightActionsForStatus = nightHistory.at(-1)?.actions ?? nightActions;
+  const statusGuardedPlayers = getGuardedPlayers(lastNightActionsForStatus);
+  const statusPoisonedPlayers = getPoisonedPlayers(lastNightActionsForStatus);
+  const statusBlackMarket = getBlackMarketState(nightHistory, currentNight, true);
+  const getTileStatusMarkers = (num: number): string[] => {
+    const isDead = visualDeathState.deadPlayers.includes(num);
+    const role = getActiveDayRole(num);
+    const hasGun = role === 'hunter' || role === 'wolf_king' ||
+      (statusBlackMarket.gift === 'gun' && !statusBlackMarket.failed && statusBlackMarket.luckyPlayer === num);
+    const cannotShoot = isDead && hasGun && getNightDeathAbilityStatus(
+      num,
+      nightActions,
+      roleMembersMap,
+      playerCardMap,
+      upperDeadPlayers,
+      prevDreamwalkerTarget,
+      cupidLovers,
+      gameMode,
+      fireWolfBurnRecords,
+      ruleOptions.dreamwalkerDeathSealsSkills,
+      isBloodMoonSealedNight,
+    ) !== 'can_trigger';
+    return getPlayerStatusMarkers({
+      player: num,
+      isDead,
+      lastNightActions: lastNightActionsForStatus,
+      guardedPlayers: statusGuardedPlayers,
+      poisonedPlayers: statusPoisonedPlayers,
+      blackMarket: statusBlackMarket,
+      cannotShoot,
+      lostVote: lostVotePlayers.includes(num),
+      idiotFlipped: idiotFlippedPlayers.includes(num),
+    }).map(marker => marker.text);
+  };
+
   // ── Shared player grid ─────────────────────────────────────────────────
   const renderGrid = (
     nums: number[],
@@ -1425,6 +1504,7 @@ export default function DayScreen() {
             textColor={finalTextColor}
             label={getLabel(num)}
             sublabel={statusIcons !== '' ? statusIcons : undefined}
+            statusMarkers={getTileStatusMarkers(num)}
             isDead={visualDeathState.deadPlayers.includes(num)}
             isDualMode={isDualMode}
             upperRole={upper}
@@ -1450,13 +1530,16 @@ export default function DayScreen() {
 
   const disabledGridStyle = { bg: Colors.surface, border: Colors.textMuted, textColor: Colors.textMuted };
   const sheriffBadgeTorn =
+    !badgeEnabled ||
     sheriffBadgeDestroyed ||
     badgeAction === 'tear' ||
     nightDeathBadgeAction === 'tear' ||
     speechBadgeAction === 'tear' ||
     exileBadgeAction === 'tear';
   const displayedSheriffPlayer =
-    localSheriff !== null
+    !badgeEnabled
+      ? null
+      : localSheriff !== null
       ? localSheriff
       : !sheriffBadgeTorn && sheriffPlayer !== null && !deadPlayers.includes(sheriffPlayer)
       ? sheriffPlayer
@@ -1586,7 +1669,7 @@ export default function DayScreen() {
   };
 
   // ── Step 1: 公布死亡 + 夜間技能觸發 ──────────────────────────────────
-  const nightDeathKilledSheriff = localSheriff !== null && nightChainDeaths.includes(localSheriff);
+  const nightDeathKilledSheriff = badgeEnabled && localSheriff !== null && nightChainDeaths.includes(localSheriff);
 
   const lastNightSummary = nightHistory.at(-1)?.summary ?? [];
   const canSelectNightDeathSkillTarget = (player: number) =>
@@ -1958,7 +2041,7 @@ export default function DayScreen() {
 
     if (speechDeathNotice !== null) {
       const noticeSheriffDeathPlayer =
-        localSheriff !== null && dayChainDeaths.includes(localSheriff)
+        badgeEnabled && localSheriff !== null && dayChainDeaths.includes(localSheriff)
           ? localSheriff
           : null;
       const noticeCanProceed =
@@ -2102,7 +2185,9 @@ export default function DayScreen() {
       const lwIsSheriff = lastWordsPlayer === localSheriff;
       const dayChainKilledSheriff =
         localSheriff !== null && dayChainDeaths.includes(localSheriff);
-      const speechSheriffDeathPlayer = lwIsSheriff
+      const speechSheriffDeathPlayer = !badgeEnabled
+        ? null
+        : lwIsSheriff
         ? lastWordsPlayer
         : dayChainKilledSheriff
         ? localSheriff
@@ -2204,7 +2289,15 @@ export default function DayScreen() {
                 )}
                 <TouchableOpacity
                   style={[styles.abilityBtn, { flex: 1 }]}
-                  onPress={() => setWwBringResolved(true)}
+                  onPress={() => {
+                    setSkipConfirm({
+                      confirm: getDayDeathSkillSkipConfirm('帶人', '🤍 白狼王'),
+                      proceed: () => {
+                        setWwBringTarget(null);
+                        setWwBringResolved(true);
+                      },
+                    });
+                  }}
                 >
                   <Text style={styles.abilityBtnText}>跳過</Text>
                 </TouchableOpacity>
@@ -2577,7 +2670,9 @@ export default function DayScreen() {
       completeDelayedNightDeaths.includes(localSheriff) &&
       !sheriffExiled &&
       !sheriffKilledByDayChain;
-    const resultSheriffDeathPlayer = sheriffExiled
+    const resultSheriffDeathPlayer = !badgeEnabled
+      ? null
+      : sheriffExiled
       ? resolvedExiledPlayer as number
       : sheriffKilledByDayChain
       ? localSheriff
@@ -2752,7 +2847,7 @@ export default function DayScreen() {
           <TouchableOpacity style={styles.confirmBtn} onPress={handleSequencePrinceRewind}>
             <Text style={styles.confirmBtnText}>🤴 翻牌發動：回到投票前重新投票</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.abilityBtn} onPress={handleSequencePrinceSkip}>
+          <TouchableOpacity style={styles.abilityBtn} onPress={requestSequencePrinceSkip}>
             <Text style={styles.abilityBtnText}>❌ 不發動（技能保留到之後的白天）</Text>
           </TouchableOpacity>
           {sequencePrinceFlipped && (
@@ -2788,7 +2883,9 @@ export default function DayScreen() {
       );
     }
 
-    const voteSheriffDeathPlayer = sheriffExiled
+    const voteSheriffDeathPlayer = !badgeEnabled
+      ? null
+      : sheriffExiled
       ? resolvedExiledPlayer as number
       : sheriffKilledByDayChain
       ? localSheriff
@@ -3116,7 +3213,7 @@ export default function DayScreen() {
     (dayChainDeaths.includes(localSheriff) ||
       (delayedDeathAnnouncementRequired && completeDelayedNightDeaths.includes(localSheriff)));
   const resultBadgePending =
-    (sheriffExiledAtResult || sheriffKilledAtResult) &&
+    badgeEnabled && (sheriffExiledAtResult || sheriffKilledAtResult) &&
     !(sheriffExiledAtResult && exileAbilityResolved && exileAbility === 'idiot') &&
     !exileBadgeResolved;
   const resultBishopPending =
@@ -3149,7 +3246,7 @@ export default function DayScreen() {
   const finishingDayRef = useRef(false);
 
   useEffect(() => {
-    if (!resultFlowComplete || displayedWinResult || finishingDayRef.current) return;
+    if (!resultFlowComplete || displayedWinResult || finishingDayRef.current || exiledOptionalSkillSkipped) return;
     finishingDayRef.current = true;
     finishDay();
   }, [resultFlowComplete, displayedWinResult]);
@@ -3407,7 +3504,68 @@ export default function DayScreen() {
     return true;
   };
 
-  // ── Step display metadata ──────────────────────────────────────────────
+  // ── 空過確認（白天）──
+  // 被放逐者有可跳過的死亡技能（獵人開槍／狼王帶人）但主持人沒有選擇發動
+  const exiledOptionalSkillSkipped = (() => {
+    if (step !== 4 || exiledPlayer === undefined || typeof resolvedExiledPlayer !== 'number') return false;
+    if (exileAbilityResolved || exileAbility !== 'none') return false;
+    if (dayChainDeaths.includes(resolvedExiledPlayer)) return false;
+    const role = getActiveDayRole(resolvedExiledPlayer);
+    return role === 'hunter' || role === 'wolf_king' ||
+      (role === 'mech_wolf' &&
+        getMechWolfSkillForRole(getMechWolfState(nightHistory, currentNight).activeRole) === 'gun');
+  })();
+  const getExileSkillSkipConfirm = (): SkipConfirm => {
+    const role = typeof resolvedExiledPlayer === 'number' ? getActiveDayRole(resolvedExiledPlayer) : undefined;
+    const action = role === 'hunter' ? '開槍' : '帶人';
+    return getDayDeathSkillSkipConfirm(action, `${resolvedExiledPlayer}號`);
+  };
+
+  const getDaySkipConfirm = (): SkipConfirm | null => {
+    if (displayedWinResult) return null;
+    if (pendingDayDeathSkill) {
+      if (dayDeathSkillTarget !== null) return null;
+      const action = pendingDayDeathSkill.roleId === 'hunter' ? '開槍' : '帶人';
+      return getDayDeathSkillSkipConfirm(action, `${pendingDayDeathSkill.player}號`);
+    }
+    if (step === 1 && pendingNightDeathSkill) {
+      if (nightDeathSkillTarget !== null) return null;
+      const action = pendingNightDeathSkill.roleId === 'hunter' ? '開槍' : '帶人';
+      return getDayDeathSkillSkipConfirm(action, `${pendingNightDeathSkill.player}號`);
+    }
+    if (step === 4) {
+      if (needsResultDayDeathAnnouncement && !resultDayDeathsAnnounced) return null;
+      if ((bishopDiedExile || bishopDiedDayChain) && !bishopResolved) return null;
+      if (delayedDeathAnnouncementRequired && !bloodMoonDeathsAnnounced) {
+        if (bmHunterPlayer !== undefined && !bmHunterResolved) {
+          return bmHunterTarget === null ? getDayDeathSkillSkipConfirm('開槍', `${bmHunterPlayer}號獵人`) : null;
+        }
+        if (bmWolfKingPlayer !== undefined && !bmWolfKingResolved) {
+          return bmWolfKingTarget === null ? getDayDeathSkillSkipConfirm('帶人', `${bmWolfKingPlayer}號狼王`) : null;
+        }
+        return null;
+      }
+      if (unannouncedBloodMoonSkillDeathRounds.length > 0) return null;
+      if (delayedDeathAnnouncementRequired && bmHunterPlayer !== undefined && !bmHunterResolved) {
+        return bmHunterTarget === null ? getDayDeathSkillSkipConfirm('開槍', `${bmHunterPlayer}號獵人`) : null;
+      }
+      if (delayedDeathAnnouncementRequired && bmWolfKingPlayer !== undefined && !bmWolfKingResolved) {
+        return bmWolfKingTarget === null ? getDayDeathSkillSkipConfirm('帶人', `${bmWolfKingPlayer}號狼王`) : null;
+      }
+      if (exiledOptionalSkillSkipped) return getExileSkillSkipConfirm();
+    }
+    return null;
+  };
+  const requestNext = () => {
+    const skip = getDaySkipConfirm();
+    if (skip) {
+      setSkipConfirm({ confirm: skip, proceed: handleNext });
+      return;
+    }
+    handleNext();
+  };
+
+  // ── Step display metadata ──
   const STEP_EMOJI  = ['⭐', '☠️', '💬', '🗳️', '📢'];
   const STEP_TITLE  = [
     sheriffDiedLastNight ? '警長警徽處理' : (localSheriff !== null ? `警長：${localSheriff}號` : '警長競選'),
@@ -3584,7 +3742,7 @@ export default function DayScreen() {
         )) && (
           <TouchableOpacity
             style={[styles.nextBtn, !canAdvance() && styles.nextBtnOff]}
-            onPress={handleNext}
+            onPress={requestNext}
             disabled={!canAdvance()}
           >
             <Text style={styles.nextBtnText}>{nextLabel}</Text>
@@ -3611,6 +3769,18 @@ export default function DayScreen() {
             });
             leaveToHome();
           });
+        }}
+      />
+            <ConfirmModal
+        visible={skipConfirm !== null}
+        title={skipConfirm?.confirm.title ?? ''}
+        message={skipConfirm?.confirm.message ?? ''}
+        confirmLabel="確定放棄"
+        onCancel={() => setSkipConfirm(null)}
+        onConfirm={() => {
+          const proceed = skipConfirm?.proceed;
+          setSkipConfirm(null);
+          proceed?.();
         }}
       />
       <PhaseTransition phase="day" />

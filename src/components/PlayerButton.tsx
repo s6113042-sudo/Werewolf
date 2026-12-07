@@ -23,12 +23,15 @@ interface Props {
   lowerRoleTextColor?: string;
   upperDead?: boolean;
   disabled?: boolean;
+  /** 格子下方的狀態標記（例如 🛡️守、☠️毒） */
+  statusMarkers?: string[];
   onPress: () => void;
 }
 
 export default function PlayerButton({
   num, size, bg, border, textColor, label, sublabel,
   isDead, isDualMode, upperRole, lowerRole, upperRoleTextColor, lowerRoleTextColor, upperDead, disabled,
+  statusMarkers,
   onPress,
 }: Props) {
   const radius = size * 0.18;
@@ -228,6 +231,21 @@ export default function PlayerButton({
           </>
         )}
       </TouchableOpacity>
+      {statusMarkers && statusMarkers.length > 0 && (
+        <Text
+          numberOfLines={2}
+          style={{
+            marginTop: 2,
+            fontSize: Math.max(8, size * 0.17),
+            lineHeight: Math.max(10, size * 0.2),
+            color: Colors.text,
+            textAlign: 'center',
+            maxWidth: size + 8,
+          }}
+        >
+          {statusMarkers.join(' ')}
+        </Text>
+      )}
     </View>
   );
 }

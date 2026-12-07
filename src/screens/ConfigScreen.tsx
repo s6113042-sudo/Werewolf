@@ -11,6 +11,7 @@ import {
   GameConfigSnapshot,
   PRESET_12_STANDARD,
   useGameStore,
+  defaultBadgeEnabledForPlayerCount,
 } from '../store/gameStore';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Config'>;
@@ -42,6 +43,11 @@ export default function ConfigScreen() {
     navigation.navigate('Setup');
   };
 
+const configHasBadge = (config: GameConfigSnapshot): boolean =>
+  typeof config.badgeEnabled === 'boolean'
+    ? config.badgeEnabled
+    : defaultBadgeEnabledForPlayerCount(config.playerCount);
+
   const renderConfig = (label: string, config: GameConfigSnapshot, variant: ConfigVariant, index?: number) => (
     <View
       key={`${variant}-${index ?? 0}-${config.name}`}
@@ -69,7 +75,7 @@ export default function ConfigScreen() {
         )}
         {config.mode === 'single' && (
           <Text style={styles.extraLine}>
-            勝利條件：{config.singleWinRule === 'city' ? '屠城' : '屠邊'}｜警徽：{SHERIFF_RULE_LABEL[config.sheriffExplosionRule ?? 'none']}
+            勝利條件：{config.singleWinRule === 'city' ? '屠城' : '屠邊'}｜警徽：{configHasBadge(config) ? SHERIFF_RULE_LABEL[config.sheriffExplosionRule ?? 'double'] : '沒有警徽'}
           </Text>
         )}
       </TouchableOpacity>

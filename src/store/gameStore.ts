@@ -183,7 +183,9 @@ export function shouldShowSheriffStepForState(
   rule: SheriffExplosionRule,
   explosionCount: number,
   badgeDestroyed: boolean,
+  badgeEnabled: boolean = true,
 ): boolean {
+  if (!badgeEnabled) return false;
   return currentNight === 1 || sheriffDiedLastNight || (
     rule === 'double' &&
     explosionCount === 1 &&
@@ -221,6 +223,8 @@ export interface GameConfigSnapshot {
   goldenBabyConfig: GoldenBabyConfig;
   singleWinRule: SingleWinRule;
   sheriffExplosionRule?: SheriffExplosionRule;
+  /** 本場是否有警徽。未設定時依人數判斷（10 人以上有警徽）。 */
+  badgeEnabled?: boolean;
   ruleOptions?: RuleOptions;
 }
 
@@ -509,6 +513,13 @@ export function getTenguKillAllowance({
 
 export type GameMode = 'single' | 'dual';
 
+export const BADGE_DEFAULT_MIN_PLAYERS = 10;
+
+/** 「本場是否有警徽」的預設：10 人以上有警徽，少於 10 人沒有。 */
+export function defaultBadgeEnabledForPlayerCount(playerCount: number): boolean {
+  return playerCount >= BADGE_DEFAULT_MIN_PLAYERS;
+}
+
 export const DEFAULT_SINGLE_CONFIG: GameConfigSnapshot = {
   name: '單身分預設',
   mode: 'single',
@@ -516,7 +527,8 @@ export const DEFAULT_SINGLE_CONFIG: GameConfigSnapshot = {
   selectedRoles: [...DEFAULT_ROLES],
   goldenBabyConfig: { min: 0, max: 0 },
   singleWinRule: 'edge',
-  sheriffExplosionRule: 'none',
+  sheriffExplosionRule: 'double',
+  badgeEnabled: false,
   ruleOptions: { ...DEFAULT_RULE_OPTIONS },
 };
 
@@ -535,6 +547,7 @@ export const PRESET_12_STANDARD: GameConfigSnapshot = {
   goldenBabyConfig: { min: 0, max: 0 },
   singleWinRule: 'edge',
   sheriffExplosionRule: 'double',
+  badgeEnabled: true,
   ruleOptions: { ...DEFAULT_RULE_OPTIONS },
 };
 
@@ -559,7 +572,8 @@ export const DEFAULT_DUAL_CONFIG: GameConfigSnapshot = {
   ],
   goldenBabyConfig: { min: 2, max: 2 },
   singleWinRule: 'edge',
-  sheriffExplosionRule: 'none',
+  sheriffExplosionRule: 'double',
+  badgeEnabled: false,
   ruleOptions: { ...DEFAULT_RULE_OPTIONS },
 };
 
@@ -614,6 +628,14 @@ interface GameState {
   goldenBabyPlayers: number[];
   singleWinRule: SingleWinRule;
   sheriffExplosionRule: SheriffExplosionRule;
+  /** 本場是否有警徽。沒有警徽時不選警長，也不會吞、撕毀或移交警徽。 */
+  badgeEnabled: boolean;
+  /** 主持人是否手動改過「本場是否有警徽」；改過後人數變動不再自動調整。 */
+  badgeEnabledManual: boolean;
+  /** 白天畫面目前的步驟（自動存檔用），-1 表示尚未進入白天。 */
+  dayUiStep: number;
+  /** 自動存檔：白天定序王子相關的暫存狀態（null＝未設定） */
+  dayUiPrince: DayUiPrinceState | null;
   ruleOptions: RuleOptions;
   winResult: WinResult | null;
   /** 這一局已寫入歷史對局時的紀錄 id。與歷史儲存分開，重置對局會清掉它，但不會刪歷史。 */
@@ -633,6 +655,9 @@ interface GameState {
   setGoldenBabyPlayers: (players: number[]) => void;
   setSingleWinRule: (rule: SingleWinRule) => void;
   setSheriffExplosionRule: (rule: SheriffExplosionRule) => void;
+  setBadgeEnabled: (enabled: boolean) => void;
+  setDayUiStep: (step: number) => void;
+  setDayUiPrince: (state: DayUiPrinceState | null) => void;
   setRuleOption: <K extends keyof RuleOptions>(key: K, value: RuleOptions[K]) => void;
   setConfigName: (name: string) => void;
   applyConfig: (config: GameConfigSnapshot) => void;
@@ -887,6 +912,25 @@ function mergeRoleCards(cards: PlayerRoleCard[]): PlayerRoleCard[] {
   return result;
 }
 
+export interface DayUiPrinceState {
+  /** 定序王子翻牌後的額外發言期間 */
+  extraSpeech: boolean;
+  /** 本次放逐投票已按「不發動」 */
+  skippedThisVote: boolean;
+  /** 放逐投票輪次：1＝第一次，2＝平票後 PK 輪 */
+  voteRound: number;
+}
+
+export function normalizeDayUiPrince(value: unknown): DayUiPrinceState | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Partial<DayUiPrinceState>;
+  return {
+    extraSpeech: v.extraSpeech === true,
+    skippedThisVote: v.skippedThisVote === true,
+    voteRound: v.voteRound === 2 ? 2 : 1,
+  };
+}
+
 export function mergePersistedGameState(persistedState: unknown, currentState: GameState): GameState {
   if (!persistedState || typeof persistedState !== 'object') return currentState;
   const partial = persistedState as Partial<GameState>;
@@ -895,6 +939,11 @@ export function mergePersistedGameState(persistedState: unknown, currentState: G
     ...partial,
     bloodMoonSealedNight: typeof partial.bloodMoonSealedNight === 'number' ? partial.bloodMoonSealedNight : null,
     ruleOptions: normalizeRuleOptions(partial.ruleOptions),
+    // 舊存檔沒有「本場是否有警徽」：舊版一律有警長，所以當作有警徽。
+    badgeEnabled: typeof partial.badgeEnabled === 'boolean' ? partial.badgeEnabled : true,
+    badgeEnabledManual: partial.badgeEnabledManual === true,
+    dayUiStep: typeof partial.dayUiStep === 'number' ? partial.dayUiStep : -1,
+    dayUiPrince: normalizeDayUiPrince(partial.dayUiPrince),
   };
 }
 
@@ -945,7 +994,11 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   goldenBabyConfig: { min: 0, max: 0 },
   goldenBabyPlayers: [],
   singleWinRule: DEFAULT_SINGLE_CONFIG.singleWinRule,
-  sheriffExplosionRule: DEFAULT_SINGLE_CONFIG.sheriffExplosionRule ?? 'none',
+  sheriffExplosionRule: DEFAULT_SINGLE_CONFIG.sheriffExplosionRule ?? 'double',
+  badgeEnabled: DEFAULT_SINGLE_CONFIG.badgeEnabled ?? defaultBadgeEnabledForPlayerCount(DEFAULT_SINGLE_CONFIG.playerCount),
+  badgeEnabledManual: false,
+  dayUiStep: -1,
+  dayUiPrince: null,
   ruleOptions: { ...DEFAULT_RULE_OPTIONS },
   winResult: null,
   historyRecordId: null,
@@ -959,7 +1012,12 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   lastConfigs: {},
   savedConfigs: {},
 
-  setPlayerCount: (count) => set({ playerCount: Math.max(1, Math.floor(count)) }),
+  setPlayerCount: (count) => set(state => {
+    const playerCount = Math.max(1, Math.floor(count));
+    return state.badgeEnabledManual
+      ? { playerCount }
+      : { playerCount, badgeEnabled: defaultBadgeEnabledForPlayerCount(playerCount) };
+  }),
   setGoldenBabyConfig: (config) => set({
     goldenBabyConfig: {
       min: Math.max(0, Math.floor(config.min)),
@@ -969,6 +1027,9 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   setGoldenBabyPlayers: (players) => set({ goldenBabyPlayers: [...new Set(players)] }),
   setSingleWinRule: (rule) => set({ singleWinRule: rule }),
   setSheriffExplosionRule: (rule) => set({ sheriffExplosionRule: rule }),
+  setBadgeEnabled: (enabled) => set({ badgeEnabled: enabled, badgeEnabledManual: true }),
+  setDayUiStep: (step) => set({ dayUiStep: step }),
+  setDayUiPrince: (state) => set({ dayUiPrince: normalizeDayUiPrince(state) }),
   setRuleOption: (key, value) => set(state => ({
     ruleOptions: { ...state.ruleOptions, [key]: value },
   })),
@@ -980,7 +1041,11 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     goldenBabyConfig: config.mode === 'dual' ? { ...config.goldenBabyConfig } : { min: 0, max: 0 },
     goldenBabyPlayers: [],
     singleWinRule: config.singleWinRule ?? 'edge',
-    sheriffExplosionRule: config.sheriffExplosionRule ?? 'none',
+    sheriffExplosionRule: config.sheriffExplosionRule ?? 'double',
+    badgeEnabled: typeof config.badgeEnabled === 'boolean'
+      ? config.badgeEnabled
+      : defaultBadgeEnabledForPlayerCount(config.playerCount),
+    badgeEnabledManual: false,
     ruleOptions: normalizeRuleOptions(config.ruleOptions),
     winResult: null,
     configName: config.name,
@@ -1017,7 +1082,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     sequencePrinceFlippedPlayers: [],
   }),
   saveCurrentConfig: () => {
-    const { gameMode, playerCount, selectedRoles, goldenBabyConfig, configName, singleWinRule, sheriffExplosionRule, ruleOptions } = get();
+    const { gameMode, playerCount, selectedRoles, goldenBabyConfig, configName, singleWinRule, sheriffExplosionRule, badgeEnabled, ruleOptions } = get();
     const snapshot: GameConfigSnapshot = {
       name: configName.trim() || (gameMode === 'dual' ? DEFAULT_DUAL_CONFIG.name : DEFAULT_SINGLE_CONFIG.name),
       mode: gameMode,
@@ -1026,6 +1091,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       goldenBabyConfig: gameMode === 'dual' ? { ...goldenBabyConfig } : { min: 0, max: 0 },
       singleWinRule,
       sheriffExplosionRule,
+      badgeEnabled,
       ruleOptions: { ...ruleOptions },
     };
     set(state => ({
@@ -1073,7 +1139,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   },
 
   initNightOrder: () => {
-    const { selectedRoles, goldenBabyConfig, gameMode, singleWinRule, sheriffExplosionRule, ruleOptions } = get();
+    const { selectedRoles, goldenBabyConfig, gameMode, singleWinRule, sheriffExplosionRule, badgeEnabled, ruleOptions } = get();
     const roleIds = new Set(selectedRoles.map(r => r.roleId));
     if (gameMode === 'dual' && goldenBabyConfig.max > 0) roleIds.add('golden_baby');
     const order = ROLES
@@ -1089,6 +1155,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       goldenBabyConfig: gameMode === 'dual' ? { ...goldenBabyConfig } : { min: 0, max: 0 },
       singleWinRule,
       sheriffExplosionRule,
+      badgeEnabled,
       ruleOptions: { ...ruleOptions },
     };
     set(state => ({
@@ -1626,6 +1693,8 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       });
       set(state => ({
         currentNight: state.currentNight + 1,
+        dayUiStep: -1,
+        dayUiPrince: null,
         currentStep: 0,
         nightActions: [],
         nightStepSnapshots: {},
@@ -1653,6 +1722,8 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       });
       set(state => ({
         currentNight: state.currentNight + 1,
+        dayUiStep: -1,
+        dayUiPrince: null,
         currentStep: 0,
         nightActions: [],
         nightStepSnapshots: {},
@@ -1667,6 +1738,8 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   resetGameProgress: () => set({
     currentNight: 1,
     currentStep: 0,
+    dayUiStep: -1,
+    dayUiPrince: null,
     nightActions: [],
     nightHistory: [],
     nightStepSnapshots: {},
@@ -1721,8 +1794,11 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       gameMode: mode,
       playerCount: baseConfig.playerCount,
       selectedRoles: baseConfig.selectedRoles.map(role => ({ ...role })),
-      sheriffExplosionRule: baseConfig.sheriffExplosionRule ?? 'none',
-      ruleOptions: normalizeRuleOptions(baseConfig.ruleOptions),
+      sheriffExplosionRule: baseConfig.sheriffExplosionRule ?? 'double',
+      badgeEnabled: baseConfig.badgeEnabled ?? defaultBadgeEnabledForPlayerCount(baseConfig.playerCount),
+      badgeEnabledManual: false,
+      dayUiStep: -1,
+      dayUiPrince: null,
       nightOrder: [],
       currentNight: 1,
       currentStep: 0,
@@ -1941,6 +2017,8 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       });
       set(state => ({
         currentNight: state.currentNight + 1,
+        dayUiStep: -1,
+        dayUiPrince: null,
         currentStep: 0,
         nightActions: [],
         nightStepSnapshots: {},
@@ -1975,6 +2053,8 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       });
       set(state => ({
         currentNight: state.currentNight + 1,
+        dayUiStep: -1,
+        dayUiPrince: null,
         currentStep: 0,
         nightActions: [],
         nightStepSnapshots: {},

@@ -55,6 +55,8 @@ export default function SetupScreen() {
     setGoldenBabyConfig,
     setSingleWinRule,
     setSheriffExplosionRule,
+    badgeEnabled,
+    setBadgeEnabled,
     setRuleOption,
     setConfigName,
     saveCurrentConfig,
@@ -182,6 +184,31 @@ export default function SetupScreen() {
             )}
 
             <View style={styles.winRuleBox}>
+              <Text style={styles.fieldLabel}>本場是否有警徽</Text>
+              <View style={styles.winRuleRow}>
+                {([
+                  [true, '有警徽'],
+                  [false, '沒有警徽'],
+                ] as const).map(([value, label]) => (
+                  <TouchableOpacity
+                    key={label}
+                    style={[styles.winRuleBtn, badgeEnabled === value && styles.winRuleBtnActive]}
+                    onPress={() => setBadgeEnabled(value)}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.winRuleText, badgeEnabled === value && styles.winRuleTextActive]}>
+                      {label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={styles.winRuleHint}>
+                預設：10 人以上有警徽，少於 10 人沒有警徽；可手動切換。沒有警徽時，本局不競選警長，也不會吞、撕毀或移交警徽。
+              </Text>
+            </View>
+
+            {badgeEnabled && (
+            <View style={styles.winRuleBox}>
               <Text style={styles.fieldLabel}>警長競選自爆</Text>
               <View style={styles.winRuleRow}>
                 {([
@@ -202,6 +229,7 @@ export default function SetupScreen() {
                 ))}
               </View>
             </View>
+            )}
 
             {(getCount('idiot') > 0 ||
               getCount('gargoyle') > 0 ||

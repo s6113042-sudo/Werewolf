@@ -20,6 +20,7 @@ import {
   getDeathSkillTriggers,
   isDreamwalkerDeathForPlayer,
   getActiveRoleAtPhaseStart,
+  canRoleSelfDestruct,
   getMechWolfState,
   getMechWolfSkillForRole,
   getNightDeathAbilityStatus,
@@ -710,7 +711,8 @@ export default function DayScreen() {
       upperDeadPlayers,
       fireWolfBurnRecords,
     );
-    return roleId !== undefined && wolfTeamRoleIds.has(roleId);
+    // 隱狼、機械狼、假面都不能自爆（含警上自爆）；大灰狼依進階規則
+    return roleId !== undefined && canRoleSelfDestruct(roleId, ruleOptions) && wolfTeamRoleIds.has(roleId);
   });
 
   // Alive players（死亡公布後使用）
@@ -1091,18 +1093,8 @@ export default function DayScreen() {
   })();
 
   // ── Self-destruct helpers ──────────────────────────────────────────────
-  const canSelfDestruct = (n: number): boolean => {
-    const role = getActiveDayRole(n);
-    if (!role) return false;
-    const def = ROLES.find(r => r.id === role);
-    // 機械狼不能自爆
-    if (role === 'mech_wolf') return false;
-    // 大灰狼預設可自爆；進階規則可改為不能自爆
-    if (role === 'big_gray_wolf' && !ruleOptions.bigGrayWolfCanSelfDestruct) return false;
-    // 隱狼不能自爆
-    if (role === 'hidden_wolf') return false;
-    return def?.team === 'wolf' || role === 'old_rogue';
-  };
+  const canSelfDestruct = (n: number): boolean =>
+    canRoleSelfDestruct(getActiveDayRole(n), ruleOptions);
 
   // 機械狼學到獵人而發動的槍：流程沿用狼王帶人，但畫面顯示「機械狼（獵人）」
   const MECH_GUN_TITLE = '🤖 機械狼（獵人）發動技能';

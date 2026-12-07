@@ -154,6 +154,8 @@ function actionLinesFor(roleId: string, name: string, ctx: NarrationContext): st
       return ['請選擇今晚要擊殺的玩家，也可以不殺。'];
     case 'anubis':
       return ['請選擇兩名玩家放上天秤。', '（已上過天秤的玩家不能再選。）'];
+    case 'fortune_teller':
+      return ['是否發動「神算」？（整局一次）請選擇一名存活玩家（可選自己）；該玩家與其左右存活鄰座當晚將被鎖定，也可以不發動。'];
     case 'bear_tamer':
       return ['請確認身分。明天天亮時，我會宣布「熊叫了」或「熊沒有叫」。'];
     case 'blood_moon':
@@ -166,6 +168,10 @@ function actionLinesFor(roleId: string, name: string, ctx: NarrationContext): st
       return ['整局一次，請選擇「查驗」「毒藥」「獵槍」其中一種，交給一名你以外的玩家；也可以先不送。如果你把禮物交給狼人，交易失敗，你會出局。'];
     case 'hidden_wolf':
       return ['（僅第一晚）請確認身分。我會告訴你狼隊的號碼，他們不會知道你是隱狼。你全程沒有刀。'];
+    case 'mask':
+      return ['（第二晚起）你可以詢問一名玩家是否在舞池，再選一名玩家給予面具；也可以都不做。首夜只需確認身分。'];
+    case 'dancer':
+      return ['（第二晚起）請選 3 名存活玩家進入舞池，可以包含自己；不能空舞，也不能選已進過舞池或已死亡的玩家。第一晚只需確認身分，不能跳舞。'];
     case 'spirit_wolf':
       return ['請選擇要模仿的出局玩家，或使用已模仿的技能。'];
     case 'mech_wolf':

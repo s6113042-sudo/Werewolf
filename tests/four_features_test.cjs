@@ -16,7 +16,7 @@ Module._extensions['.ts'] = (module, filename) => {
 
 const assert = require('assert');
 const store = require('../src/store/gameStore.ts');
-const { getNightSkipConfirm } = require('../src/utils/skipConfirm.ts');
+const { getNightSkipConfirm, getSequencePrinceSkipConfirm } = require('../src/utils/skipConfirm.ts');
 const {
   getGuardedPlayers,
   getPoisonedPlayers,
@@ -81,6 +81,15 @@ assert.strictEqual(useGameStore.getState().dayUiStep, 2);
 useGameStore.getState().resetGameProgress();
 assert.strictEqual(useGameStore.getState().dayUiStep, -1, 'reset clears stored day step');
 
+// ── 定序王子白天暫存狀態也會自動存檔 ──
+useGameStore.getState().setDayUiPrince({ extraSpeech: true, skippedThisVote: false, voteRound: 2 });
+assert.deepStrictEqual(useGameStore.getState().dayUiPrince, { extraSpeech: true, skippedThisVote: false, voteRound: 2 });
+const savedPrince = mergePersistedGameState({ dayUiStep: 3, dayUiPrince: { skippedThisVote: true, voteRound: 2 } }, useGameStore.getState());
+assert.deepStrictEqual(savedPrince.dayUiPrince, { extraSpeech: false, skippedThisVote: true, voteRound: 2 }, 'prince state survives merge');
+assert.strictEqual(mergePersistedGameState({ playerCount: 9 }, { ...useGameStore.getState(), dayUiPrince: null }).dayUiPrince, null, 'legacy save → no prince state');
+useGameStore.getState().resetGameProgress();
+assert.strictEqual(useGameStore.getState().dayUiPrince, null, 'reset clears prince state');
+
 // ── 空過確認 ──
 const base = { canUseRoleSkill: true, availableActionKeys: [], selectedTargetCounts: {} };
 assert.ok(getNightSkipConfirm({ ...base, roleId: 'werewolf', availableActionKeys: ['kill'] }), 'wolf no kill → confirm');
@@ -95,6 +104,15 @@ assert.ok(getNightSkipConfirm({ ...base, roleId: 'black_market', blackMarket: { 
 assert.strictEqual(getNightSkipConfirm({ ...base, roleId: 'black_market', blackMarket: { canGive: true, giftChosen: true, giftTarget: 3, luckySkill: null } }), null, 'merchant gave → no confirm');
 assert.ok(getNightSkipConfirm({ ...base, roleId: 'black_market', blackMarket: { canGive: false, giftChosen: false, luckySkill: 'check' } }), 'lucky check skipped → confirm');
 assert.strictEqual(getNightSkipConfirm({ ...base, roleId: 'bear_tamer' }), null, 'no-action role → no confirm');
+// 占卜師／假面／定序王子
+assert.ok(getNightSkipConfirm({ ...base, roleId: 'fortune_teller', availableActionKeys: ['fortunelock'] }), 'fortune teller no lock → confirm');
+assert.strictEqual(getNightSkipConfirm({ ...base, roleId: 'fortune_teller', availableActionKeys: ['fortunelock'], selectedTargetCounts: { fortunelock: 1 } }), null, 'fortune teller locked → no confirm');
+assert.strictEqual(getNightSkipConfirm({ ...base, roleId: 'fortune_teller', availableActionKeys: [] }), null, 'fortune teller used up → no confirm');
+assert.ok(getNightSkipConfirm({ ...base, roleId: 'mask', availableActionKeys: ['maskcheck', 'maskgive'], selectedTargetCounts: { maskcheck: 1 } }).message.includes('給面具'), 'mask no mask → confirm');
+assert.ok(getNightSkipConfirm({ ...base, roleId: 'mask', availableActionKeys: ['maskcheck', 'maskgive'], selectedTargetCounts: { maskgive: 1 } }).message.includes('查驗'), 'mask no check → confirm');
+assert.strictEqual(getNightSkipConfirm({ ...base, roleId: 'mask', availableActionKeys: ['maskcheck', 'maskgive'], selectedTargetCounts: { maskcheck: 1, maskgive: 1 } }), null, 'mask did both → no confirm');
+assert.strictEqual(getNightSkipConfirm({ ...base, roleId: 'mask', availableActionKeys: [] }), null, 'mask night 1 → no confirm');
+assert.ok(getSequencePrinceSkipConfirm(4).message.includes('4號'), 'prince skip confirm');
 
 // ── 狀態標記 ──
 const actions = [

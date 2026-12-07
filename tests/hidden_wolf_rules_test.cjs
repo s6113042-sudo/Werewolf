@@ -21,6 +21,8 @@ const {
   getWolfNightParticipants,
   isRoleWolfForCampCheck,
   NEVER_KILL_WOLF_IDS,
+  NEVER_SELF_DESTRUCT_ROLE_IDS,
+  canRoleSelfDestruct,
   buildNightSummary,
 } = require('../src/store/gameStore.ts');
 
@@ -33,9 +35,9 @@ function expectEqual(name, actual, expected) {
 
 const role = ROLES.find(r => r.id === 'hidden_wolf');
 expectEqual('role is wolf team / wolf category with night action', [role?.team, role?.category, role?.hasNightAction], ['wolf', 'wolf', true]);
-expectEqual('acts just before werewolf, unique order',
+expectEqual('acts just before werewolf; shares its order only with mask (hidden wolf acts night 1 only, mask from night 2)',
   role.defaultOrder < ROLES.find(r => r.id === 'werewolf').defaultOrder &&
-  ROLES.filter(r => r.defaultOrder === role.defaultOrder).length === 1,
+  ROLES.filter(r => r.defaultOrder === role.defaultOrder).map(r => r.id).join() === 'hidden_wolf,mask',
   true);
 expectEqual('never-kill set contains hidden_wolf only for now', [...NEVER_KILL_WOLF_IDS], ['hidden_wolf']);
 
@@ -116,6 +118,9 @@ expectEqual('dual: werewolf still under hidden_wolf upper → continues',
 
 expectEqual('night summary confirms identity, no kill',
   buildNightSummary([{ roleId: 'hidden_wolf', members: [3] }], { hidden_wolf: [3] })[0].includes('確認身分'), true);
+
+expectEqual('hidden wolf is in the never-self-destruct set', NEVER_SELF_DESTRUCT_ROLE_IDS.has('hidden_wolf'), true);
+expectEqual('hidden wolf cannot self-destruct, including sheriff explosion', canRoleSelfDestruct('hidden_wolf'), false);
 
 let failed = 0;
 for (const t of tests) {

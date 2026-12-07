@@ -61,6 +61,8 @@ const ROLE_NAMES: Record<string, string> = {
   thief: '盜賊',
   mummy: '木乃伊',
   black_market: '黑市商人',
+  fortune_teller: '占卜師',
+  mask: '假面',
 };
 
 export function nightRoleName(roleId: string): string {
@@ -114,6 +116,18 @@ export function getNightSkipConfirm(input: NightSkipInput): SkipConfirm | null {
   }
 
   if (input.availableActionKeys.length === 0) return null;
+
+  // 假面：查驗與給面具是兩個獨立行動，任一個沒做都要確認。
+  if (input.roleId === 'mask') {
+    const skippedParts: string[] = [];
+    if (input.availableActionKeys.includes('maskcheck') && !hasTarget('maskcheck')) skippedParts.push('查驗');
+    if (input.availableActionKeys.includes('maskgive') && !hasTarget('maskgive')) skippedParts.push('給面具');
+    if (skippedParts.length === 0) return null;
+    return confirm(`假面本晚沒有${skippedParts.join('、')}，確定要空過嗎？`);
+  }
+  if (input.roleId === 'fortune_teller') {
+    return hasTarget('fortunelock') ? null : confirm('占卜師本晚沒有發動神算鎖定，確定要空過嗎？');
+  }
   const used = input.availableActionKeys.some(hasTarget) ||
     (input.roleId === 'blind_swordsman' && input.blindSwordsmanMonkStrike === true);
   if (used) return null;
@@ -126,4 +140,12 @@ export function getNightSkipConfirm(input: NightSkipInput): SkipConfirm | null {
 /** 白天：死亡技能（獵人開槍／狼王帶人等）沒有選目標就繼續。 */
 export function getDayDeathSkillSkipConfirm(action: '開槍' | '帶人', actorLabel: string): SkipConfirm {
   return confirm(`${actorLabel}沒有選擇${action}目標，確定要放棄${action}嗎？`);
+}
+
+/** 白天：定序王子按「不發動」。技能保留到之後的白天，但本次投票結果會直接確定。 */
+export function getSequencePrinceSkipConfirm(player: number): SkipConfirm {
+  return {
+    title: '確認不發動？',
+    message: `${player}號定序王子這次不翻牌，本次投票結果會直接確定（技能保留到之後的白天）。確定不發動嗎？`,
+  };
 }

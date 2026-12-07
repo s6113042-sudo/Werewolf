@@ -65,6 +65,12 @@ export interface NightAction {
   explorerResult?: number | 'unknown';
   mummySealedRole?: string;
   monkVoteTarget?: number;
+  // 舞者（dancer）：本晚進入舞池的 3 名玩家（舞者實作時寫入；假面的舞池陣營翻轉由 computeNightDeaths 讀這個欄位）
+  dancerTargets?: number[];
+  // 假面（mask）：詢問「是否在舞池」的玩家與答案、本晚給面具的玩家
+  maskCheckTarget?: number;
+  maskCheckInPool?: boolean;
+  maskTarget?: number;
   // 黑市商人（black_market）：整局一次把禮物交給一名幸運兒
   blackMarketGift?: BlackMarketGift;
   blackMarketTarget?: number;
@@ -73,6 +79,9 @@ export interface NightAction {
   luckyCheckResult?: 'wolf' | 'good';
   luckyPoisonTarget?: number;         // 幸運兒（毒藥）使用毒藥（整局一瓶；不套用魔術師交換）
   luckyPoisonUser?: number;           // 使用毒藥的幸運兒（機械守衛反彈時的目標）
+  // 占卜師（fortune_teller）：整局一次神算鎖定圈
+  fortuneTellerTarget?: number;
+  fortuneTellerLockedPlayers?: number[];
   invalidatedByFireWolf?: boolean;
   invalidatedPlayers?: number[];
 }
@@ -609,6 +618,12 @@ interface GameState {
   bloodMoonSealedNight: number | null;
   monkVoteTarget: number | null;
   monkVoteCard: { player: number; slot: 'upper' | 'lower' } | null;
+  /** 舞者：整局已進過舞池的玩家（每人整局只能進一次） */
+  dancerUsedPlayers: number[];
+  /** 定序王子：整局限發動一次（每個白天的第一次放逐投票後、確定結果前可翻牌重投） */
+  sequencePrinceUsed: boolean;
+  /** 定序王子：已翻開角色牌的玩家（只表明身分，不代表死亡，不動警徽） */
+  sequencePrinceFlippedPlayers: number[];
   goldenBabyConfig: GoldenBabyConfig;
   goldenBabyPlayers: number[];
   singleWinRule: SingleWinRule;
@@ -619,6 +634,8 @@ interface GameState {
   badgeEnabledManual: boolean;
   /** 白天畫面目前的步驟（自動存檔用），-1 表示尚未進入白天。 */
   dayUiStep: number;
+  /** 自動存檔：白天定序王子相關的暫存狀態（null＝未設定） */
+  dayUiPrince: DayUiPrinceState | null;
   ruleOptions: RuleOptions;
   winResult: WinResult | null;
   /** 這一局已寫入歷史對局時的紀錄 id。與歷史儲存分開，重置對局會清掉它，但不會刪歷史。 */
@@ -640,6 +657,7 @@ interface GameState {
   setSheriffExplosionRule: (rule: SheriffExplosionRule) => void;
   setBadgeEnabled: (enabled: boolean) => void;
   setDayUiStep: (step: number) => void;
+  setDayUiPrince: (state: DayUiPrinceState | null) => void;
   setRuleOption: <K extends keyof RuleOptions>(key: K, value: RuleOptions[K]) => void;
   setConfigName: (name: string) => void;
   applyConfig: (config: GameConfigSnapshot) => void;
@@ -672,6 +690,8 @@ interface GameState {
   setSheriffExplosionState: (count: number, badgeDestroyed: boolean) => void;
   setBishopHolder: (player: number | null) => void;
   setKnightUsed: (used: boolean) => void;
+  setSequencePrinceUsed: (used: boolean) => void;
+  setSequencePrinceFlippedPlayers: (players: number[]) => void;
   setMonkVoteTarget: (player: number | null) => void;
   setMonkVoteCard: (card: { player: number; slot: 'upper' | 'lower' } | null) => void;
   endDay: (opts: {
@@ -720,6 +740,9 @@ interface GameUndoSnapshot {
   monkVoteTarget: number | null;
   monkVoteCard: { player: number; slot: 'upper' | 'lower' } | null;
   goldenBabyPlayers: number[];
+  dancerUsedPlayers: number[];
+  sequencePrinceUsed: boolean;
+  sequencePrinceFlippedPlayers: number[];
   winResult: WinResult | null;
   gameLog: GameLogEntry[];
   deathRecords: DeathRecord[];
@@ -780,6 +803,9 @@ function createGameUndoSnapshot(state: GameState): GameUndoSnapshot {
     monkVoteTarget: state.monkVoteTarget,
     monkVoteCard: state.monkVoteCard ? { ...state.monkVoteCard } : null,
     goldenBabyPlayers: [...state.goldenBabyPlayers],
+    dancerUsedPlayers: [...state.dancerUsedPlayers],
+    sequencePrinceUsed: state.sequencePrinceUsed,
+    sequencePrinceFlippedPlayers: [...state.sequencePrinceFlippedPlayers],
     winResult: state.winResult ? { ...state.winResult } : null,
     gameLog: state.gameLog.map(log => ({ ...log })),
     deathRecords: state.deathRecords.map(record => ({ ...record })),
@@ -831,6 +857,9 @@ function restoreGameUndoSnapshot(snapshot: GameUndoSnapshot) {
     monkVoteTarget: snapshot.monkVoteTarget,
     monkVoteCard: snapshot.monkVoteCard ? { ...snapshot.monkVoteCard } : null,
     goldenBabyPlayers: [...snapshot.goldenBabyPlayers],
+    dancerUsedPlayers: [...snapshot.dancerUsedPlayers],
+    sequencePrinceUsed: snapshot.sequencePrinceUsed,
+    sequencePrinceFlippedPlayers: [...snapshot.sequencePrinceFlippedPlayers],
     winResult: snapshot.winResult ? { ...snapshot.winResult } : null,
     gameLog: snapshot.gameLog.map(log => ({ ...log })),
     deathRecords: snapshot.deathRecords.map(record => ({ ...record })),
@@ -883,6 +912,25 @@ function mergeRoleCards(cards: PlayerRoleCard[]): PlayerRoleCard[] {
   return result;
 }
 
+export interface DayUiPrinceState {
+  /** 定序王子翻牌後的額外發言期間 */
+  extraSpeech: boolean;
+  /** 本次放逐投票已按「不發動」 */
+  skippedThisVote: boolean;
+  /** 放逐投票輪次：1＝第一次，2＝平票後 PK 輪 */
+  voteRound: number;
+}
+
+export function normalizeDayUiPrince(value: unknown): DayUiPrinceState | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Partial<DayUiPrinceState>;
+  return {
+    extraSpeech: v.extraSpeech === true,
+    skippedThisVote: v.skippedThisVote === true,
+    voteRound: v.voteRound === 2 ? 2 : 1,
+  };
+}
+
 export function mergePersistedGameState(persistedState: unknown, currentState: GameState): GameState {
   if (!persistedState || typeof persistedState !== 'object') return currentState;
   const partial = persistedState as Partial<GameState>;
@@ -895,6 +943,7 @@ export function mergePersistedGameState(persistedState: unknown, currentState: G
     badgeEnabled: typeof partial.badgeEnabled === 'boolean' ? partial.badgeEnabled : true,
     badgeEnabledManual: partial.badgeEnabledManual === true,
     dayUiStep: typeof partial.dayUiStep === 'number' ? partial.dayUiStep : -1,
+    dayUiPrince: normalizeDayUiPrince(partial.dayUiPrince),
   };
 }
 
@@ -939,6 +988,9 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   bloodMoonSealedNight: null,
   monkVoteTarget: null,
   monkVoteCard: null,
+  dancerUsedPlayers: [],
+  sequencePrinceUsed: false,
+  sequencePrinceFlippedPlayers: [],
   goldenBabyConfig: { min: 0, max: 0 },
   goldenBabyPlayers: [],
   singleWinRule: DEFAULT_SINGLE_CONFIG.singleWinRule,
@@ -946,6 +998,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   badgeEnabled: DEFAULT_SINGLE_CONFIG.badgeEnabled ?? defaultBadgeEnabledForPlayerCount(DEFAULT_SINGLE_CONFIG.playerCount),
   badgeEnabledManual: false,
   dayUiStep: -1,
+  dayUiPrince: null,
   ruleOptions: { ...DEFAULT_RULE_OPTIONS },
   winResult: null,
   historyRecordId: null,
@@ -976,6 +1029,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   setSheriffExplosionRule: (rule) => set({ sheriffExplosionRule: rule }),
   setBadgeEnabled: (enabled) => set({ badgeEnabled: enabled, badgeEnabledManual: true }),
   setDayUiStep: (step) => set({ dayUiStep: step }),
+  setDayUiPrince: (state) => set({ dayUiPrince: normalizeDayUiPrince(state) }),
   setRuleOption: (key, value) => set(state => ({
     ruleOptions: { ...state.ruleOptions, [key]: value },
   })),
@@ -1023,6 +1077,9 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     mummySealedRoles: [],
     monkVoteTarget: null,
     monkVoteCard: null,
+    dancerUsedPlayers: [],
+    sequencePrinceUsed: false,
+    sequencePrinceFlippedPlayers: [],
   }),
   saveCurrentConfig: () => {
     const { gameMode, playerCount, selectedRoles, goldenBabyConfig, configName, singleWinRule, sheriffExplosionRule, badgeEnabled, ruleOptions } = get();
@@ -1133,7 +1190,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     const isBloodMoonSealed =
       ruleOptions.bloodMoonMode === 'day_explode' &&
       bloodMoonSealedNight === currentNight;
-    const sanitizedAction = sanitizeTricksterAction(
+    const sanitizedAction = sanitizeMaskAction(sanitizeTricksterAction(
       sanitizeBloodMoonSealedAction(
       sanitizeMagicianAction(
         sanitizeWitchHunterAction(
@@ -1149,7 +1206,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       ),
       nightHistory,
       currentNight,
-    );
+    ), nightHistory, currentNight);
     let updated = [...nightActions];
     updated[currentStep] = sanitizedAction;
     let invalidatedAction: NightAction | undefined;
@@ -1189,6 +1246,10 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       }
     }
 
+    const fortuneLockedPlayers = getFortuneTellerLockedPlayers(updated);
+    updated = updated.map(existing =>
+      sanitizeFortuneTellerLockAction(existing, fortuneLockedPlayers, ruleOptions.gargoyleMode),
+    );
     const magicSwap = getMagicSwap(updated);
     set({ nightActions: updated });
 
@@ -1218,6 +1279,14 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
 
     if (sanitizedAction.roleId === 'golden_baby') {
       set({ goldenBabyPlayers: [...new Set(sanitizedAction.members)] });
+    }
+
+    // 舞者：本晚舞池（3 名不重複玩家）整局只能進一次
+    const recordedDanceFloor = getDanceFloor([sanitizedAction]);
+    if (recordedDanceFloor.length === 3) {
+      set(state => ({
+        dancerUsedPlayers: [...new Set([...state.dancerUsedPlayers, ...recordedDanceFloor])],
+      }));
     }
 
     if (sanitizedAction.roleId === 'mummy' && sanitizedAction.mummySealedRole) {
@@ -1625,6 +1694,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       set(state => ({
         currentNight: state.currentNight + 1,
         dayUiStep: -1,
+        dayUiPrince: null,
         currentStep: 0,
         nightActions: [],
         nightStepSnapshots: {},
@@ -1653,6 +1723,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       set(state => ({
         currentNight: state.currentNight + 1,
         dayUiStep: -1,
+        dayUiPrince: null,
         currentStep: 0,
         nightActions: [],
         nightStepSnapshots: {},
@@ -1668,6 +1739,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     currentNight: 1,
     currentStep: 0,
     dayUiStep: -1,
+    dayUiPrince: null,
     nightActions: [],
     nightHistory: [],
     nightStepSnapshots: {},
@@ -1706,6 +1778,9 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     bloodMoonSealedNight: null,
     monkVoteTarget: null,
     monkVoteCard: null,
+    dancerUsedPlayers: [],
+    sequencePrinceUsed: false,
+    sequencePrinceFlippedPlayers: [],
     goldenBabyPlayers: [],
     winResult: null,
     historyRecordId: null,
@@ -1723,6 +1798,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       badgeEnabled: baseConfig.badgeEnabled ?? defaultBadgeEnabledForPlayerCount(baseConfig.playerCount),
       badgeEnabledManual: false,
       dayUiStep: -1,
+      dayUiPrince: null,
       nightOrder: [],
       currentNight: 1,
       currentStep: 0,
@@ -1764,6 +1840,9 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       bloodMoonSealedNight: null,
       monkVoteTarget: null,
       monkVoteCard: null,
+      dancerUsedPlayers: [],
+      sequencePrinceUsed: false,
+      sequencePrinceFlippedPlayers: [],
       goldenBabyConfig: { ...baseConfig.goldenBabyConfig },
       goldenBabyPlayers: [],
       singleWinRule: baseConfig.singleWinRule,
@@ -1782,6 +1861,9 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   }),
   setBishopHolder: (player) => set({ bishopHolder: player }),
   setKnightUsed: (used) => set({ knightUsed: used }),
+  setSequencePrinceUsed: (used) => set({ sequencePrinceUsed: used }),
+  setSequencePrinceFlippedPlayers: (players) =>
+    set({ sequencePrinceFlippedPlayers: [...new Set(players)] }),
   setMonkVoteTarget: (player) => set({ monkVoteTarget: player }),
   setMonkVoteCard: (card) => set({ monkVoteCard: card }),
 
@@ -1936,6 +2018,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       set(state => ({
         currentNight: state.currentNight + 1,
         dayUiStep: -1,
+        dayUiPrince: null,
         currentStep: 0,
         nightActions: [],
         nightStepSnapshots: {},
@@ -1971,6 +2054,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       set(state => ({
         currentNight: state.currentNight + 1,
         dayUiStep: -1,
+        dayUiPrince: null,
         currentStep: 0,
         nightActions: [],
         nightStepSnapshots: {},
@@ -2338,6 +2422,21 @@ export function mechWolfHasGun(actions: NightAction[]): boolean {
 /** 全程不能刀的狼人角色（目前只有隱狼）。不加入狼刀，也不阻擋官方石像鬼等「其他狼死光才接手」的角色接手。 */
 export const NEVER_KILL_WOLF_IDS = new Set(['hidden_wolf']);
 
+/** 完全不能自爆（白天一般自爆與警上自爆都禁止）：隱狼、機械狼、假面。 */
+export const NEVER_SELF_DESTRUCT_ROLE_IDS = new Set(['hidden_wolf', 'mech_wolf', 'mask']);
+
+/** 該角色現在能不能自爆。警上自爆另須是狼人陣營（老流氓不能警上自爆）。 */
+export function canRoleSelfDestruct(
+  roleId: string | undefined,
+  options?: { bigGrayWolfCanSelfDestruct?: boolean },
+): boolean {
+  if (!roleId) return false;
+  if (NEVER_SELF_DESTRUCT_ROLE_IDS.has(roleId)) return false;
+  if (roleId === 'big_gray_wolf' && options?.bigGrayWolfCanSelfDestruct === false) return false;
+  if (roleId === 'old_rogue') return true;
+  return ROLES.find(r => r.id === roleId)?.team === 'wolf';
+}
+
 /** 預言家、訓熊師等「陣營查驗」：隱狼顯示好人；野孩子顯示狼人。 */
 export function isRoleWolfForCampCheck(roleId: string | undefined): boolean {
   if (!roleId) return false;
@@ -2445,6 +2544,84 @@ export function sanitizeTricksterAction(
   return rest;
 }
 
+/** 假面前一晚的查驗／面具對象（「連續兩晚」只看緊鄰的上一晚）。 */
+export function getMaskPreviousTargets(
+  nightHistory: NightRecord[] = [],
+  currentNight?: number,
+): { checkTarget?: number; maskTarget?: number } {
+  const previous = [...nightHistory]
+    .reverse()
+    .find(record => currentNight === undefined ? true : record.nightNumber === currentNight - 1);
+  const action = previous?.actions.find(a => a.roleId === 'mask');
+  return { checkTarget: action?.maskCheckTarget, maskTarget: action?.maskTarget };
+}
+
+/** 假面：連續兩晚查驗同一人、或連續兩晚給同一人面具 → 該項視為空過。面具可以給自己。 */
+export function sanitizeMaskAction(
+  action: NightAction,
+  nightHistory: NightRecord[] = [],
+  currentNight?: number,
+): NightAction {
+  if (action.roleId !== 'mask') return action;
+  const previous = getMaskPreviousTargets(nightHistory, currentNight);
+  let result = action;
+  if (result.maskCheckTarget !== undefined && result.maskCheckTarget === previous.checkTarget) {
+    const { maskCheckTarget: _t, maskCheckInPool: _p, ...rest } = result;
+    result = rest;
+  }
+  if (result.maskTarget !== undefined && result.maskTarget === previous.maskTarget) {
+    const { maskTarget: _m, ...rest } = result;
+    result = rest;
+  }
+  return result;
+}
+
+// ── 舞池（舞者 dancer）與假面 mask ───────────────────────────────────────────
+export type DanceFloorCamp = 'wolf' | 'good';
+
+/** 本晚舞池成員：舞者行動裡 3 名不重複玩家（舞者實作寫入 dancerTargets）；沒有舞者或沒跳舞則為空。 */
+export function getDanceFloor(actions: NightAction[]): number[] {
+  const targets = actions.find(a => a.roleId === 'dancer')?.dancerTargets;
+  return targets && targets.length === 3 && new Set(targets).size === 3 ? [...targets] : [];
+}
+
+/** 本晚戴上面具的玩家（假面當晚的 maskTarget）。 */
+export function getMaskedPlayer(actions: NightAction[]): number | undefined {
+  return actions.find(a => a.roleId === 'mask')?.maskTarget;
+}
+
+/**
+ * 舞池陣營判定（掛勾）：輸入舞池成員，回傳每人在舞池裡的陣營。
+ * 以當晚開頭的活躍身分 `team` 為準（狼人陣營＝wolf，其餘＝good）；
+ * 戴面具且在舞池的玩家陣營翻轉。面具不在舞池就沒有效果。
+ */
+export function getDanceFloorCamps(
+  danceFloor: number[],
+  getRoleId: (player: number) => string | undefined,
+  maskedPlayer?: number,
+): Record<number, DanceFloorCamp> {
+  const camps: Record<number, DanceFloorCamp> = {};
+  for (const player of danceFloor) {
+    const base: DanceFloorCamp = ROLES.find(r => r.id === getRoleId(player))?.team === 'wolf' ? 'wolf' : 'good';
+    camps[player] = player === maskedPlayer ? (base === 'wolf' ? 'good' : 'wolf') : base;
+  }
+  return camps;
+}
+
+/** 舞池死亡名單：陣營不同時人數較少的陣營全部死亡；同陣營或人數相同則無人死。受攝夢人保護的人仍計入陣營人數，本人稍後才因攝夢免疫而不死。 */
+export function resolveDanceFloorDeaths(
+  danceFloor: number[],
+  getRoleId: (player: number) => string | undefined,
+  maskedPlayer?: number,
+): number[] {
+  if (danceFloor.length === 0) return [];
+  const camps = getDanceFloorCamps(danceFloor, getRoleId, maskedPlayer);
+  const wolves = danceFloor.filter(p => camps[p] === 'wolf');
+  const goods = danceFloor.filter(p => camps[p] === 'good');
+  if (wolves.length === 0 || goods.length === 0 || wolves.length === goods.length) return [];
+  return wolves.length < goods.length ? wolves : goods;
+}
+
 export function isDreamwalkerSelfTarget(members: number[], target: number | undefined): boolean {
   return target !== undefined && members.includes(target);
 }
@@ -2455,6 +2632,18 @@ export function sanitizeDreamwalkerAction(action: NightAction): NightAction {
   }
   const { dreamwalkerTarget: _, ...rest } = action;
   return rest;
+}
+
+/**
+ * 舞者本人也在舞池的那一晚，舞池三人免疫「狼刀」（只擋狼刀：天狗刀、薩滿刀、靈狼刀、火狼刀、
+ * 機械穿盾刀、大灰狼追刀都不被擋；也不擋舞池陣營判定造成的死亡）。
+ */
+export function isDanceWolfKnifeImmune(
+  player: number,
+  danceFloor: number[],
+  getRoleId: (player: number) => string | undefined,
+): boolean {
+  return danceFloor.includes(player) && danceFloor.some(member => getRoleId(member) === 'dancer');
 }
 
 export function sanitizeBloodMoonSealedAction(
@@ -2565,8 +2754,8 @@ export function getWolfNightParticipants(
   const wolfRoleIds = new Set(ROLES.filter(role => role.team === 'wolf').map(role => role.id));
   const wolfPlayers = new Set<number>();
 
-  // 單獨行動、其他能刀的狼人全部出局後才加入狼刀的角色：官方石像鬼、機械狼、大灰狼
-  const soloWolfIds = new Set<string>(['mech_wolf', 'big_gray_wolf', ...(gargoyleMode === 'official' ? ['gargoyle'] : [])]);
+  // 單獨行動、其他能刀的狼人全部出局後才加入狼刀的角色：官方石像鬼、機械狼、大灰狼、假面
+  const soloWolfIds = new Set<string>(['mech_wolf', 'big_gray_wolf', 'mask', ...(gargoyleMode === 'official' ? ['gargoyle'] : [])]);
 
   if (gameMode === 'single') {
     const hasLivingNonSoloWolf = Object.entries(roleMembersMap).some(([roleId, members]) =>
@@ -2892,26 +3081,39 @@ export function getNightDeathCauseMap(
   };
 
   for (const action of actions) {
-    if ((action.roleId === 'werewolf' || action.roleId === 'wolf_king')) addTarget(action.killTarget, '狼刀');
+    if ((action.roleId === 'werewolf' || action.roleId === 'wolf_king') && isFortuneTellerLockTargetAllowed(actions, action.killTarget)) {
+      addTarget(action.killTarget, '狼刀');
+    }
     if (action.roleId === 'witch') addTarget(action.poisonTarget, '女巫毒藥');
     if (action.roleId === 'black_market' && action.luckyPoisonTarget !== undefined && firstRound.includes(action.luckyPoisonTarget)) {
       appendDeathCause(causes, action.luckyPoisonTarget, '幸運兒毒藥');
     }
     if (action.roleId === 'spirit_wolf') {
-      addTarget(action.spiritWolfKillTarget, '靈狼刀');
+      if (isFortuneTellerLockTargetAllowed(actions, action.spiritWolfKillTarget)) addTarget(action.spiritWolfKillTarget, '靈狼刀');
       addTarget(action.spiritWolfPoisonTarget, '靈狼毒藥');
     }
     if (action.roleId === 'shaman' && action.shamanMode === 'knife') addTarget(action.shamanTarget, '薩滿刀');
-    if (action.roleId === 'tengu') action.tenguKillTargets?.forEach(target => addTarget(target, '天狗刀'));
-    if (action.roleId === 'big_gray_wolf') addTarget(action.bigGrayWolfKillTarget, '大灰狼追刀');
-    if (action.roleId === 'fire_wolf') addTarget(action.fireWolfKillTarget, '火狼刀');
+    if (action.roleId === 'tengu') {
+      action.tenguKillTargets?.filter(t => isFortuneTellerLockTargetAllowed(actions, t)).forEach(target => addTarget(target, '天狗刀'));
+    }
+    if (action.roleId === 'big_gray_wolf' && isFortuneTellerLockTargetAllowed(actions, action.bigGrayWolfKillTarget)) {
+      addTarget(action.bigGrayWolfKillTarget, '大灰狼追刀');
+    }
+    if (action.roleId === 'fire_wolf' && isFortuneTellerLockTargetAllowed(actions, action.fireWolfKillTarget)) {
+      addTarget(action.fireWolfKillTarget, '火狼刀');
+    }
     if (action.roleId === 'mech_wolf') {
-      addTarget(action.mechWolfKillTarget, `${getMechWolfLabel(action.mechWolfActiveRole)}穿盾刀`);
+      if (isFortuneTellerLockTargetAllowed(actions, action.mechWolfKillTarget)) {
+        addTarget(action.mechWolfKillTarget, `${getMechWolfLabel(action.mechWolfActiveRole)}穿盾刀`);
+      }
       addTarget(action.mechWolfPoisonTarget, `${getMechWolfLabel(action.mechWolfActiveRole)}毒藥`);
     }
-    if (action.roleId === 'gargoyle') addTarget(action.gargoyleTarget, '石像鬼偷襲');
+    if (action.roleId === 'gargoyle' && isFortuneTellerLockTargetAllowed(actions, action.gargoyleTarget)) {
+      addTarget(action.gargoyleTarget, '石像鬼偷襲');
+    }
     if (action.roleId === 'anubis') action.anubisTargets?.forEach(target => addTarget(target, '阿努比斯天秤'));
     if (action.roleId === 'sharpshooter' && action.sharpshooterDeclared) addTarget(action.sharpshooterTarget, '神射手擊殺');
+
     if (action.roleId === 'blind_swordsman') {
       if (action.blindSwordsmanTarget !== undefined) addTarget(action.blindSwordsmanTarget, '盲人武士擊殺');
       action.members.forEach(player => {
@@ -2937,10 +3139,10 @@ export function getNightDeathCauseMap(
     }
   }
 
-  const effectiveWolfKill = applyMagicSwapTarget(
-    actions.find(action => action.roleId === 'werewolf' || action.roleId === 'wolf_king')?.killTarget,
-    magicSwap,
-  );
+  const rawWolfKillForCause = actions.find(action => action.roleId === 'werewolf' || action.roleId === 'wolf_king')?.killTarget;
+  const effectiveWolfKill = isFortuneTellerLockTargetAllowed(actions, rawWolfKillForCause)
+    ? applyMagicSwapTarget(rawWolfKillForCause, magicSwap)
+    : undefined;
   const effectiveGuardTarget = applyMagicSwapTarget(
     actions.find(action => action.roleId === 'guard')?.protectTarget,
     magicSwap,
@@ -2979,6 +3181,14 @@ export function getNightDeathCauseMap(
     actions.find(action => action.roleId === 'witch')?.members.forEach(player => {
       if (firstRound.includes(player)) appendDeathCause(causes, player, `${getMechWolfLabel(mechWolfAction?.mechWolfActiveRole)}反彈毒藥`);
     });
+  }
+  // 舞池陣營判定造成的死亡（只標真正落在少數陣營的人）
+  for (const player of resolveDanceFloorDeaths(
+    getDanceFloor(actions),
+    p => getActiveRoleAtPhaseStart(p, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers, fireWolfBurnRecords),
+    getMaskedPlayer(actions),
+  )) {
+    if (firstRound.includes(player)) appendDeathCause(causes, player, '舞池陣營判定');
   }
   const luckyPoisonCauseTarget = actions.find(action => action.roleId === 'black_market')?.luckyPoisonTarget;
   const luckyPoisonCauseUser = actions.find(action => action.roleId === 'black_market')?.luckyPoisonUser;
@@ -3281,8 +3491,12 @@ export function computeNightDeaths(
   const spiritWolfSaveTargets: number[] = [];
   const spiritWolfPoisonTargets: number[] = [];
 
+  const isAllowedByFortuneTeller = (target: number | undefined) => isFortuneTellerLockTargetAllowed(actions, target);
+
   for (const a of actions) {
-    if ((a.roleId === 'werewolf' || a.roleId === 'wolf_king') && a.killTarget !== undefined) wolfKill = a.killTarget;
+    if ((a.roleId === 'werewolf' || a.roleId === 'wolf_king') && a.killTarget !== undefined && isAllowedByFortuneTeller(a.killTarget)) {
+      wolfKill = a.killTarget;
+    }
     if (a.roleId === 'guard') guardProtect = a.protectTarget;
     if (a.roleId === 'dreamwalker') dreamwalkerProtect = a.dreamwalkerTarget;
     if (a.roleId === 'witch') { witchSave = a.saveTarget; witchPoison = a.poisonTarget; }
@@ -3307,7 +3521,9 @@ export function computeNightDeaths(
   // 機械狼：學守衛的守護（擋狼刀，並擋毒或反彈毒）、學女巫的毒藥、學狼的穿盾刀
   const mechProtect = applyMagicSwapTarget(mechWolfAction?.mechWolfProtectTarget, magicSwap);
   const mechPoison = applyMagicSwapTarget(mechWolfAction?.mechWolfPoisonTarget, magicSwap);
-  const mechPierceKill = applyMagicSwapTarget(mechWolfAction?.mechWolfKillTarget, magicSwap);
+  const mechPierceKill = isAllowedByFortuneTeller(mechWolfAction?.mechWolfKillTarget)
+    ? applyMagicSwapTarget(mechWolfAction?.mechWolfKillTarget, magicSwap)
+    : undefined;
   const witchPoisonReflected =
     mechProtect !== undefined &&
     witchPoison === mechProtect &&
@@ -3319,8 +3535,20 @@ export function computeNightDeaths(
     mechProtect !== undefined &&
     luckyPoison === mechProtect &&
     mechWolfAction?.mechWolfReflectPoison === true;
+  // 舞者本人免疫「女巫」毒藥（只算女巫本人的毒；靈狼、機械狼、幸運兒的毒不在此列）。
+  // witchPoison 上面已經套過一次魔術師互換，這裡不能再套（對調套兩次會還原）。
+  const witchPoisonOnDancer =
+    witchPoison !== undefined &&
+    getActiveRoleAtPhaseStart(
+      witchPoison,
+      gameMode ?? 'single',
+      roleMembersMap,
+      playerCardMap,
+      upperDeadPlayers,
+      fireWolfBurnRecords,
+    ) === 'dancer';
   const poisonTargets = [
-    witchPoison,
+    witchPoisonOnDancer ? undefined : witchPoison,
     ...spiritWolfPoisonTargets.map(target => applyMagicSwapTarget(target, magicSwap)),
     mechPoison,
     luckyPoison,
@@ -3411,6 +3639,8 @@ export function computeNightDeaths(
     return activeRole !== undefined && villageNightIds.has(activeRole);
   };
 
+  // 本晚舞池（舞者在假面之前行動）；舞者本人在舞池時，舞池三人免疫狼刀
+  const nightDanceFloor = getDanceFloor(actions);
   const deaths = new Set<number>();
   const knifeCounts = new Map<number, number>();
   const activeShieldCounts = new Map<number, number>();
@@ -3422,7 +3652,12 @@ export function computeNightDeaths(
     if (target === undefined) return;
     activeShieldCounts.set(target, (activeShieldCounts.get(target) ?? 0) + 1);
   };
-  addKnife(wolfKill);
+  // 舞者自己也在舞池 → 舞池三人免疫狼刀：這一刀根本不成立，也不會觸發「守衛＋解藥視為毒藥」
+  addKnife(
+    wolfKill !== undefined && isDanceWolfKnifeImmune(wolfKill, nightDanceFloor, getActiveCardRoleId)
+      ? undefined
+      : wolfKill,
+  );
   addActiveShield(guardProtect);
   addActiveShield(shamanShield);
   addActiveShield(mechProtect);
@@ -3446,7 +3681,20 @@ export function computeNightDeaths(
       fireWolfBurnRecords,
     ) === 'witch_hunter';
   };
+  // 假面免疫「女巫」毒藥（只算女巫本人的毒；靈狼、機械狼、幸運兒的毒不在此列）
+  const isActiveMask = (p: number) => getActiveCardRoleId(p) === 'mask';
+  let witchPoisonIgnoredForMask = false;
   for (const poisonTarget of poisonTargets) {
+    if (
+      !witchPoisonIgnoredForMask &&
+      witchPoison !== undefined &&
+      witchPoison !== mechProtect &&
+      poisonTarget === witchPoison &&
+      isActiveMask(poisonTarget)
+    ) {
+      witchPoisonIgnoredForMask = true;
+      continue;
+    }
     if (!isPassiveShielded(poisonTarget) && !isActiveWitchHunter(poisonTarget)) deaths.add(poisonTarget);
   }
   // 機械守衛反彈毒藥：被守護者不死，下毒的女巫或幸運兒死亡
@@ -3469,7 +3717,7 @@ export function computeNightDeaths(
 
   for (const a of actions) {
     // 石像鬼：偷中神職則神職死亡（僅限偷襲模式）
-    if (gargoyleMode === 'ambush' && a.roleId === 'gargoyle' && a.gargoyleTarget !== undefined) {
+    if (gargoyleMode === 'ambush' && a.roleId === 'gargoyle' && a.gargoyleTarget !== undefined && isAllowedByFortuneTeller(a.gargoyleTarget)) {
       const t = applyMagicSwapTarget(a.gargoyleTarget, magicSwap)!;
       if (isVillageNightRole(t) && !isShielded(t)) deaths.add(t);
     }
@@ -3501,7 +3749,8 @@ export function computeNightDeaths(
 
     // 天狗刀視為狼刀。
     if (a.roleId === 'tengu' && a.tenguKillTargets) {
-      const targets = (applyMagicSwapTargets(a.tenguKillTargets, magicSwap) ?? []).slice(0, 1);
+      const allowedRaw = a.tenguKillTargets.filter(target => isAllowedByFortuneTeller(target));
+      const targets = (applyMagicSwapTargets(allowedRaw, magicSwap) ?? []).slice(0, 1);
       targets.forEach(target => addKnife(target));
     }
 
@@ -3510,19 +3759,19 @@ export function computeNightDeaths(
       addKnife(t);
     }
 
-    if (a.roleId === 'spirit_wolf' && a.spiritWolfKillTarget !== undefined) {
+    if (a.roleId === 'spirit_wolf' && a.spiritWolfKillTarget !== undefined && isAllowedByFortuneTeller(a.spiritWolfKillTarget)) {
       const t = applyMagicSwapTarget(a.spiritWolfKillTarget, magicSwap)!;
       addKnife(t);
     }
 
-    if (a.roleId === 'fire_wolf' && a.fireWolfKillTarget !== undefined) {
+    if (a.roleId === 'fire_wolf' && a.fireWolfKillTarget !== undefined && isAllowedByFortuneTeller(a.fireWolfKillTarget)) {
       const t = applyMagicSwapTarget(a.fireWolfKillTarget, magicSwap)!;
       addKnife(t);
     }
 
     // 大灰狼追刀：算一刀，守衛可擋。與其他刀（狼刀、天狗刀、薩滿刀、靈狼刀、火狼刀）同一目標時
     // 不疊成多刀：和其他刀一樣，守衛或解藥任一都可以救（沒有刀穿）
-    if (a.roleId === 'big_gray_wolf' && a.bigGrayWolfKillTarget !== undefined) {
+    if (a.roleId === 'big_gray_wolf' && a.bigGrayWolfKillTarget !== undefined && isAllowedByFortuneTeller(a.bigGrayWolfKillTarget)) {
       const grayKill = applyMagicSwapTarget(a.bigGrayWolfKillTarget, magicSwap)!;
       if ((knifeCounts.get(grayKill) ?? 0) === 0) addKnife(grayKill);
     }
@@ -3575,6 +3824,12 @@ export function computeNightDeaths(
 
   if (consecutiveDreamwalk && dreamwalkerProtect !== undefined) {
     deaths.add(dreamwalkerProtect);
+  }
+
+  // 舞池：陣營不同時人數較少的陣營死亡（假面的面具會翻轉目標在舞池裡的陣營）。
+  // 不是刀：守衛、解藥、薩滿盾救不了；攝夢人保護與科學怪人仍免疫。
+  for (const player of resolveDanceFloorDeaths(getDanceFloor(actions), getActiveCardRoleId, getMaskedPlayer(actions))) {
+    if (!isPassiveShielded(player)) deaths.add(player);
   }
 
   // 黑市商人：把禮物交給狼人 → 交易失敗，商人出局（不是刀，守衛／解藥／攝夢都救不了；科學怪人仍免疫）
@@ -3780,6 +4035,117 @@ export function canBigGrayWolfPierce(nightHistory: NightRecord[], currentNight: 
   return currentNight >= 2 && !isBigGrayWolfPierceUsed(nightHistory, currentNight);
 }
 
+// ── 占卜師 fortune_teller ─────────────────────────────────────────────────────
+/** 計算神算鎖定圈（中心＋左右存活鄰座，去重並遞增排序；若中心已死亡則不包含中心）。 */
+export function computeFortuneTellerLock(
+  center: number,
+  deadPlayers: number[],
+  totalPlayers: number,
+): number[] {
+  if (totalPlayers <= 0 || center < 1 || center > totalPlayers) return [];
+  const isAlive = (p: number) => !deadPlayers.includes(p);
+  const result = new Set<number>();
+  if (isAlive(center)) result.add(center);
+  const idx = center - 1;
+  for (let i = 1; i < totalPlayers; i++) {
+    const c = ((idx - i) % totalPlayers + totalPlayers) % totalPlayers + 1;
+    if (isAlive(c) && c !== center) { result.add(c); break; }
+  }
+  for (let i = 1; i < totalPlayers; i++) {
+    const c = (idx + i) % totalPlayers + 1;
+    if (isAlive(c) && c !== center) { result.add(c); break; }
+  }
+  return [...result].sort((a, b) => a - b);
+}
+
+/** 從當晚行動中取得占卜師鎖定圈（若無則回傳 undefined）。 */
+export function getFortuneTellerLockedPlayers(actions: NightAction[]): number[] | undefined {
+  const locked = actions.find(a => a.roleId === 'fortune_teller')?.fortuneTellerLockedPlayers;
+  return locked && locked.length > 0 ? locked : undefined;
+}
+
+/** 神算整局限一次：依已結束的夜晚紀錄判斷是否已使用。 */
+export function isFortuneTellerUsed(nightHistory: NightRecord[], currentNight: number): boolean {
+  return nightHistory.some(night =>
+    night.nightNumber < currentNight &&
+    night.actions.some(action => action.roleId === 'fortune_teller' && action.fortuneTellerTarget !== undefined),
+  );
+}
+
+/** 神算：第一夜起、整局一次。 */
+export function canFortuneTellerUse(nightHistory: NightRecord[], currentNight: number): boolean {
+  return currentNight >= 1 && !isFortuneTellerUsed(nightHistory, currentNight);
+}
+
+/** 檢查目標是否在當晚占卜師鎖定圈內（沒有鎖定圈時一律回傳 true）。 */
+export function isFortuneTellerLockTargetAllowed(
+  actions: NightAction[],
+  target: number | undefined,
+): boolean {
+  if (target === undefined) return true;
+  const locked = getFortuneTellerLockedPlayers(actions);
+  if (!locked || locked.length === 0) return true;
+  return locked.includes(target);
+}
+
+/** 若當晚已有占卜師鎖定圈，清除不在鎖定圈內的狼人陣營刀人目標。 */
+export function sanitizeFortuneTellerLockAction(
+  action: NightAction,
+  lockedPlayers: number[] | undefined,
+  gargoyleMode: GargoyleRuleMode = 'ambush',
+): NightAction {
+  if (!lockedPlayers || lockedPlayers.length === 0) return action;
+  const allowed = (t: number) => lockedPlayers.includes(t);
+  switch (action.roleId) {
+    case 'werewolf':
+    case 'wolf_king':
+      if (action.killTarget !== undefined && !allowed(action.killTarget)) {
+        const { killTarget: _, ...rest } = action;
+        return rest;
+      }
+      return action;
+    case 'big_gray_wolf':
+      if (action.bigGrayWolfKillTarget !== undefined && !allowed(action.bigGrayWolfKillTarget)) {
+        const { bigGrayWolfKillTarget: _, ...rest } = action;
+        return rest;
+      }
+      return action;
+    case 'tengu':
+      if (action.tenguKillTargets?.some(t => !allowed(t))) {
+        const filtered = action.tenguKillTargets.filter(allowed);
+        const { tenguKillTargets: _, ...rest } = action;
+        return filtered.length > 0 ? { ...rest, tenguKillTargets: filtered } : rest;
+      }
+      return action;
+    case 'spirit_wolf':
+      if (action.spiritWolfKillTarget !== undefined && !allowed(action.spiritWolfKillTarget)) {
+        const { spiritWolfKillTarget: _, ...rest } = action;
+        return rest;
+      }
+      return action;
+    case 'fire_wolf':
+      if (action.fireWolfKillTarget !== undefined && !allowed(action.fireWolfKillTarget)) {
+        const { fireWolfKillTarget: _, ...rest } = action;
+        return rest;
+      }
+      return action;
+    case 'mech_wolf':
+      if (action.mechWolfKillTarget !== undefined && !allowed(action.mechWolfKillTarget)) {
+        const { mechWolfKillTarget: _, ...rest } = action;
+        return rest;
+      }
+      return action;
+    case 'gargoyle':
+      if (gargoyleMode === 'ambush' && action.gargoyleTarget !== undefined && !allowed(action.gargoyleTarget)) {
+        const { gargoyleTarget: _, ...rest } = action;
+        return rest;
+      }
+      return action;
+    default:
+      return action;
+  }
+}
+
 export function computeBearTamerResult(
   bearTamerMembers: number[],
   roleMembersMap: Record<string, number[]>,
@@ -3851,7 +4217,9 @@ export function buildNightSummary(
   let witchPoison: number | undefined;
 
   for (const a of actions) {
-    if ((a.roleId === 'werewolf' || a.roleId === 'wolf_king') && a.killTarget !== undefined) wolfKill = a.killTarget;
+    if ((a.roleId === 'werewolf' || a.roleId === 'wolf_king') && a.killTarget !== undefined && isFortuneTellerLockTargetAllowed(actions, a.killTarget)) {
+      wolfKill = a.killTarget;
+    }
     if (a.roleId === 'guard') guardProtect = a.protectTarget;
     if (a.roleId === 'dreamwalker') dreamwalkerProtect = a.dreamwalkerTarget;
     if (a.roleId === 'witch') { witchSave = a.saveTarget; witchPoison = a.poisonTarget; }
@@ -3950,6 +4318,13 @@ export function buildNightSummary(
         else
           lines.push(`${role.emoji} ${role.name}${who} → 未放天秤`);
         break;
+      case 'fortune_teller':
+        lines.push(`${role.emoji} ${role.name}${who} → ${
+          a.fortuneTellerLockedPlayers?.length
+            ? `鎖定 ${a.fortuneTellerLockedPlayers.map(fmt).join('、')}`
+            : '未發動'
+        }`);
+        break;
       case 'witch_hunter':
         lines.push(`${role.emoji} ${role.name}${who} → ${a.witchHunterTarget ? `狩獵 ${fmt(a.witchHunterTarget)}` : '未狩獵'}`);
         break;
@@ -4045,6 +4420,17 @@ export function buildNightSummary(
       case 'explorer':
         lines.push(`${role.emoji} ${role.name}${who} → 最近的狼：${typeof a.explorerResult === 'number' ? fmt(a.explorerResult) : '未知'}`);
         break;
+      case 'dancer': {
+        const floor = getDanceFloor([a]);
+        // 舞者本人（可能多名成員）有任何一人在舞池就算「本人在舞池」
+        const dancerOnFloor = a.members.some(member => floor.includes(member));
+        lines.push(`${role.emoji} ${role.name}${who} → ${
+          floor.length === 3
+            ? `舞池：${floor.map(fmt).join('、')}${dancerOnFloor ? '（舞者本人也在舞池：舞池三人免疫狼刀）' : ''}`
+            : '未跳舞'
+        }`);
+        break;
+      }
       case 'mummy':
         lines.push(`${role.emoji} ${role.name}${who} → ${
           a.mummySealedRole
@@ -4058,6 +4444,18 @@ export function buildNightSummary(
       case 'hidden_wolf':
         lines.push(`${role.emoji} ${role.name}${who} → 確認身分（無刀）`);
         break;
+      case 'mask': {
+        const danceFloor = getDanceFloor(actions);
+        const parts: string[] = [];
+        if (a.maskCheckTarget !== undefined) {
+          parts.push(`詢問 ${fmt(a.maskCheckTarget)}：${danceFloor.includes(a.maskCheckTarget) ? '在' : '不在'}舞池`);
+        }
+        if (a.maskTarget !== undefined) {
+          parts.push(`給 ${fmt(a.maskTarget)} 面具${danceFloor.includes(a.maskTarget) ? '（在舞池，陣營判定翻轉）' : '（不在舞池，無效果）'}`);
+        }
+        lines.push(`${role.emoji} ${role.name}${who} → ${parts.join('；') || '未行動'}`);
+        break;
+      }
       case 'black_market': {
         const parts: string[] = [];
         if (a.blackMarketGift !== undefined && a.blackMarketTarget !== undefined) {
@@ -4079,8 +4477,13 @@ export function buildNightSummary(
     }
   }
 
-  const guardBySave  = wolfKill !== undefined && wolfKill === guardProtect && wolfKill === witchSave;
-  const killBlocked  = wolfKill !== undefined && !guardBySave && (wolfKill === guardProtect || wolfKill === witchSave);
+  // 舞者在舞池 → 舞池三人免疫狼刀，這一刀不成立（不顯示保護／解藥視為毒藥的說明）
+  const wolfKillDanceImmune =
+    wolfKill !== undefined &&
+    isDanceWolfKnifeImmune(wolfKill, getDanceFloor(actions), player =>
+      getActiveRoleAtPhaseStart(player, gameMode ?? 'single', roleMembersMap, playerCardMap, upperDeadPlayers, fireWolfBurnRecords));
+  const guardBySave  = !wolfKillDanceImmune && wolfKill !== undefined && wolfKill === guardProtect && wolfKill === witchSave;
+  const killBlocked  = !wolfKillDanceImmune && wolfKill !== undefined && !guardBySave && (wolfKill === guardProtect || wolfKill === witchSave);
   const poisonedByGuardSave = guardBySave;
 
   lines.push('');
@@ -4093,6 +4496,7 @@ export function buildNightSummary(
       ? `💤 ${fmt(dreamwalkerProtect)} 被連續兩晚攝夢，保護失效並死亡`
       : `💤 ${fmt(dreamwalkerProtect)} 受攝夢人保護，免疫本晚所有傷害`);
   }
+  if (wolfKillDanceImmune) lines.push(`（${fmt(wolfKill!)} 在舞池且舞者也在舞池，免疫狼刀）`);
   if (killBlocked) lines.push(`（${fmt(wolfKill!)} 受到保護，免於死亡）`);
   if (poisonedByGuardSave) lines.push(`（${fmt(wolfKill!)} 守衛＋解藥同時作用，解藥視為毒藥，仍死亡）`);
 

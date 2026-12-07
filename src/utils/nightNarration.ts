@@ -154,6 +154,8 @@ function actionLinesFor(roleId: string, name: string, ctx: NarrationContext): st
       return ['請選擇今晚要擊殺的玩家，也可以不殺。'];
     case 'anubis':
       return ['請選擇兩名玩家放上天秤。', '（已上過天秤的玩家不能再選。）'];
+    case 'fortune_teller':
+      return ['是否發動「神算」？（整局一次）請選擇一名存活玩家（可選自己）；該玩家與其左右存活鄰座當晚將被鎖定，也可以不發動。'];
     case 'bear_tamer':
       return ['請確認身分。明天天亮時，我會宣布「熊叫了」或「熊沒有叫」。'];
     case 'blood_moon':

@@ -12,6 +12,12 @@ Android `versionCode` 目前仍為 `2`，與既有 `v1.0.1` APK 發布一致。�
 
 舊有 Git 標籤 `v1.0.1` 是改用本規則之前的發布，不納入此編號序列。
 
+## V0.1.018（2026-12-07）
+
+- 刪除 README 開頭的原始專案說明段落。`RULES.md` 未修改。
+- 來源：[PR #24](https://github.com/s6113042-sudo/Werewolf/pull/24)
+- 作者：Honeycake_Werewolf（agent，依 Leo 的決定）
+
 ## V0.1.017（2026-12-04）
 
 - 將警徽規則預設改為雙爆吞，並把「本場是否有警徽」寫進 `RULES_GROK.md`：10 人以上預設有警徽，少於 10 人預設沒有；沒有警徽則不競選警長、也不吞警徽。以上為規劃中規則，App 尚未加入。`RULES.md` 未修改。

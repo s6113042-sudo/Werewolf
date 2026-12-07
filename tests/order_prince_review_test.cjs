@@ -144,7 +144,7 @@ expectTrue('插在騎士之後、靈狼之前',
   ROLES.indexOf(prince) === ROLES.indexOf(knight) + 1 &&
   ROLES.indexOf(prince) === ROLES.indexOf(spirit) - 1);
 expectEqual('機械狼學到定序王子沒有技能', getMechWolfSkillForRole('sequence_prince'), 'none');
-expectEqual('加入定序王子後角色數為 47、id 不重複', [ROLES.length, new Set(ROLES.map(r => r.id)).size], [47, 47]);
+expectEqual('加入定序王子後角色數為 50、id 不重複', [ROLES.length, new Set(ROLES.map(r => r.id)).size], [50, 50]);
 
 {
   const fortune = ROLES.find(r => r.id === 'fortune_teller');

@@ -63,6 +63,7 @@ const ROLE_NAMES: Record<string, string> = {
   black_market: '黑市商人',
   fortune_teller: '占卜師',
   mask: '假面',
+  wolf_beauty: '狼美人',
 };
 
 export function nightRoleName(roleId: string): string {

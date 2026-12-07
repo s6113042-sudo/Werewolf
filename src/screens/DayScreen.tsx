@@ -18,6 +18,9 @@ import {
   resolveDreamwalkerCarryDeaths,
   resolveAutomaticDeathRounds,
   getDeathSkillTriggers,
+  getEvilKnightPlayers,
+  isWolfBeautyKilledByKnightDuel,
+  shouldIgnoreWolfBeautyMartyrEdgeWin,
   isDreamwalkerDeathForPlayer,
   getActiveRoleAtPhaseStart,
   canRoleSelfDestruct,
@@ -114,6 +117,13 @@ export default function DayScreen() {
   const bearTamerResult = nightActions.find(a => a.roleId === 'bear_tamer')?.bearTamerResult;
 
   const currentMagicSwap = getMagicSwap(nightActions);
+  const evilKnightPlayersTonight = getEvilKnightPlayers(
+    gameMode,
+    roleMembersMap,
+    playerCardMap,
+    upperDeadPlayers,
+    deadPlayers,
+  );
 
   // 烏鴉環繞：次日不可被投票
   const crowSurroundTarget = applyMagicSwapTarget(
@@ -571,6 +581,8 @@ export default function DayScreen() {
         prevDreamwalkerTarget,
         gameMode,
         fireWolfBurnRecords,
+        evilKnightPlayersTonight,
+        ruleOptions.evilKnightNightGunLethal,
       );
   const resolvedBmHunterTarget = resolveBloodMoonSkillTarget(bmHunterTarget);
   const resolvedBmWolfKingTarget = resolveBloodMoonSkillTarget(bmWolfKingTarget);
@@ -596,7 +608,10 @@ export default function DayScreen() {
     blackMarketGunHolder,
   ).find(trigger =>
     !handledDayDeathSkills.includes(trigger.player) &&
-    !(trigger.roleId === 'wolf_king' && speechDeaths.includes(trigger.player))
+    !(
+      (trigger.roleId === 'wolf_king' || trigger.roleId === 'black_wolf_king') &&
+      speechDeaths.includes(trigger.player)
+    )
   );
 
   const directDayDeaths = [...new Set([
@@ -935,7 +950,11 @@ export default function DayScreen() {
     return active !== undefined && wolfTeamIds.has(active);
   };
 
-  const appendDayDeathRounds = (initialDeaths: number[], cause: string) => {
+  const appendDayDeathRounds = (
+    initialDeaths: number[],
+    cause: string,
+    opts?: { ignoreWolfBeautyMartyr?: boolean },
+  ) => {
     setDayDeathRounds(previous => {
       const existingDeaths = previous.flat();
       const addedRounds = resolveAutomaticDeathRounds(
@@ -951,6 +970,7 @@ export default function DayScreen() {
         gameMode,
         existingDeaths,
         fireWolfBurnRecords,
+        opts,
       );
       if (addedRounds.length > 0) {
         const firstRoundCauses = Object.fromEntries(
@@ -1305,6 +1325,21 @@ export default function DayScreen() {
   const MECH_GUN_CAUSE = '機械狼（獵人）發動技能';
   const LUCKY_GUN_TITLE = '🔫 幸運兒（獵槍）開槍';
   const LUCKY_GUN_CAUSE = '幸運兒（獵槍）開槍';
+  type DeathTriggerLike = { roleId: string; viaMechWolf?: boolean; viaBlackMarket?: boolean };
+  const deathSkillTitle = (trigger: DeathTriggerLike): string => {
+    if (trigger.viaBlackMarket) return LUCKY_GUN_TITLE;
+    if (trigger.viaMechWolf) return MECH_GUN_TITLE;
+    if (trigger.roleId === 'hunter') return '🏹 獵人開槍';
+    if (trigger.roleId === 'black_wolf_king') return '🖤 黑狼王開槍';
+    return '👑 狼王帶人';
+  };
+  const deathSkillCause = (trigger: DeathTriggerLike): string => {
+    if (trigger.viaBlackMarket) return LUCKY_GUN_CAUSE;
+    if (trigger.viaMechWolf) return MECH_GUN_CAUSE;
+    if (trigger.roleId === 'hunter') return '獵人開槍';
+    if (trigger.roleId === 'black_wolf_king') return '黑狼王開槍';
+    return '狼王帶走';
+  };
   const isLuckyGunExile = (): boolean =>
     typeof resolvedExiledPlayer === 'number' && blackMarketGunHolder === resolvedExiledPlayer;
   const isMechGunExile = (): boolean =>
@@ -1695,12 +1730,14 @@ export default function DayScreen() {
             prevDreamwalkerTarget,
             gameMode,
             fireWolfBurnRecords,
+            evilKnightPlayersTonight,
+            ruleOptions.evilKnightNightGunLethal,
           );
       return (
         <View style={styles.skillScreen}>
           <View style={styles.skillHeader}>
             <Text style={styles.skillTitle}>
-              {pendingNightDeathSkill.viaBlackMarket ? LUCKY_GUN_TITLE : isHunter ? '🏹 獵人開槍' : pendingNightDeathSkill.viaMechWolf ? MECH_GUN_TITLE : '👑 狼王帶人'}
+              {deathSkillTitle(pendingNightDeathSkill)}
             </Text>
             <Text style={styles.skillActor}>{pendingNightDeathSkill.player}號</Text>
           </View>
@@ -1926,7 +1963,7 @@ export default function DayScreen() {
           </View>
         )}
         <View style={styles.skillHeader}>
-          <Text style={styles.skillTitle}>{pendingDayDeathSkill.viaBlackMarket ? LUCKY_GUN_TITLE : isHunter ? '🏹 獵人開槍' : pendingDayDeathSkill.viaMechWolf ? MECH_GUN_TITLE : '👑 狼王帶人'}</Text>
+          <Text style={styles.skillTitle}>{deathSkillTitle(pendingDayDeathSkill)}</Text>
           <Text style={styles.skillActor}>{pendingDayDeathSkill.player}號</Text>
         </View>
         <Text style={styles.hint}>本次死亡屬於白天，選擇目標後繼續結算連鎖</Text>
@@ -2696,7 +2733,7 @@ export default function DayScreen() {
       const modes: ExileAbility[] = [];
       const role = getActiveDayRole(resolvedExiledPlayer);
       if (role === 'hunter') modes.push('hunter');
-      if (role === 'wolf_king') modes.push('wolfking');
+      if (role === 'wolf_king' || role === 'black_wolf_king') modes.push('wolfking');
       // 機械狼學到獵人（已生效）：被放逐時比照狼王帶人
       if (
         role === 'mech_wolf' &&
@@ -3262,10 +3299,7 @@ export default function DayScreen() {
 
     if (pendingDayDeathSkill) {
       if (dayDeathSkillTarget !== null) {
-        appendDayDeathRounds(
-          [dayDeathSkillTarget],
-          pendingDayDeathSkill.viaBlackMarket ? LUCKY_GUN_CAUSE : pendingDayDeathSkill.roleId === 'hunter' ? '獵人開槍' : pendingDayDeathSkill.viaMechWolf ? MECH_GUN_CAUSE : '狼王帶走',
-        );
+        appendDayDeathRounds([dayDeathSkillTarget], deathSkillCause(pendingDayDeathSkill));
       }
       if (pendingDayDeathSkill.player === resolvedExiledPlayer) {
         setExileAbility(pendingDayDeathSkill.roleId === 'hunter' ? 'hunter' : 'wolfking');
@@ -3317,6 +3351,8 @@ export default function DayScreen() {
               prevDreamwalkerTarget,
               gameMode,
               fireWolfBurnRecords,
+              evilKnightPlayersTonight,
+              ruleOptions.evilKnightNightGunLethal,
             );
         if (nightDeathSkillTarget !== null && resolvedTarget === undefined) {
           setNightDeathSkillBlocked(nightDeathSkillTarget);
@@ -3387,7 +3423,8 @@ export default function DayScreen() {
         setKnightDuelResolved(true);
         setKnightUsed(true);
         setKnightDuelActive(false);
-        appendDayDeathRounds(kills, targetIsWolf ? '騎士決鬥' : '騎士決鬥失敗');
+        // 明文：被騎士決鬥出局時，狼美人的魅惑不生效
+        appendDayDeathRounds(kills, targetIsWolf ? '騎士決鬥' : '騎士決鬥失敗', { ignoreWolfBeautyMartyr: true });
         setSpeechDeathNotice(targetIsWolf ? 'knight_wolf' : 'knight_good');
         return;
       }
@@ -3610,6 +3647,8 @@ export default function DayScreen() {
         prevDreamwalkerTarget,
         gameMode,
         fireWolfBurnRecords,
+        evilKnightPlayersTonight,
+        ruleOptions.evilKnightNightGunLethal,
       );
       return resolvedTarget === undefined
         ? `確認目標受保護並繼續`

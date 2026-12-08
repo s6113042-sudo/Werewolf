@@ -2,7 +2,7 @@
   "expo": {
     "name": "狼人殺主持",
     "slug": "werewolf-host",
-    "version": "0.1.17",
+    "version": "0.1.18",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",

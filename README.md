@@ -2,7 +2,7 @@
 
 協助主持人引導狼人殺流程的輔助 App（Expo / React Native）。畫面標題為「🐺 狼人殺主持」／「狼人殺主持輔助」，用來設定角色、調整夜晚順序、逐步執行夜間行動、公布結果，並進入白天階段。
 
-目前顯示版本為 `V0.1.017`（見 `src/version.ts`）。`app.json` 與 `package.json` 的 semver 為 `0.1.17`。編號規則見下方「版本編號」與 `CHANGELOG.md`。
+目前顯示版本為 `V0.1.018`（見 `src/version.ts`）。`app.json` 與 `package.json` 的 semver 為 `0.1.18`。編號規則見下方「版本編號」與 `CHANGELOG.md`。
 
 > 原始專案來自 [as87878721-hue/werewolf-host](https://github.com/as87878721-hue/werewolf-host)。本倉庫是整理後的複本。本整合分支已加入吸血鬼、太陽騎士、劊子手等新角色；整合差異與尚待確認項目見 `docs/MAIN_INTEGRATION_AUDIT.md`。實作請以 `src/data/roles.ts` 與 `src/store/gameStore.ts` 為準。
 
@@ -257,7 +257,7 @@ node tests/pw_t37_quick.cjs
 
 ## 版本編號
 
-格式為 `V{狀態}.{大版本}.{序號}`（例如目前的 `V0.1.017`）：
+格式為 `V{狀態}.{大版本}.{序號}`（例如目前的 `V0.1.018`）：
 
 - **V0** 代表測試版。
 - **中間的數字**只在大版本更新時才改。

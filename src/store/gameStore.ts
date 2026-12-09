@@ -2522,7 +2522,8 @@ export function isWolfYoungerKnifeUsed(nightHistory: NightRecord[]): boolean {
 }
 
 /** 覺醒刀夜：狼兄已出局、狼弟還活著、覺醒刀未用過、且狼弟尚未度過覺醒夜。
- *  狼兄出局的當晚不算（覺醒是「出局後的下一晚」）；狼弟若與狼兄同晚出局也沒有覺醒刀。 */
+ *  覺醒是「出局後的下一晚」（N+1，Leo 2026-12-10）：狼兄第一晚死 → 第二晚覺醒；
+ *  白天放逐死的亦同，出局後的下一晚覺醒。狼兄出局的當晚不算；狼弟若與狼兄同晚出局也沒有覺醒刀。 */
 export function isWolfYoungerSoloKnifeNight(
   nightHistory: NightRecord[],
   roleMembersMap: Record<string, number[]> = {},
@@ -3644,8 +3645,12 @@ export function computeNightDeaths(
   witchSave     = applyMagicSwapTarget(witchSave, magicSwap);
   witchPoison   = applyMagicSwapTarget(witchPoison, magicSwap);
   shamanShield  = applyMagicSwapTarget(shamanShield, magicSwap);
+  // 女巫本人的解藥 vs 靈狼學來的解藥：普通狼刀兩者都能救，狼弟覺醒刀只認女巫本人的解藥（Leo 2026-12-10）。
+  const witchSaveTargets = new Set(
+    [witchSave].filter((target): target is number => target !== undefined),
+  );
   const saveTargets = new Set([
-    witchSave,
+    ...witchSaveTargets,
     ...spiritWolfSaveTargets.map(target => applyMagicSwapTarget(target, magicSwap)),
   ].filter((target): target is number => target !== undefined));
   // 機械狼：學守衛的守護（擋狼刀，並擋毒或反彈毒）、學女巫的毒藥、學狼的穿盾刀
@@ -3654,7 +3659,7 @@ export function computeNightDeaths(
   const mechPierceKill = isAllowedByFortuneTeller(mechWolfAction?.mechWolfKillTarget)
     ? applyMagicSwapTarget(mechWolfAction?.mechWolfKillTarget, magicSwap)
     : undefined;
-  // 狼弟覺醒刀：穿守衛的盾，但女巫解藥可以救；同其他狼刀，受占卜師神算鎖定限制
+  // 狼弟覺醒刀：穿守衛的盾，但女巫本人的解藥可以救（靈狼學來的解藥救不了）；同其他狼刀，受占卜師神算鎖定限制
   const wolfYoungerKill = isAllowedByFortuneTeller(actions.find(a => a.roleId === 'wolf_younger')?.wolfYoungerKillTarget)
     ? applyMagicSwapTarget(
         actions.find(a => a.roleId === 'wolf_younger')?.wolfYoungerKillTarget,
@@ -3851,10 +3856,13 @@ export function computeNightDeaths(
   }
   // 機械狼穿盾刀：無視守衛／機械守護，女巫看不到也救不了；攝夢、科學怪人仍免疫
   if (mechPierceKill !== undefined && !isPassiveShielded(mechPierceKill)) deaths.add(mechPierceKill);
+  // 狼弟覺醒刀：舞池守得住（舞者本人在舞池時，舞池三人免疫狼刀，覺醒刀亦同；Leo 2026-12-10）；
+  // 解藥只認女巫本人，靈狼學來的解藥救不了覺醒刀。
   if (
     wolfYoungerKill !== undefined &&
     !isPassiveShielded(wolfYoungerKill) &&
-    !saveTargets.has(wolfYoungerKill)
+    !witchSaveTargets.has(wolfYoungerKill) &&
+    !isDanceWolfKnifeImmune(wolfYoungerKill, nightDanceFloor, getActiveCardRoleId)
   ) {
     deaths.add(wolfYoungerKill);
   }

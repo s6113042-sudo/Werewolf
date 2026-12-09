@@ -222,6 +222,39 @@ expectTrue('夢魘唸詞提到恐懼', getNightNarration('nightmare').stages.act
 expectTrue('狼弟唸詞提到覺醒刀', getNightNarration('wolf_younger').stages.action.join('').includes('覺醒刀'));
 expectTrue('狼兄唸詞提到狼弟', getNightNarration('wolf_elder').stages.action.join('').includes('狼弟'));
 
+// ── PR30 追加（Leo 2026-12-10 第二輪三題） ──
+// 1. 「第二天」是 N+1：狼兄第一晚死 → 第二晚覺醒；白天放逐死的亦同，出局後的下一晚覺醒；覺醒夜已過就不再是覺醒夜（不是 N+2）
+const night1IdentityOnly = [
+  { nightNumber: 1, actions: [{ roleId: 'wolf_younger', members: [7] }], summary: [] },
+];
+expectEqual('N+1：狼兄第一晚死 → 第二晚就是覺醒夜',
+  isWolfYoungerSoloKnifeNight(night1IdentityOnly, roles, [6]), true);
+expectEqual('N+1：狼兄白天放逐出局 → 下一晚就是覺醒夜（死前無覺醒夜紀錄）',
+  isWolfYoungerSoloKnifeNight([], roles, [6]), true);
+expectEqual('N+1 不是 N+2：覺醒夜已過（空過）後，下一晚不再是覺醒夜、直接入隊',
+  [isWolfYoungerSoloKnifeNight(skippedAwakening, roles, [6]), isWolfYoungerJoinedWolf(skippedAwakening, roles, [6])],
+  [false, true]);
+
+// 2. 覺醒刀會被舞池守住（舞者本人在舞池時）；3. 靈狼解藥只能救普通狼刀，不能救覺醒刀
+const rolesWithDancer = { ...roles, dancer: [14], spirit_wolf: [15] };
+const danceAct = (floor) => ({ roleId: 'dancer', members: [14], dancerTargets: floor });
+const spiritSave = (target) => ({ roleId: 'spirit_wolf', members: [15], spiritWolfSaveTarget: target });
+const witchSave = (target) => ({ roleId: 'witch', members: [8], saveTarget: target });
+expectEqual('覺醒刀被舞池守住：舞者也在舞池、目標在舞池 → 不死',
+  deaths([youngerKill(9), danceAct([14, 9, 4])], rolesWithDancer), []);
+expectEqual('覺醒刀舞池：舞者不在舞池 → 刀照常殺人',
+  deaths([youngerKill(9), danceAct([4, 9, 5])], rolesWithDancer), [9]);
+expectEqual('覺醒刀舞池：目標不在舞池 → 刀照常殺人',
+  deaths([youngerKill(9), danceAct([14, 4, 5])], rolesWithDancer), [9]);
+expectEqual('靈狼解藥救普通狼刀：集體狼刀目標被靈狼解藥救 → 不死',
+  deaths([{ roleId: 'werewolf', members: [2], killTarget: 9 }, spiritSave(9)], rolesWithDancer), []);
+expectEqual('靈狼解藥救不了覺醒刀：目標仍死亡',
+  deaths([youngerKill(9), spiritSave(9)], rolesWithDancer), [9]);
+expectEqual('女巫解藥仍可救覺醒刀（靈狼解藥同時在場也不影響）',
+  deaths([youngerKill(9), witchSave(9), spiritSave(9)], rolesWithDancer), []);
+expectEqual('女巫解藥救普通狼刀（對照：集體狼刀）',
+  deaths([{ roleId: 'werewolf', members: [2], killTarget: 9 }, witchSave(9)], rolesWithDancer), []);
+
 // ── 匯總 ──
 let failed = 0;
 for (const t of tests) {

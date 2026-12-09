@@ -46,7 +46,7 @@ expectEqual('fortune_teller exists: village / god / order 10 / hasNightAction',
   ['占卜師', 'village', 'god', 10, true]);
 expectEqual('fortune_teller appears before anubis in ROLES',
   ROLES.indexOf(role) < ROLES.indexOf(anubis), true);
-expectEqual('47 roles total', ROLES.length, 47);
+expectEqual('50 roles total', ROLES.length, 50);
 expectEqual('all defaultOrder are integers', ROLES.every(r => Number.isInteger(r.defaultOrder)), true);
 
 // ── computeFortuneTellerLock ──

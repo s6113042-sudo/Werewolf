@@ -395,7 +395,7 @@ export default function NightScreen() {
     roleId === 'wolf_younger' &&
     isWolfYoungerSoloKnifeNight(nightHistory, roleMembersMap, deadPlayers);
   const previousNightmareTarget = getPreviousNightmareTarget(nightHistory, currentNight);
-  const currentNightmareTarget = getNightmareTarget(effectiveNightActions, currentMagicSwap);
+  const currentNightmareTarget = getNightmareTarget(effectiveNightActions);
   // 夢魘恐懼神職 → 該神職本晚技能失效（夢魘順序 -1，一定先於所有神職記錄）
   const sealedByNightmare =
     role?.category === 'god' &&
@@ -575,9 +575,16 @@ export default function NightScreen() {
   })();
 
   // 今晚狼人的刀人目標（給女巫用）
-  const rawWolfKillTarget =
-    effectiveNightActions.find(a => a.roleId === 'werewolf' || a.roleId === 'wolf_king')?.killTarget ??
+  const collectiveKillTarget =
+    effectiveNightActions.find(a => a.roleId === 'werewolf' || a.roleId === 'wolf_king')?.killTarget;
+  const tenguKillTarget =
     effectiveNightActions.find(a => a.roleId === 'tengu')?.tenguKillTargets?.[0];
+  // 夢魘恐懼到狼人 → 集體狼刀落空，女巫看不到集體刀口；天狗刀不受空刀影響，仍可見
+  const rawWolfKillTarget = isNightmareCancelingWolfKnife(
+    effectiveNightActions, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers,
+  )
+    ? tenguKillTarget
+    : (collectiveKillTarget ?? tenguKillTarget);
   const wolfKillTarget = isFortuneTellerLockTargetAllowed(effectiveNightActions, rawWolfKillTarget)
     ? rawWolfKillTarget
     : undefined;
@@ -592,7 +599,17 @@ export default function NightScreen() {
     (roleId === 'fire_wolf' && activeKey === 'firekill') ||
     (roleId === 'mech_wolf' && activeKey === 'mechkill') ||
     (roleId === 'big_gray_wolf' && activeKey === 'graykill') ||
+    (roleId === 'wolf_younger' && activeKey === 'youngerkill') ||
     (roleId === 'gargoyle' && activeKey === 'ambush');
+  // 狼刀步驟（集體刀、天狗、靈狼、火狼、機械狼、大灰狼、狼弟覺醒刀）：夢魘不能成為目標
+  const isWolfKnifeStep =
+    (roleId === 'werewolf' && activeKey === 'kill') ||
+    (roleId === 'tengu' && activeKey === 'kill') ||
+    (roleId === 'spirit_wolf' && activeKey === 'spiritkill') ||
+    (roleId === 'fire_wolf' && activeKey === 'firekill') ||
+    (roleId === 'mech_wolf' && activeKey === 'mechkill') ||
+    (roleId === 'big_gray_wolf' && activeKey === 'graykill') ||
+    (roleId === 'wolf_younger' && activeKey === 'youngerkill');
   const isBlockedByFortuneTellerLock = (num: number) =>
     isFortuneTellerKillRestrictedStep &&
     hasFortuneTellerLockConstraint &&
@@ -928,13 +945,11 @@ export default function NightScreen() {
         roleId === 'nightmare' && activeKey === 'fear' &&
         (activeMembers.includes(num) || num === previousNightmareTarget)
       ) return;
-      // 夢魘不能成為狼刀目標（狼刀回合排除）
+      // 夢魘不能成為任何狼刀目標（集體刀、天狗、靈狼、火狼、機械狼、大灰狼、狼弟覺醒刀）
       if (
-        roleId === 'werewolf' && activeKey === 'kill' &&
+        isWolfKnifeStep &&
         getEffectiveRoleForPlayer(num) === 'nightmare'
       ) return;
-      // 狼弟覺醒刀：不可連續兩晚同一人以外規則無，僅不可選自己
-      if (roleId === 'wolf_younger' && activeKey === 'youngerkill' && activeMembers.includes(num)) return;
       // 守衛不可連續守同一人
       if (roleId === 'guard' && activeKey === 'protect' && num === lastGuardProtect) return;
       // 假面：不能連續兩晚查驗同一人／給同一人面具（面具可給自己）
@@ -1131,6 +1146,9 @@ export default function NightScreen() {
         action.wolfYoungerKillTarget = wolfYoungerSoloKnife
           ? actionTargets['youngerkill']?.[0]
           : undefined;
+        // 標記覺醒夜：只有這晚的行動才算「狼弟已行動」（空過也算，覺醒刀作廢）；
+        // 狼兄在世時每晚的身分確認不標記，否則覺醒夜永遠不會出現
+        if (wolfYoungerSoloKnife) action.wolfYoungerAwakeningNight = true;
         break;
       case 'fortune_teller': {
         const target = fortuneTellerCanUse ? actionTargets['fortunelock']?.[0] : undefined;
@@ -1261,9 +1279,9 @@ export default function NightScreen() {
       roleId === 'nightmare' && activeKey === 'fear' &&
       (activeMembers.includes(num) || num === previousNightmareTarget)
     ) return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
-    // 夢魘不可成為狼刀目標
+    // 夢魘不可成為任何狼刀目標
     if (
-      roleId === 'werewolf' && activeKey === 'kill' &&
+      isWolfKnifeStep &&
       getEffectiveRoleForPlayer(num) === 'nightmare'
     ) return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
     // 守衛不可守上一晚同一人 → 灰暗禁止

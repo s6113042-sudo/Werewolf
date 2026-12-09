@@ -63,6 +63,9 @@ const ROLE_NAMES: Record<string, string> = {
   black_market: '黑市商人',
   fortune_teller: '占卜師',
   mask: '假面',
+  nightmare: '夢魘',
+  wolf_elder: '狼兄',
+  wolf_younger: '狼弟',
 };
 
 export function nightRoleName(roleId: string): string {
@@ -109,6 +112,10 @@ export function getNightSkipConfirm(input: NightSkipInput): SkipConfirm | null {
       return input.sharpshooterDeclared ? null : confirm('神射手本晚沒有宣告發動技能，確定要空過嗎？');
     case 'thief':
       return input.thiefChosen ? null : confirm('盜賊沒有選擇角色牌，確定要跳過嗎？');
+    case 'nightmare':
+      return hasTarget('fear') ? null : confirm('夢魘本晚沒有恐懼任何人，確定是否空過？');
+    case 'wolf_younger':
+      return hasTarget('youngerkill') ? null : confirm('狼弟本晚沒有使用覺醒刀，確定是否空過？');
     case 'mummy':
       return input.mummySelected ? null : confirm('木乃伊沒有選擇要封印的神職，確定要空過嗎？');
     default:

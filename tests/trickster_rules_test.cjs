@@ -54,13 +54,15 @@ for (const r of [...nightRoles].sort((a, b) => a.defaultOrder - b.defaultOrder))
   const g = groups.find(x => x.order === r.defaultOrder);
   if (g) g.ids.push(r.id); else groups.push({ order: r.defaultOrder, ids: [r.id] });
 }
-expectEqual('order groups are consecutive integers starting at 0',
-  groups.map(g => g.order), groups.map((_, i) => i));
+// 夢魘必須在盜賊（0）之前行動，0 之前沒有可用整數，因此保留 -1；
+// 順序組改為從 -1 起連續，狼兄與狼人同 17、狼弟與機械狼同 18。
+expectEqual('order groups are consecutive integers starting at -1 (nightmare first)',
+  groups.map(g => g.order), groups.map((_, i) => i - 1));
 expectEqual('relative order kept (old ties kept)',
   groups.map(g => g.ids.slice().sort().join('+')),
-  ['thief', 'cupid', 'dancer+golden_baby+mummy', 'magician', 'trickster', 'dreamwalker+shaman', 'guard', 'blood_moon',
+  ['nightmare', 'thief', 'cupid', 'dancer+golden_baby+mummy', 'magician', 'trickster', 'dreamwalker+shaman', 'guard', 'blood_moon',
    'crow', 'shapeshifter', 'anubis+fortune_teller', 'white_wolf', 'tengu', 'gargoyle', 'frankenstein', 'fire_wolf+spirit_wolf',
-   'hidden_wolf+mask', 'werewolf', 'mech_wolf', 'big_gray_wolf', 'witch', 'wild_child', 'gravedigger', 'bear_tamer',
+   'hidden_wolf+mask', 'werewolf+wolf_elder', 'mech_wolf+wolf_younger', 'big_gray_wolf', 'witch', 'wild_child', 'gravedigger', 'bear_tamer',
    'medium+seer', 'slave_trader', 'witch_hunter', 'monk', 'blind_swordsman', 'explorer', 'sharpshooter',
    'wolf_king', 'black_market+hunter']);
 

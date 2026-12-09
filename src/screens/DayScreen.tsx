@@ -18,6 +18,10 @@ import {
   resolveDreamwalkerCarryDeaths,
   resolveAutomaticDeathRounds,
   getDeathSkillTriggers,
+  getEvilKnightPlayers,
+  isWolfBeautyKilledByKnightDuel,
+  shouldIgnoreWolfBeautyMartyrEdgeWin,
+  hasWolfBeautyMartyrGoodDeath,
   isDreamwalkerDeathForPlayer,
   getActiveRoleAtPhaseStart,
   canRoleSelfDestruct,
@@ -114,6 +118,13 @@ export default function DayScreen() {
   const bearTamerResult = nightActions.find(a => a.roleId === 'bear_tamer')?.bearTamerResult;
 
   const currentMagicSwap = getMagicSwap(nightActions);
+  const evilKnightPlayersTonight = getEvilKnightPlayers(
+    gameMode,
+    roleMembersMap,
+    playerCardMap,
+    upperDeadPlayers,
+    deadPlayers,
+  );
 
   // 烏鴉環繞：次日不可被投票
   const crowSurroundTarget = applyMagicSwapTarget(
@@ -571,6 +582,8 @@ export default function DayScreen() {
         prevDreamwalkerTarget,
         gameMode,
         fireWolfBurnRecords,
+        evilKnightPlayersTonight,
+        ruleOptions.evilKnightNightGunLethal,
       );
   const resolvedBmHunterTarget = resolveBloodMoonSkillTarget(bmHunterTarget);
   const resolvedBmWolfKingTarget = resolveBloodMoonSkillTarget(bmWolfKingTarget);
@@ -596,7 +609,10 @@ export default function DayScreen() {
     blackMarketGunHolder,
   ).find(trigger =>
     !handledDayDeathSkills.includes(trigger.player) &&
-    !(trigger.roleId === 'wolf_king' && speechDeaths.includes(trigger.player))
+    !(
+      (trigger.roleId === 'wolf_king' || trigger.roleId === 'black_wolf_king') &&
+      speechDeaths.includes(trigger.player)
+    )
   );
 
   const directDayDeaths = [...new Set([
@@ -819,6 +835,35 @@ export default function DayScreen() {
     ...delayedNightDeathRounds,
     ...bloodMoonSkillDeathRounds,
   ];
+  const MECH_GUN_TITLE = '🤖 機械狼（獵人）發動技能';
+  const MECH_GUN_CAUSE = '機械狼（獵人）發動技能';
+  const LUCKY_GUN_TITLE = '🔫 幸運兒（獵槍）開槍';
+  const LUCKY_GUN_CAUSE = '幸運兒（獵槍）開槍';
+
+  const bloodMoonDeathSkillTriggers = delayedDeathAnnouncementRequired
+    ? getDeathSkillTriggers(
+        completeDelayedNightDeathRounds,
+        'night',
+        nightActions,
+        roleMembersMap,
+        playerCardMap,
+        upperDeadPlayers,
+        gameMode,
+        fireWolfBurnRecords,
+        prevDreamwalkerTarget,
+        ruleOptions.dreamwalkerDeathSealsSkills,
+        isBloodMoonSealedNight,
+        blackMarketGunHolder,
+      )
+    : [];
+  const bmHunterPlayer = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'hunter')?.player;
+  const bmHunterViaBlackMarket = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'hunter')?.viaBlackMarket === true;
+  // 血月延後開槍：狼王與黑狼王都用同一組 UI（bmWolfKing*），黑狼王也要找得到，否則開槍會遺失。
+  const bmWolfKingTrigger = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'wolf_king' || trigger.roleId === 'black_wolf_king');
+  const bmWolfKingPlayer = bmWolfKingTrigger?.player;
+  const bmWolfKingRoleId = bmWolfKingTrigger?.roleId;
+  const bmWolfKingViaMech = bmWolfKingTrigger?.viaMechWolf === true;
+
   // 血月延後公布：機械狼學獵人的槍，死因須顯示「機械狼（獵人）發動技能」而非「狼王帶走」
   const delayedWolfKingViaMech = delayedDeathAnnouncementRequired && getDeathSkillTriggers(
     completeDelayedNightDeathRounds,
@@ -859,7 +904,7 @@ export default function DayScreen() {
   );
   const bmWolfKingDeathCauses = buildDeathCauseMap(
     bmWolfKingDeathRounds,
-    Object.fromEntries((bmWolfKingDeathRounds[0] ?? []).map(player => [player, delayedWolfKingViaMech ? '機械狼（獵人）發動技能' : '狼王帶走'])),
+    Object.fromEntries((bmWolfKingDeathRounds[0] ?? []).map(player => [player, delayedWolfKingViaMech ? '機械狼（獵人）發動技能' : bmWolfKingRoleId === 'black_wolf_king' ? '黑狼王開槍' : '狼王帶走'])),
     nightActions,
     roleMembersMap,
     playerCardMap,
@@ -935,7 +980,11 @@ export default function DayScreen() {
     return active !== undefined && wolfTeamIds.has(active);
   };
 
-  const appendDayDeathRounds = (initialDeaths: number[], cause: string) => {
+  const appendDayDeathRounds = (
+    initialDeaths: number[],
+    cause: string,
+    opts?: { ignoreWolfBeautyMartyr?: boolean },
+  ) => {
     setDayDeathRounds(previous => {
       const existingDeaths = previous.flat();
       const addedRounds = resolveAutomaticDeathRounds(
@@ -951,6 +1000,7 @@ export default function DayScreen() {
         gameMode,
         existingDeaths,
         fireWolfBurnRecords,
+        opts,
       );
       if (addedRounds.length > 0) {
         const firstRoundCauses = Object.fromEntries(
@@ -1082,26 +1132,6 @@ export default function DayScreen() {
   }, [step, canUseSequencePrince, exiledPlayer, resolvedExiledPlayer]);
 
   // 血月延後死亡仍屬夜晚死亡，沿用夜晚的毒殺、木乃伊封印等技能判定。
-  const bloodMoonDeathSkillTriggers = delayedDeathAnnouncementRequired
-    ? getDeathSkillTriggers(
-        completeDelayedNightDeathRounds,
-        'night',
-        nightActions,
-        roleMembersMap,
-        playerCardMap,
-        upperDeadPlayers,
-        gameMode,
-        fireWolfBurnRecords,
-        prevDreamwalkerTarget,
-        ruleOptions.dreamwalkerDeathSealsSkills,
-        isBloodMoonSealedNight,
-        blackMarketGunHolder,
-      )
-    : [];
-  const bmHunterPlayer = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'hunter')?.player;
-  const bmHunterViaBlackMarket = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'hunter')?.viaBlackMarket === true;
-  const bmWolfKingPlayer = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'wolf_king')?.player;
-  const bmWolfKingViaMech = bloodMoonDeathSkillTriggers.find(trigger => trigger.roleId === 'wolf_king')?.viaMechWolf === true;
   const blockedBloodMoonHunters = completeDelayedNightDeaths
     .filter(player => getActiveRoleAtPhaseStart(
       player,
@@ -1195,6 +1225,26 @@ export default function DayScreen() {
       resolutionPhase: 'day',
       idiotFlippedPlayers: previewIdiotFlipped,
       idiotFlippedCountsAsGod: ruleOptions.idiotFlippedCountsAsGod,
+      // 白天預覽也要套用「最後一狼出局殉情不算狼勝」的開關，否則預覽會誤判狼勝。
+      ignoreMartyrEdgeWin: shouldIgnoreWolfBeautyMartyrEdgeWin(
+        ruleOptions.wolfBeautyLastWolfMartyrEdgeWin,
+        allResolvedDeathCauses,
+        gameMode,
+        roleMembersMap,
+        playerCardMap,
+        upperDeadPlayers,
+        fireWolfBurnRecords,
+      ),
+      martyrEdgeWin:
+        ruleOptions.wolfBeautyLastWolfMartyrEdgeWin &&
+        hasWolfBeautyMartyrGoodDeath(
+          allResolvedDeathCauses,
+          gameMode,
+          roleMembersMap,
+          playerCardMap,
+          upperDeadPlayers,
+          fireWolfBurnRecords,
+        ),
     });
   };
   // 定序王子技能尚未決定時不做白天勝負預覽（遊戲還沒結束）。
@@ -1301,16 +1351,34 @@ export default function DayScreen() {
   };
 
   // 機械狼學到獵人而發動的槍：流程沿用狼王帶人，但畫面顯示「機械狼（獵人）」
-  const MECH_GUN_TITLE = '🤖 機械狼（獵人）發動技能';
-  const MECH_GUN_CAUSE = '機械狼（獵人）發動技能';
-  const LUCKY_GUN_TITLE = '🔫 幸運兒（獵槍）開槍';
-  const LUCKY_GUN_CAUSE = '幸運兒（獵槍）開槍';
+  type DeathTriggerLike = { roleId: string; viaMechWolf?: boolean; viaBlackMarket?: boolean };
+  const deathSkillTitle = (trigger: DeathTriggerLike): string => {
+    if (trigger.viaBlackMarket) return LUCKY_GUN_TITLE;
+    if (trigger.viaMechWolf) return MECH_GUN_TITLE;
+    if (trigger.roleId === 'hunter') return '🏹 獵人開槍';
+    if (trigger.roleId === 'black_wolf_king') return '🖤 黑狼王開槍';
+    return '👑 狼王帶人';
+  };
+  const deathSkillCause = (trigger: DeathTriggerLike): string => {
+    if (trigger.viaBlackMarket) return LUCKY_GUN_CAUSE;
+    if (trigger.viaMechWolf) return MECH_GUN_CAUSE;
+    if (trigger.roleId === 'hunter') return '獵人開槍';
+    if (trigger.roleId === 'black_wolf_king') return '黑狼王開槍';
+    return '狼王帶走';
+  };
+  // 死亡技能的動作詞：獵人／黑狼王是「開槍」，只有狼王是「帶人」。
+  const deathSkillAction = (roleId: string | undefined): '開槍' | '帶人' =>
+    roleId === 'hunter' || roleId === 'black_wolf_king' ? '開槍' : '帶人';
   const isLuckyGunExile = (): boolean =>
     typeof resolvedExiledPlayer === 'number' && blackMarketGunHolder === resolvedExiledPlayer;
   const isMechGunExile = (): boolean =>
     typeof resolvedExiledPlayer === 'number' &&
     getActiveDayRole(resolvedExiledPlayer) === 'mech_wolf' &&
     getMechWolfSkillForRole(getMechWolfState(nightHistory, currentNight).activeRole) === 'gun';
+  // 被放逐者是黑狼王時，放逐文案用「開槍」而非狼王的「帶人」。
+  const isBlackWolfKingExile = (): boolean =>
+    typeof resolvedExiledPlayer === 'number' &&
+    getActiveDayRole(resolvedExiledPlayer) === 'black_wolf_king';
 
   const selfDestructEndsDay = (n: number): boolean => {
     const role = getActiveDayRole(n);
@@ -1695,12 +1763,14 @@ export default function DayScreen() {
             prevDreamwalkerTarget,
             gameMode,
             fireWolfBurnRecords,
+            evilKnightPlayersTonight,
+            ruleOptions.evilKnightNightGunLethal,
           );
       return (
         <View style={styles.skillScreen}>
           <View style={styles.skillHeader}>
             <Text style={styles.skillTitle}>
-              {pendingNightDeathSkill.viaBlackMarket ? LUCKY_GUN_TITLE : isHunter ? '🏹 獵人開槍' : pendingNightDeathSkill.viaMechWolf ? MECH_GUN_TITLE : '👑 狼王帶人'}
+              {deathSkillTitle(pendingNightDeathSkill)}
             </Text>
             <Text style={styles.skillActor}>{pendingNightDeathSkill.player}號</Text>
           </View>
@@ -1712,6 +1782,8 @@ export default function DayScreen() {
               ? '選擇獵人開槍目標，再按下方按鈕完成'
               : pendingNightDeathSkill.viaMechWolf
               ? '選擇機械狼（獵人）要帶走的玩家，再按下方按鈕完成'
+              : pendingNightDeathSkill.roleId === 'black_wolf_king'
+              ? '選擇黑狼王開槍目標，再按下方按鈕完成'
               : '選擇狼王帶走的玩家，再按下方按鈕完成'}
           </Text>
           {renderDeathRoundNotices(nightDeathRounds, 'pending-night-round', nightDeathCauses)}
@@ -1926,7 +1998,7 @@ export default function DayScreen() {
           </View>
         )}
         <View style={styles.skillHeader}>
-          <Text style={styles.skillTitle}>{pendingDayDeathSkill.viaBlackMarket ? LUCKY_GUN_TITLE : isHunter ? '🏹 獵人開槍' : pendingDayDeathSkill.viaMechWolf ? MECH_GUN_TITLE : '👑 狼王帶人'}</Text>
+          <Text style={styles.skillTitle}>{deathSkillTitle(pendingDayDeathSkill)}</Text>
           <Text style={styles.skillActor}>{pendingDayDeathSkill.player}號</Text>
         </View>
         <Text style={styles.hint}>本次死亡屬於白天，選擇目標後繼續結算連鎖</Text>
@@ -2696,7 +2768,7 @@ export default function DayScreen() {
       const modes: ExileAbility[] = [];
       const role = getActiveDayRole(resolvedExiledPlayer);
       if (role === 'hunter') modes.push('hunter');
-      if (role === 'wolf_king') modes.push('wolfking');
+      if (role === 'wolf_king' || role === 'black_wolf_king') modes.push('wolfking');
       // 機械狼學到獵人（已生效）：被放逐時比照狼王帶人
       if (
         role === 'mech_wolf' &&
@@ -2790,10 +2862,10 @@ export default function DayScreen() {
     const renderBloodMoonWolfKingSkill = () => (
       <>
         <View style={styles.skillHeader}>
-          <Text style={styles.skillTitle}>{bmWolfKingViaMech ? MECH_GUN_TITLE : '👑 狼王帶人'}</Text>
-          <Text style={styles.skillActor}>{bmWolfKingPlayer}號{bmWolfKingViaMech ? '機械狼（獵人）' : '狼王'}</Text>
+          <Text style={styles.skillTitle}>{bmWolfKingViaMech ? MECH_GUN_TITLE : bmWolfKingRoleId === 'black_wolf_king' ? '🖤 黑狼王開槍' : '👑 狼王帶人'}</Text>
+          <Text style={styles.skillActor}>{bmWolfKingPlayer}號{bmWolfKingViaMech ? '機械狼（獵人）' : bmWolfKingRoleId === 'black_wolf_king' ? '黑狼王' : '狼王'}</Text>
         </View>
-        <Text style={styles.hint}>選擇目標；不選目標即放棄帶人</Text>
+        <Text style={styles.hint}>選擇目標；不選目標即放棄{deathSkillAction(bmWolfKingRoleId)}</Text>
         {renderGrid(
           playerNums,
           n => canSelectBloodMoonTarget(n)
@@ -2982,7 +3054,7 @@ export default function DayScreen() {
         <View style={styles.skillScreen}>
           <View style={styles.skillHeader}>
             <Text style={styles.skillTitle}>
-              {exileAbility === 'hunter' ? (isLuckyGunExile() ? '🔫 放逐後幸運兒（獵槍）開槍' : '🏹 放逐後獵人開槍') : isMechGunExile() ? '🤖 放逐後機械狼（獵人）發動技能' : '👑 放逐後狼王帶人'}
+              {exileAbility === 'hunter' ? (isLuckyGunExile() ? '🔫 放逐後幸運兒（獵槍）開槍' : '🏹 放逐後獵人開槍') : isMechGunExile() ? '🤖 放逐後機械狼（獵人）發動技能' : isBlackWolfKingExile() ? '🖤 放逐後黑狼王開槍' : '👑 放逐後狼王帶人'}
             </Text>
             <TouchableOpacity
               style={styles.skillCancelBtn}
@@ -3042,12 +3114,12 @@ export default function DayScreen() {
               {bmWolfKingPlayer !== undefined && bmWolfKingResolved && (
                 <View style={[styles.banner, { borderColor: Colors.warning, marginTop: 8 }]}>
                   <Text style={[styles.bannerText, { color: Colors.warning }]}>
-                    {bmWolfKingViaMech ? '🤖 機械狼（獵人）' : '👑 狼王'}（{bmWolfKingPlayer} 號）{
+                    {bmWolfKingViaMech ? '🤖 機械狼（獵人）' : bmWolfKingRoleId === 'black_wolf_king' ? '🖤 黑狼王' : '👑 狼王'}（{bmWolfKingPlayer} 號）{
                       bmWolfKingTarget === null
-                        ? '放棄帶人'
+                        ? `放棄${deathSkillAction(bmWolfKingRoleId)}`
                         : resolvedBmWolfKingTarget === undefined
                         ? '目標受到夜晚保護，未造成死亡'
-                        : `帶走 ${resolvedBmWolfKingTarget} 號`
+                        : `${deathSkillAction(bmWolfKingRoleId)} ${resolvedBmWolfKingTarget} 號`
                     }
                   </Text>
                 </View>
@@ -3071,7 +3143,7 @@ export default function DayScreen() {
                   onPress={() => { setExileAbility(p => p === mode ? 'none' : mode); setExileAbilityTarget(null); }}
                 >
                   <Text style={[styles.abilityBtnText, exileAbility === mode && { color: Colors.warning }]}>
-                    {mode === 'hunter' ? '🏹 獵人開槍' : mode === 'wolfking' ? (isMechGunExile() ? MECH_GUN_TITLE : '👑 狼王帶人') : '😶 白痴翻牌'}
+                    {mode === 'hunter' ? '🏹 獵人開槍' : mode === 'wolfking' ? (isMechGunExile() ? MECH_GUN_TITLE : isBlackWolfKingExile() ? '🖤 黑狼王開槍' : '👑 狼王帶人') : '😶 白痴翻牌'}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -3093,7 +3165,7 @@ export default function DayScreen() {
                 ? `😶  ${resolvedExiledPlayer} 號翻牌存活（不失去投票權）`
                 : isMechGunExile()
                 ? (exileAbilityTarget === null ? '🤖 機械狼（獵人）放棄發動技能' : `🤖 機械狼（獵人）帶走 ${exileAbilityTarget} 號`)
-                : exileAbilityTarget === null ? '👑 狼王放棄帶人' : `👑 狼王帶走 ${exileAbilityTarget} 號`}
+                : exileAbilityTarget === null ? (isBlackWolfKingExile() ? '🖤 黑狼王放棄開槍' : '👑 狼王放棄帶人') : (isBlackWolfKingExile() ? `🖤 黑狼王開槍 ${exileAbilityTarget} 號` : `👑 狼王帶走 ${exileAbilityTarget} 號`)}
             </Text>
           </View>
         )}
@@ -3178,6 +3250,13 @@ export default function DayScreen() {
   const finishDay = () => {
     const isIdiotFlip = exileAbilityResolved && exileAbility === 'idiot';
     const exileKills: number[] = [];
+    // 放逐開槍／帶人的死因：之前只把目標推進 dayKills、沒寫死因，結算會變「技能造成死亡」。
+    const exileGunCause: string | undefined =
+      exileAbilityTarget !== null && (exileAbility === 'hunter' || exileAbility === 'wolfking')
+        ? exileAbility === 'hunter'
+          ? (isLuckyGunExile() ? LUCKY_GUN_CAUSE : '獵人開槍')
+          : (isMechGunExile() ? MECH_GUN_CAUSE : isBlackWolfKingExile() ? '黑狼王開槍' : '狼王帶走')
+        : undefined;
     if ((exileAbilityResolved || exileAbility === 'hunter' || exileAbility === 'wolfking') &&
         exileAbilityTarget !== null &&
         (exileAbility === 'hunter' || exileAbility === 'wolfking')) {
@@ -3201,7 +3280,9 @@ export default function DayScreen() {
       isIdiotFlip,
       nightChainDeaths: delayedDeathAnnouncementRequired ? completeDelayedNightDeaths : nightChainDeaths,
       dayKills: [...dayChainDeaths, ...exileKills, ...knightDuelKills],
-      deathCauses: allResolvedDeathCauses,
+      deathCauses: exileGunCause !== undefined && exileAbilityTarget !== null
+        ? { ...allResolvedDeathCauses, [exileAbilityTarget]: exileGunCause }
+        : allResolvedDeathCauses,
     });
     navigation.navigate('Night');
   };
@@ -3262,10 +3343,7 @@ export default function DayScreen() {
 
     if (pendingDayDeathSkill) {
       if (dayDeathSkillTarget !== null) {
-        appendDayDeathRounds(
-          [dayDeathSkillTarget],
-          pendingDayDeathSkill.viaBlackMarket ? LUCKY_GUN_CAUSE : pendingDayDeathSkill.roleId === 'hunter' ? '獵人開槍' : pendingDayDeathSkill.viaMechWolf ? MECH_GUN_CAUSE : '狼王帶走',
-        );
+        appendDayDeathRounds([dayDeathSkillTarget], deathSkillCause(pendingDayDeathSkill));
       }
       if (pendingDayDeathSkill.player === resolvedExiledPlayer) {
         setExileAbility(pendingDayDeathSkill.roleId === 'hunter' ? 'hunter' : 'wolfking');
@@ -3317,6 +3395,8 @@ export default function DayScreen() {
               prevDreamwalkerTarget,
               gameMode,
               fireWolfBurnRecords,
+              evilKnightPlayersTonight,
+              ruleOptions.evilKnightNightGunLethal,
             );
         if (nightDeathSkillTarget !== null && resolvedTarget === undefined) {
           setNightDeathSkillBlocked(nightDeathSkillTarget);
@@ -3338,7 +3418,7 @@ export default function DayScreen() {
           );
           if (addedRounds.length > 0) {
             setNightDeathRounds(previous => [...previous, ...addedRounds]);
-            const directCause = pendingNightDeathSkill.viaBlackMarket ? LUCKY_GUN_CAUSE : pendingNightDeathSkill.roleId === 'hunter' ? '獵人開槍' : pendingNightDeathSkill.viaMechWolf ? MECH_GUN_CAUSE : '狼王帶走';
+            const directCause = deathSkillCause(pendingNightDeathSkill);
             const addedCauses = buildDeathCauseMap(
               addedRounds,
               Object.fromEntries(addedRounds[0].map(player => [player, directCause])),
@@ -3387,7 +3467,8 @@ export default function DayScreen() {
         setKnightDuelResolved(true);
         setKnightUsed(true);
         setKnightDuelActive(false);
-        appendDayDeathRounds(kills, targetIsWolf ? '騎士決鬥' : '騎士決鬥失敗');
+        // 明文：被騎士決鬥出局時，狼美人的魅惑不生效
+        appendDayDeathRounds(kills, targetIsWolf ? '騎士決鬥' : '騎士決鬥失敗', { ignoreWolfBeautyMartyr: true });
         setSpeechDeathNotice(targetIsWolf ? 'knight_wolf' : 'knight_good');
         return;
       }
@@ -3511,13 +3592,13 @@ export default function DayScreen() {
     if (exileAbilityResolved || exileAbility !== 'none') return false;
     if (dayChainDeaths.includes(resolvedExiledPlayer)) return false;
     const role = getActiveDayRole(resolvedExiledPlayer);
-    return role === 'hunter' || role === 'wolf_king' ||
+    return role === 'hunter' || role === 'wolf_king' || role === 'black_wolf_king' ||
       (role === 'mech_wolf' &&
         getMechWolfSkillForRole(getMechWolfState(nightHistory, currentNight).activeRole) === 'gun');
   })();
   const getExileSkillSkipConfirm = (): SkipConfirm => {
     const role = typeof resolvedExiledPlayer === 'number' ? getActiveDayRole(resolvedExiledPlayer) : undefined;
-    const action = role === 'hunter' ? '開槍' : '帶人';
+    const action = deathSkillAction(role);
     return getDayDeathSkillSkipConfirm(action, `${resolvedExiledPlayer}號`);
   };
 
@@ -3525,12 +3606,12 @@ export default function DayScreen() {
     if (displayedWinResult) return null;
     if (pendingDayDeathSkill) {
       if (dayDeathSkillTarget !== null) return null;
-      const action = pendingDayDeathSkill.roleId === 'hunter' ? '開槍' : '帶人';
+      const action = deathSkillAction(pendingDayDeathSkill.roleId);
       return getDayDeathSkillSkipConfirm(action, `${pendingDayDeathSkill.player}號`);
     }
     if (step === 1 && pendingNightDeathSkill) {
       if (nightDeathSkillTarget !== null) return null;
-      const action = pendingNightDeathSkill.roleId === 'hunter' ? '開槍' : '帶人';
+      const action = deathSkillAction(pendingNightDeathSkill.roleId);
       return getDayDeathSkillSkipConfirm(action, `${pendingNightDeathSkill.player}號`);
     }
     if (step === 4) {
@@ -3541,7 +3622,7 @@ export default function DayScreen() {
           return bmHunterTarget === null ? getDayDeathSkillSkipConfirm('開槍', `${bmHunterPlayer}號獵人`) : null;
         }
         if (bmWolfKingPlayer !== undefined && !bmWolfKingResolved) {
-          return bmWolfKingTarget === null ? getDayDeathSkillSkipConfirm('帶人', `${bmWolfKingPlayer}號狼王`) : null;
+          return bmWolfKingTarget === null ? getDayDeathSkillSkipConfirm(deathSkillAction(bmWolfKingRoleId), `${bmWolfKingPlayer}號${bmWolfKingRoleId === 'black_wolf_king' ? '黑狼王' : '狼王'}`) : null;
         }
         return null;
       }
@@ -3550,7 +3631,7 @@ export default function DayScreen() {
         return bmHunterTarget === null ? getDayDeathSkillSkipConfirm('開槍', `${bmHunterPlayer}號獵人`) : null;
       }
       if (delayedDeathAnnouncementRequired && bmWolfKingPlayer !== undefined && !bmWolfKingResolved) {
-        return bmWolfKingTarget === null ? getDayDeathSkillSkipConfirm('帶人', `${bmWolfKingPlayer}號狼王`) : null;
+        return bmWolfKingTarget === null ? getDayDeathSkillSkipConfirm(deathSkillAction(bmWolfKingRoleId), `${bmWolfKingPlayer}號${bmWolfKingRoleId === 'black_wolf_king' ? '黑狼王' : '狼王'}`) : null;
       }
       if (exiledOptionalSkillSkipped) return getExileSkillSkipConfirm();
     }
@@ -3578,7 +3659,7 @@ export default function DayScreen() {
     if (canUseSequencePrince) return '請先決定定序王子是否翻牌';
     if (displayedWinResult) return '遊戲已結束';
     if (pendingDayDeathSkill) {
-      const action = pendingDayDeathSkill.roleId === 'hunter' ? '開槍' : '帶人';
+      const action = deathSkillAction(pendingDayDeathSkill.roleId);
       return dayDeathSkillTarget === null
         ? `放棄${action}並繼續`
         : `確認${action} ${dayDeathSkillTarget}號並公布連鎖死訊`;
@@ -3598,7 +3679,7 @@ export default function DayScreen() {
       return isActiveWolf(knightTarget) ? '⚔️ 騎士擊殺狼人 — 進入夜晚' : '⚔️ 確認決鬥 — 遊戲繼續';
     if (step === 2 && knightDuelResolved && knightEndsDay) return '⚔️ 騎士擊殺狼人 — 進入夜晚';
     if (step === 1 && pendingNightDeathSkill) {
-      const action = pendingNightDeathSkill.roleId === 'hunter' ? '開槍' : '帶人';
+      const action = deathSkillAction(pendingNightDeathSkill.roleId);
       if (nightDeathSkillTarget === null) return `放棄${action}並繼續`;
       const resolvedTarget = resolveTimedDeathSkillTarget(
         nightDeathSkillTarget,
@@ -3610,6 +3691,8 @@ export default function DayScreen() {
         prevDreamwalkerTarget,
         gameMode,
         fireWolfBurnRecords,
+        evilKnightPlayersTonight,
+        ruleOptions.evilKnightNightGunLethal,
       );
       return resolvedTarget === undefined
         ? `確認目標受保護並繼續`
@@ -3631,10 +3714,10 @@ export default function DayScreen() {
       }
       if (bmWolfKingPlayer !== undefined && !bmWolfKingResolved) {
         return bmWolfKingTarget === null
-          ? '放棄帶人並繼續'
+          ? `放棄${deathSkillAction(bmWolfKingRoleId)}並繼續`
           : resolvedBmWolfKingTarget === undefined
           ? '確認目標受保護並繼續'
-          : `確認帶走 ${resolvedBmWolfKingTarget} 號並繼續`;
+          : `確認${deathSkillAction(bmWolfKingRoleId)} ${resolvedBmWolfKingTarget} 號並繼續`;
       }
       return delayedNightDeathRounds.length === 0
         ? '確認平安夜，繼續'
@@ -3667,8 +3750,8 @@ export default function DayScreen() {
     }
     if (step === 4 && !exileAbilityResolved && exileAbility === 'wolfking') {
       return exileAbilityTarget === null
-        ? '請選擇帶走目標'
-        : `確認帶走 ${exileAbilityTarget} 號並結束白天`;
+        ? (isBlackWolfKingExile() ? '請選擇開槍目標' : '請選擇帶走目標')
+        : `確認${deathSkillAction(isBlackWolfKingExile() ? 'black_wolf_king' : 'wolf_king')} ${exileAbilityTarget} 號並結束白天`;
     }
     if (step === 3) return exiledPlayer === undefined ? '確認流票' : '確認放逐';
     if (step === 4) return '☀️  結束白天，進入下一晚';

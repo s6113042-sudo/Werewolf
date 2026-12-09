@@ -29,6 +29,12 @@ import {
   getMaskPreviousTargets,
   getDanceFloor,
   canBigGrayWolfPierce,
+  getEvilKnightPlayers,
+  isEvilKnightReflectConsumed,
+  getLastWolfBeautyCharmTarget,
+  getNightDeathCauseMap,
+  shouldIgnoreWolfBeautyMartyrEdgeWin,
+  hasWolfBeautyMartyrGoodDeath,
   computeFortuneTellerLock,
   getFortuneTellerLockedPlayers,
   isFortuneTellerUsed,
@@ -67,6 +73,9 @@ const ROLE_CONFIG: Record<string, { memberHint: string; actions: ActionDef[] }> 
   werewolf:    { memberHint: '點選本局所有狼人',    actions: [{ key: 'kill',         label: '🔪 刀人',            maxTargets: 1, color: Colors.primary }] },
   shapeshifter:{ memberHint: '點選變形怪是誰（與狼人同時睜眼）', actions: [] },
   wolf_king:   { memberHint: '點選狼王是誰',        actions: [] },
+  evil_knight: { memberHint: '點選惡靈騎士是誰',    actions: [] },
+  wolf_beauty: { memberHint: '點選狼美人是誰',      actions: [{ key: 'charm',        label: '💋 魅惑（1人）',      maxTargets: 1, color: '#e91e63' }] },
+  black_wolf_king: { memberHint: '點選黑狼王是誰',  actions: [] },
   tengu:       { memberHint: '點選天狗是誰',        actions: [{ key: 'kill',         label: '⚡ 擊殺（1人）',      maxTargets: 1, color: Colors.wolf }] },
   gargoyle:    { memberHint: '點選石像鬼是誰',      actions: [{ key: 'ambush',       label: '🗿 偷襲神職',         maxTargets: 1, color: '#795548' }] },
   anubis:      { memberHint: '點選阿努比斯是誰',    actions: [{ key: 'scale',        label: '⚖️ 天秤（選2人）',   maxTargets: 2, color: '#ff9800' }] },
@@ -428,6 +437,77 @@ export default function NightScreen() {
   const dancerSkillUnavailable =
     roleId === 'dancer' && canUseRoleSkill && !dancerNight1Blocked && dancerEligiblePlayers.length < 3;
 
+  // ── 狼美人：不可魅惑自己、不可連續兩晚魅惑同一人 ──
+  const lastWolfBeautyCharmTarget = roleId === 'wolf_beauty'
+    ? getLastWolfBeautyCharmTarget(nightHistory, currentNight)
+    : undefined;
+  const isWolfBeautyCharmDisabled = (num: number): boolean =>
+    roleId === 'wolf_beauty' &&
+    activeKey === 'charm' &&
+    (activeMembers.includes(num) || num === lastWolfBeautyCharmTarget);
+
+  // ── 惡靈騎士 ──
+  const evilKnightPlayersTonight = getEvilKnightPlayers(
+    gameMode,
+    roleMembersMap,
+    playerCardMap,
+    upperDeadPlayers,
+    deadPlayers,
+  );
+  // 本晚是否已記錄過反傷（夜晚順序較早者先記錄 → 天然實作「只反傷較早的一人」）
+  const evilKnightReflectRecordedThisNight = effectiveNightActions.some(
+    a => a.evilKnightReflected === true && a.evilKnightReflectTarget !== undefined,
+  );
+  // 守衛守護惡靈騎士不會壓住反傷（Leo 2026-12-10 確認：守衛是神職，對惡靈騎士
+  // 用技能會被反傷；機械狼學守衛是狼隊，不會反傷也不壓制）。
+  // 反傷只要被標記發動就算消耗，即使觸發者被攝夢／科學怪人擋下也一樣。
+  const evilKnightReflectConsumed = isEvilKnightReflectConsumed(
+    nightHistory,
+    currentNight,
+    {
+      gameMode,
+      roleMembersMap,
+      playerCardMap,
+      upperDeadPlayers,
+      deadPlayers,
+      fireWolfBurnRecords,
+      gargoyleMode: ruleOptions.gargoyleMode,
+      evilKnightReflectUnlimited: ruleOptions.evilKnightReflectUnlimited,
+    },
+    cupidLovers,
+  );
+  const evilKnightReflectAvailable =
+    !evilKnightReflectRecordedThisNight &&
+    (ruleOptions.evilKnightReflectUnlimited || !evilKnightReflectConsumed);
+
+  /**
+   * 標記反傷。
+   * rawTarget＝技能指向的原始位置（Leo 決定：判定身分時【不】套用魔術師交換）；
+   * actor＝技能使用者位置。存入的 evilKnightReflectTarget 後續結算不可再套 magicSwap。
+   */
+  const markEvilKnightReflect = (
+    action: NightAction,
+    rawTarget: number | undefined,
+    actor: number | undefined,
+  ): void => {
+    if (rawTarget === undefined || actor === undefined) return;
+    if (actor === rawTarget) return;
+    if (!evilKnightPlayersTonight.includes(rawTarget)) return;
+    if (!evilKnightReflectAvailable) return;
+    action.evilKnightReflected = true;
+    action.evilKnightReflectTarget = actor;
+  };
+
+  // 惡靈騎士不能自刀（狼刀步驟禁止選他）
+  const isEvilKnightSelfKillDisabled = (num: number): boolean =>
+    roleId === 'werewolf' && activeKey === 'kill' && evilKnightPlayersTonight.includes(num);
+
+  // ── 死亡技能（槍）角色：獵人／狼王／黑狼王 ──
+  const isDeathGunRole =
+    roleId === 'hunter' || roleId === 'wolf_king' || roleId === 'black_wolf_king';
+  const deathGunRoleName =
+    roleId === 'black_wolf_king' ? '黑狼王' : roleId === 'wolf_king' ? '狼王' : '獵人';
+
   // ── 黑市商人／幸運兒 ──
   const blackMarketState = getBlackMarketState(nightHistory, currentNight, false);
   const blackMarketGiftGiven = blackMarketState.giftNight !== undefined;
@@ -509,13 +589,13 @@ export default function NightScreen() {
   const witchIsInGame = selectedRoles.some(entry => entry.roleId === 'witch' && entry.count > 0);
   const witchHasActed = effectiveNightActions.some(action => action.roleId === 'witch');
   const deathAbilityStatusPending =
-    (roleId === 'hunter' || roleId === 'wolf_king') &&
+    isDeathGunRole &&
     skillMembers.length > 0 &&
     !sealedByMummy &&
     !sealedByBloodMoon &&
     witchIsInGame &&
     !witchHasActed;
-  const deathAbilityStatuses = (roleId === 'hunter' || roleId === 'wolf_king')
+  const deathAbilityStatuses = isDeathGunRole
     ? skillMembers.map(player => ({
         player,
         status: getNightDeathAbilityStatus(
@@ -543,7 +623,7 @@ export default function NightScreen() {
 
   // 今晚狼人的刀人目標（給女巫用）
   const rawWolfKillTarget =
-    effectiveNightActions.find(a => a.roleId === 'werewolf' || a.roleId === 'wolf_king')?.killTarget ??
+    effectiveNightActions.find(a => a.roleId === 'werewolf' || a.roleId === 'wolf_king' || a.roleId === 'black_wolf_king')?.killTarget ??
     effectiveNightActions.find(a => a.roleId === 'tengu')?.tenguKillTargets?.[0];
   const wolfKillTarget = isFortuneTellerLockTargetAllowed(effectiveNightActions, rawWolfKillTarget)
     ? rawWolfKillTarget
@@ -887,6 +967,10 @@ export default function NightScreen() {
       if (roleId === 'magician' && activeKey === 'swap' && magicianLockedPlayers.includes(num)) return;
       // 詭術師：已換過的號碼整局不可再換
       if (roleId === 'trickster' && activeKey === 'trickswap' && tricksterLockedPlayers.includes(num)) return;
+      // 狼美人：不可魅惑自己、不可魅惑上一晚同一人
+      if (isWolfBeautyCharmDisabled(num)) return;
+      // 惡靈騎士不能自刀
+      if (isEvilKnightSelfKillDisabled(num)) return;
       // 舞者：整局進過舞池的玩家不可再進舞池
       if (roleId === 'dancer' && activeKey === 'dance' && dancerLockedPlayers.includes(num)) return;
       // 守衛不可連續守同一人
@@ -966,10 +1050,16 @@ export default function NightScreen() {
       case 'witch':
         if (witchChoice === 'save' && wolfKillTarget !== undefined) action.saveTarget = wolfKillTarget;
         if (witchChoice === 'poison' && poisonTarget !== undefined) action.poisonTarget = poisonTarget;
+        // 女巫毒惡靈騎士 → 女巫被反傷（女巫順序 20 早於預言家／通靈師 24）
+        if (witchChoice === 'poison' && poisonTarget !== undefined) {
+          markEvilKnightReflect(action, poisonTarget, action.members[0]);
+        }
         break;
       case 'seer':
         action.checkTarget = seerCheckTarget;
         action.checkResult = autoCheckResult;
+        // 預言家查驗惡靈騎士：仍然得到查驗結果，但查驗者被反傷
+        markEvilKnightReflect(action, seerCheckTarget, action.members[0]);
         break;
       case 'blood_moon':
         if (ruleOptions.bloodMoonMode === 'night_delay') {
@@ -999,6 +1089,8 @@ export default function NightScreen() {
             ? getExactCheckDisplayedRole(effectiveTarget, getEffectiveRoleForPlayer(effectiveTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
             : undefined;
         }
+        // 通靈師查驗惡靈騎士：仍然得到查驗結果，但查驗者被反傷
+        markEvilKnightReflect(action, target, action.members[0]);
         break;
       }
       case 'bear_tamer':
@@ -1027,6 +1119,11 @@ export default function NightScreen() {
         break;
       case 'slave_trader':
         action.slaveTarget = actionTargets['enslave']?.[0];
+        // 奴隸販子是神職，奴役惡靈騎士會被反傷（Leo 2026-12-10 確認）；
+        // 替死仍會救這次反傷死亡（最終死最早的奴隸），反傷次數照樣消耗。
+        if (action.slaveTarget !== undefined) {
+          markEvilKnightReflect(action, action.slaveTarget, action.members[0]);
+        }
         break;
       case 'spirit_wolf':
         action.spiritWolfMimicTarget = actionTargets['mimic']?.[0];
@@ -1040,6 +1137,12 @@ export default function NightScreen() {
             getEffectiveRoleForPlayer(action.spiritWolfCheckTarget),
             nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers,
           );
+          // 靈狼模仿預言家查驗惡靈騎士 → 靈狼被反傷（Leo 2026-12-10 確認）
+          markEvilKnightReflect(action, action.spiritWolfCheckTarget, action.members[0]);
+        }
+        if (action.spiritWolfPoisonTarget !== undefined) {
+          // 靈狼模仿女巫毒惡靈騎士 → 靈狼被反傷
+          markEvilKnightReflect(action, action.spiritWolfPoisonTarget, action.members[0]);
         }
         action.spiritWolfMimicRole = spiritWolfMimic?.availableNight !== undefined && spiritWolfMimic.availableNight <= currentNight
           ? spiritWolfMimic.roleId
@@ -1057,6 +1160,10 @@ export default function NightScreen() {
         if (checkTarget !== undefined) {
           const effectiveCheckTarget = applyMagicSwapTarget(checkTarget, currentMagicSwap) ?? checkTarget;
           action.mechWolfCheckTarget = checkTarget;
+          // 機械狼學預言家／通靈師查驗惡靈騎士 → 機械狼被反傷（Leo 2026-12-10 確認）
+          if (mechState.skill === 'check_camp' || mechState.skill === 'check_exact') {
+            markEvilKnightReflect(action, checkTarget, action.members[0]);
+          }
           if (mechState.skill === 'check_exact') {
             action.mechWolfCheckRole = getExactCheckDisplayedRole(effectiveCheckTarget, getEffectiveRoleForPlayer(effectiveCheckTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers);
           } else {
@@ -1068,6 +1175,10 @@ export default function NightScreen() {
           action.mechWolfReflectPoison = ruleOptions.mechWolfGuardPoisonMode === 'reflect';
         }
         action.mechWolfPoisonTarget = actionTargets['mechpoison']?.[0];
+        if (action.mechWolfPoisonTarget !== undefined) {
+          // 機械狼（學女巫）毒惡靈騎士 → 該機械狼被反傷
+          markEvilKnightReflect(action, action.mechWolfPoisonTarget, action.members[0]);
+        }
         action.mechWolfKillTarget = actionTargets['mechkill']?.[0];
         break;
       }
@@ -1101,6 +1212,10 @@ export default function NightScreen() {
           );
         }
         applyLuckyNightSkill(action);
+        // 幸運兒毒藥指向惡靈騎士 → 幸運兒被反傷。送禮（bmgift）本身【不】觸發反傷。
+        if (action.luckyPoisonTarget !== undefined) {
+          markEvilKnightReflect(action, action.luckyPoisonTarget, blackMarketState.luckyPlayer);
+        }
         break;
       }
       case 'blind_swordsman':
@@ -1143,6 +1258,22 @@ export default function NightScreen() {
           action.magicianSwap = actionTargets['swap'] as [number, number];
         if (roleId === 'trickster' && (actionTargets['trickswap'] ?? []).length === 2)
           action.tricksterSwap = actionTargets['trickswap'] as [number, number];
+        // 獵魔人指向惡靈騎士 → 他夜間仍不會死，獵魔人被反傷
+        if (roleId === 'witch_hunter') {
+          markEvilKnightReflect(action, action.witchHunterTarget, action.members[0]);
+        }
+        // 守衛是神職，守護惡靈騎士會被反傷（Leo 2026-12-10 確認）；守護不壓住反傷
+        if (roleId === 'guard') {
+          markEvilKnightReflect(action, action.protectTarget, action.members[0]);
+        }
+        // 攝夢人是神職，保護惡靈騎士會被反傷、攝夢人會死（Leo 2026-12-10 確認）；
+        // 反傷先觸發，但他對惡靈騎士的保護那晚仍然生效（結算時不因攝夢人死亡而取消）。
+        if (roleId === 'dreamwalker') {
+          markEvilKnightReflect(action, action.dreamwalkerTarget, action.members[0]);
+        }
+        if (roleId === 'wolf_beauty') {
+          action.wolfBeautyTarget = actionTargets['charm']?.[0];
+        }
         break;
     }
     recordAction(action);
@@ -1226,6 +1357,9 @@ export default function NightScreen() {
     // 詭術師：已換過號碼 → 灰暗禁止
     if (roleId === 'trickster' && activeKey === 'trickswap' && tricksterLockedPlayers.includes(num))
       return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
+    // 狼美人不可魅惑自己／上一晚同一人、惡靈騎士不可自刀 → 灰暗禁止
+    if (isWolfBeautyCharmDisabled(num) || isEvilKnightSelfKillDisabled(num))
+      return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
     // 舞者：整局進過舞池 → 灰暗禁止
     if (roleId === 'dancer' && activeKey === 'dance' && dancerLockedPlayers.includes(num))
       return { bg: Colors.textMuted + '20', border: Colors.textMuted, textColor: Colors.textMuted };
@@ -1280,6 +1414,7 @@ export default function NightScreen() {
         if (key === 'gargoylecheck') return '查';
         if (key === 'hunt')         return '獵';
         if (key === 'scale')        return idx === 0 ? '❶' : '❷';
+        if (key === 'charm')        return '魅';
         if (key === 'dance')        return idx === 0 ? '❶' : idx === 1 ? '❷' : '❸';
         if (key === 'swap')         return idx === 0 ? 'A' : 'B';
         if (key === 'explode')      return '爆';
@@ -1332,13 +1467,21 @@ export default function NightScreen() {
       if (activeKey === 'check') return '🔮 點選查驗目標';
       return roleConfig.memberHint;
     }
-    if (roleId === 'hunter' || roleId === 'wolf_king') {
+    if (isDeathGunRole) {
       if (members.length > 0) {
         return deathAbilityStatusPending
           ? '女巫尚未行動，狀態仍待確認'
-          : `確認狀態後告知${roleId === 'hunter' ? '獵人' : '狼王'}，完成繼續`;
+          : `確認狀態後告知${deathGunRoleName}，完成繼續`;
       }
       return roleConfig.memberHint;
+    }
+    if (roleId === 'wolf_beauty') {
+      return activeKey === 'charm'
+        ? '💋 點選魅惑目標（不可選自己、不可連續兩晚同一人）'
+        : roleConfig.memberHint;
+    }
+    if (roleId === 'evil_knight') {
+      return '💀 確認位置後繼續（夜間免疫狼刀與毒藥）';
     }
     if (roleId === 'blood_moon') {
       if (ruleOptions.bloodMoonMode === 'day_explode') {
@@ -1390,6 +1533,18 @@ export default function NightScreen() {
     upperDeadPlayers,
     previewNightDeaths,
   );
+  const previewNightCauseMap = getNightDeathCauseMap(
+    previewNightDeaths.length > 0 ? [previewNightDeaths] : [],
+    nightActions,
+    roleMembersMap,
+    playerCardMap,
+    upperDeadPlayers,
+    cupidLovers,
+    gameMode,
+    slaveTraderSlaves,
+    fireWolfBurnRecords,
+    prevDreamwalkerTarget,
+  );
   const previewNightWinResult = isDone
     ? computeWinResult({
         gameMode,
@@ -1404,6 +1559,25 @@ export default function NightScreen() {
         resolutionPhase: 'night',
         idiotFlippedPlayers,
         idiotFlippedCountsAsGod: ruleOptions.idiotFlippedCountsAsGod,
+        ignoreMartyrEdgeWin: shouldIgnoreWolfBeautyMartyrEdgeWin(
+          ruleOptions.wolfBeautyLastWolfMartyrEdgeWin,
+          previewNightCauseMap,
+          gameMode,
+          roleMembersMap,
+          playerCardMap,
+          upperDeadPlayers,
+          fireWolfBurnRecords,
+        ),
+        martyrEdgeWin:
+          ruleOptions.wolfBeautyLastWolfMartyrEdgeWin &&
+          hasWolfBeautyMartyrGoodDeath(
+            previewNightCauseMap,
+            gameMode,
+            roleMembersMap,
+            playerCardMap,
+            upperDeadPlayers,
+            fireWolfBurnRecords,
+          ),
       })
     : null;
   const displayedWinResult = previewNightWinResult ?? winResult;
@@ -1648,6 +1822,8 @@ export default function NightScreen() {
               roleId === 'trickster' &&
               activeKey === 'trickswap' &&
               tricksterLockedPlayers.includes(num);
+            const charmDisabled = isWolfBeautyCharmDisabled(num);
+            const selfKillDisabled = isEvilKnightSelfKillDisabled(num);
             const blackMarketSelfDisabled =
               roleId === 'black_market' && activeKey === 'bmgift' && activeMembers.includes(num);
             const knownRoleMarker =
@@ -1673,7 +1849,7 @@ export default function NightScreen() {
                 upperRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'upper') ? Colors.danger : undefined}
                 lowerRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'lower') ? Colors.danger : undefined}
                 upperDead={isDualMode && upperDeadPlayers.includes(num)}
-                disabled={positionUnavailable || dreamwalkerSelfDisabled || witchHunterSelfDisabled || gargoyleSelfDisabled || magicianSwappedDisabled || tricksterSwappedDisabled || blackMarketSelfDisabled || isBlockedByFortuneTellerLock(num) ||
+                disabled={positionUnavailable || dreamwalkerSelfDisabled || witchHunterSelfDisabled || gargoyleSelfDisabled || magicianSwappedDisabled || tricksterSwappedDisabled || charmDisabled || selfKillDisabled || blackMarketSelfDisabled || isBlockedByFortuneTellerLock(num) ||
                   (roleId === 'dancer' && activeKey === 'dance' && dancerLockedPlayers.includes(num))}
                 onPress={() => togglePlayer(num)}
               />
@@ -1773,8 +1949,8 @@ export default function NightScreen() {
           </>
         )}
 
-        {/* 獵人／狼王死亡技能狀態 */}
-        {skillMembers.length > 0 && (roleId === 'hunter' || roleId === 'wolf_king') && (
+        {/* 獵人／狼王／黑狼王死亡技能狀態 */}
+        {skillMembers.length > 0 && isDeathGunRole && (
           deathAbilityStatusPending ? (
             <View style={[styles.infoCard, { borderColor: Colors.warning }]}>
               <Text style={[styles.infoCardTitle, { color: Colors.warning }]}>⏳ 女巫尚未行動</Text>
@@ -1784,11 +1960,14 @@ export default function NightScreen() {
             <>
               {deathAbilityStatuses.map(({ player, status }) => {
                 const isHunter = roleId === 'hunter';
+                const isBlackWolfKing = roleId === 'black_wolf_king';
+                // 黑狼王用「開槍」，只有狼王用「帶人」。
+                const canShoot = isHunter || isBlackWolfKing;
                 if (status === 'poisoned') {
                   return (
                     <View key={player} style={[styles.infoCard, { borderColor: Colors.danger }]}>
                       <Text style={[styles.infoCardTitle, { color: Colors.danger }]}>❌ {player}號無法發動技能</Text>
-                      <Text style={styles.infoCardBody}>{isHunter ? '無法開槍' : '無法發動帶人'}</Text>
+                      <Text style={styles.infoCardBody}>{canShoot ? '無法開槍' : '無法發動帶人'}</Text>
                     </View>
                   );
                 }
@@ -1800,14 +1979,14 @@ export default function NightScreen() {
                           ? `🌑 血月封印：${player}號不可發動`
                           : sealedByMummy
                           ? `木乃伊封印：${player}號不可發動`
-                          : `💤 攝夢封印：${player}號不可發動`}
+                          : `💤 封印：${player}號不可發動`}
                       </Text>
                       <Text style={styles.infoCardBody}>
                         {sealedByBloodMoon
                           ? '血月使徒自爆，今晚神職技能失效'
                           : sealedByMummy
-                          ? (isHunter ? '獵人不可開槍' : '狼王不可帶人')
-                          : '因攝夢死亡，不能發動技能'}
+                          ? (canShoot ? `${deathGunRoleName}不可開槍` : `${deathGunRoleName}不可帶人`)
+                          : '因攝夢或狼美人殉情死亡，不能發動技能'}
                       </Text>
                     </View>
                   );
@@ -1815,12 +1994,47 @@ export default function NightScreen() {
                 return (
                   <View key={player} style={[styles.infoCard, { borderColor: Colors.village }]}>
                     <Text style={[styles.infoCardTitle, { color: Colors.village }]}>✅ {player}號可以發動技能</Text>
-                    <Text style={styles.infoCardBody}>{isHunter ? '可以開槍' : '可以發動帶人'}</Text>
+                    <Text style={styles.infoCardBody}>{canShoot ? '可以開槍' : '可以發動帶人'}</Text>
                   </View>
                 );
               })}
             </>
           )
+        )}
+
+        {roleId === 'black_wolf_king' && (
+          <View style={[styles.infoCard, { borderColor: Colors.wolf }]}>
+            <Text style={[styles.infoCardTitle, { color: Colors.wolf }]}>🖤 黑狼王</Text>
+            <Text style={styles.infoCardBody}>
+              隨狼隊行動並參與狼刀。死亡時可開槍帶走一名玩家（被女巫毒死不能開槍；因攝夢人死亡預設不能開槍；因狼美人殉情死亡不能開槍）。開槍不能選自己；不能自爆。
+            </Text>
+          </View>
+        )}
+
+        {roleId === 'wolf_beauty' && (
+          <View style={[styles.infoCard, { borderColor: '#e91e63' }]}>
+            <Text style={[styles.infoCardTitle, { color: '#e91e63' }]}>
+              {lastWolfBeautyCharmTarget !== undefined
+                ? `💋 上一晚魅惑：${lastWolfBeautyCharmTarget}號（本晚不可再魅惑）`
+                : '💋 狼美人'}
+            </Text>
+            <Text style={styles.infoCardBody}>
+              已隨狼隊選完刀口，現在魅惑一人。你出局時被魅惑者殉情（守衛、女巫解藥擋不住），殉情者不能開槍／帶人。可自刀、不能自爆。
+            </Text>
+          </View>
+        )}
+
+        {roleId === 'evil_knight' && (
+          <View style={[styles.infoCard, { borderColor: Colors.wolf }]}>
+            <Text style={[styles.infoCardTitle, { color: Colors.wolf }]}>💀 惡靈騎士</Text>
+            <Text style={styles.infoCardBody}>
+              夜間免疫所有狼刀與毒藥（毒藥被浪費）；薩滿刀、神射手擊殺、盲人武士擊殺、獵人／幸運兒夜槍仍可殺死他。
+              {evilKnightReflectAvailable
+                ? ` 神職對他用技能（女巫毒、預言家／通靈師查驗、守衛守護、獵魔人狩獵、奴隸販子奴役、靈狼／機械狼學到的神職技能）會反傷該名玩家（${ruleOptions.evilKnightReflectUnlimited ? '本場不限次數' : '本局還有一次額度'}）。`
+                : ' 反傷已消耗，本局只剩夜間免疫狼刀與毒藥。'}
+              黑市商人送禮不觸發反傷。不能自刀、不能自爆。
+            </Text>
+          </View>
         )}
 
         {/* 血月使徒專用 */}
@@ -2125,7 +2339,7 @@ export default function NightScreen() {
         )}
 
         {/* 通用行動按鈕（排除已有特殊 UI 的角色） */}
-        {canUseRoleSkill && roleId !== 'witch' && roleId !== 'seer' && roleId !== 'hunter' && roleId !== 'wolf_king' &&
+        {canUseRoleSkill && roleId !== 'witch' && roleId !== 'seer' && roleId !== 'hunter' && roleId !== 'wolf_king' && roleId !== 'black_wolf_king' &&
          roleId !== 'blood_moon' && roleId !== 'bear_tamer' && roleId !== 'gravedigger' &&
          roleId !== 'sharpshooter' && roleId !== 'thief' && roleId !== 'explorer' && roleId !== 'mummy' &&
          roleId !== 'black_market' && (
@@ -2201,6 +2415,9 @@ export default function NightScreen() {
                             ? `⛔ 已被換過的號碼不能再換（${magicianLockedPlayers.join('、')}號）`
                             : '⛔ 已被換過的號碼不能再換'}
                         </Text>
+                      )}
+                      {roleId === 'werewolf' && def.key === 'kill' && (
+                        <Text style={styles.actionSubText}>⛔ 惡靈騎士不能自刀</Text>
                       )}
                       {roleId === 'trickster' && def.key === 'trickswap' && (
                         <Text style={styles.actionSubText}>

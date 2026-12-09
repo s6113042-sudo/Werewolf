@@ -33,7 +33,7 @@ function expectEqual(name, actual, expected) {
 
 // ── 角色數量與夜晚順序 ──
 const order = id => ROLES.find(r => r.id === id).defaultOrder;
-expectEqual('47 roles total', ROLES.length, 47);
+expectEqual('50 roles total', ROLES.length, 50);
 expectEqual('fortune_teller 10 / dancer 2 / mask 16',
   [order('fortune_teller'), order('dancer'), order('mask')], [10, 2, 16]);
 expectEqual('dancer acts before fortune_teller, fortune_teller before mask',

@@ -26,9 +26,9 @@
 
 ## 支援角色
 
-以下 47 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同，並依 `ROLES` 陣列順序排列）。`initNightOrder` 只會把 `hasNightAction === true` 且本局有選到的角色排進夜晚順序。
+以下 50 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同，並依 `ROLES` 陣列順序排列）。`initNightOrder` 只會把 `hasNightAction === true` 且本局有選到的角色排進夜晚順序。
 
-**狼人陣營（18）**
+**狼人陣營（21）**
 
 | 預設順序 | 角色 |
 |---------|------|
@@ -45,9 +45,12 @@
 | 15 | 火狼、靈狼 |
 | 16 | 隱狼、假面 |
 | 17 | 狼人 |
-| 18 | 機械狼 |
-| 19 | 大灰狼 |
-| 31 | 狼王 |
+| 18 | 惡靈騎士 |
+| 19 | 機械狼 |
+| 20 | 大灰狼 |
+| 21 | 狼美人 |
+| 33 | 狼王 |
+| 34 | 黑狼王 |
 
 **好人陣營（28）**
 
@@ -59,18 +62,18 @@
 | 5 | 攝夢人、薩滿 |
 | 6 | 守衛 |
 | 10 | 占卜師 |
-| 20 | 女巫 |
-| 21 | 野孩子 |
-| 22 | 守墓人 |
-| 23 | 訓熊師 |
-| 24 | 預言家、通靈師 |
-| 25 | 奴隸販子 |
-| 26 | 獵魔人 |
-| 27 | 僧侶 |
-| 28 | 盲人武士 |
-| 29 | 探險家 |
-| 30 | 神射手 |
-| 32 | 黑市商人、獵人 |
+| 22 | 女巫 |
+| 23 | 野孩子 |
+| 24 | 守墓人 |
+| 25 | 訓熊師 |
+| 26 | 預言家、通靈師 |
+| 27 | 奴隸販子 |
+| 28 | 獵魔人 |
+| 29 | 僧侶 |
+| 30 | 盲人武士 |
+| 31 | 探險家 |
+| 32 | 神射手 |
+| 35 | 黑市商人、獵人 |
 | 999 | 主教、村民、白痴、老流氓、騎士、定序王子 |
 
 **中立（1）**：丘比特（預設順序 1）。
@@ -186,7 +189,7 @@ node tests/pw_t37_quick.cjs
 ├── assets/                     # 圖示與 splash
 ├── src/
 │   ├── components/             # 選單、玩家按鈕、角色資訊卡、台詞卡等
-│   ├── data/roles.ts           # 角色定義（47 種）與 defaultOrder（預設夜晚順序）
+│   ├── data/roles.ts           # 角色定義（50 種）與 defaultOrder（預設夜晚順序）
 │   ├── screens/
 │   │   ├── HomeScreen.tsx      # 首頁
 │   │   ├── ConfigScreen.tsx    # 選擇配置
@@ -224,7 +227,7 @@ node tests/pw_t37_quick.cjs
 
 建議檢查清單：
 
-1. **`src/data/roles.ts`**：新增一筆（`id`、`name`、`emoji`、`defaultOrder`、`hasNightAction`、`actionPrompt`、`actionType`、`description`、`team`、`category`）。`defaultOrder` 決定預設夜晚順序；數字可與現有角色相同（此時依陣列順序排列，例如預言家與通靈師都是 24，通靈師排在預言家之後）。
+1. **`src/data/roles.ts`**：新增一筆（`id`、`name`、`emoji`、`defaultOrder`、`hasNightAction`、`actionPrompt`、`actionType`、`description`、`team`、`category`）。`defaultOrder` 決定預設夜晚順序；新角色應使用尚未被佔用的整數，並把後面的角色依序往後移，讓順序保持連續（例如惡靈騎士 18、狼美人 21、黑狼王 34，整段搬移後為連續 0–35）。數字仍可與現有角色相同（此時依陣列順序排列，例如預言家與通靈師都是 26，通靈師排在預言家之後）。
 2. **夜晚順序**：確認 `hasNightAction` 與 `defaultOrder` 正確。只需確認身分、沒有夜間技能的角色，也要想好要不要排進夜晚順序。
 3. **狼刀參與**：若是狼人，檢查 `getWolfNightParticipants`。獨狼（其他能刀的狼人還在時不一起刀）加進 `soloWolfIds`（目前有機械狼、大灰狼、假面，以及官方模式的石像鬼）。全程不能刀的角色加進 `NEVER_KILL_WOLF_IDS`（隱狼必須永遠排除在狼刀之外，不可漏改）。
 4. **單身分限定**：若雙身分局不顯示也不使用，把 id 加進 `SetupScreen.tsx` 與 `RoleInfoModal.tsx` 的 `SINGLE_ONLY_ROLE_IDS`。

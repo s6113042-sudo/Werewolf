@@ -447,6 +447,70 @@ export default function SetupScreen() {
                     </View>
                   </>
                 )}
+
+                {getCount('evil_knight') > 0 && (
+                  <>
+                    <Text style={styles.winRuleHint}>惡靈騎士｜反傷次數</Text>
+                    <View style={styles.winRuleRow}>
+                      {([
+                        [false, '整局一次（預設）'],
+                        [true, '不限次數'],
+                      ] as const).map(([val, label]) => (
+                        <TouchableOpacity
+                          key={String(val)}
+                          style={[styles.winRuleBtn, ruleOptions.evilKnightReflectUnlimited === val && styles.winRuleBtnActive]}
+                          onPress={() => setRuleOption('evilKnightReflectUnlimited', val)}
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.winRuleText, ruleOptions.evilKnightReflectUnlimited === val && styles.winRuleTextActive]}>
+                            {label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    <Text style={styles.winRuleHint}>惡靈騎士｜夜間獵人槍／幸運兒獵槍能否打死他</Text>
+                    <View style={styles.winRuleRow}>
+                      {([
+                        [true, '可以打死（預設）'],
+                        [false, '打不死'],
+                      ] as const).map(([val, label]) => (
+                        <TouchableOpacity
+                          key={String(val)}
+                          style={[styles.winRuleBtn, ruleOptions.evilKnightNightGunLethal === val && styles.winRuleBtnActive]}
+                          onPress={() => setRuleOption('evilKnightNightGunLethal', val)}
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.winRuleText, ruleOptions.evilKnightNightGunLethal === val && styles.winRuleTextActive]}>
+                            {label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                )}
+
+                {getCount('wolf_beauty') > 0 && (
+                  <>
+                    <Text style={styles.winRuleHint}>狼美人｜最後一狼因殉情達成屠邊時，是否判狼勝（僅單身分）</Text>
+                    <View style={styles.winRuleRow}>
+                      {([
+                        [true, '判狼勝（預設）'],
+                        [false, '不判狼勝'],
+                      ] as const).map(([val, label]) => (
+                        <TouchableOpacity
+                          key={String(val)}
+                          style={[styles.winRuleBtn, ruleOptions.wolfBeautyLastWolfMartyrEdgeWin === val && styles.winRuleBtnActive]}
+                          onPress={() => setRuleOption('wolfBeautyLastWolfMartyrEdgeWin', val)}
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.winRuleText, ruleOptions.wolfBeautyLastWolfMartyrEdgeWin === val && styles.winRuleTextActive]}>
+                            {label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                )}
               </View>
             )}
 

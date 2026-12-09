@@ -254,7 +254,8 @@ expectEqual(
 );
 
 expectEqual(
-  'dual mode living lower wolf team card can use wolf night action',
+  // Leo 2026-12-10 確認：雙身分上牌還活著時，下牌是狼的玩家不能參與狼刀。
+  'dual mode living lower wolf team card cannot use wolf night action while upper card alive',
   getWolfNightParticipants(
     'dual',
     { werewolf: [1], crow: [2] },
@@ -263,6 +264,20 @@ expectEqual(
       2: { upper: 'seer', lower: 'crow' },
     },
     [1],
+  ),
+  [],
+);
+
+expectEqual(
+  'dual mode living lower wolf team card can use wolf night action after upper card dies',
+  getWolfNightParticipants(
+    'dual',
+    { werewolf: [1], crow: [2] },
+    {
+      1: { upper: 'werewolf' },
+      2: { upper: 'seer', lower: 'crow' },
+    },
+    [1, 2],
   ),
   [2],
 );

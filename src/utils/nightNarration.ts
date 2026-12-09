@@ -66,8 +66,9 @@ function actionLinesFor(roleId: string, name: string, ctx: NarrationContext): st
     case 'white_wolf':
       return ['請確認身分。白狼王只能在白天自爆，夜晚不可自爆。'];
     case 'wolf_king':
+    case 'black_wolf_king':
     case 'hunter': {
-      const verb = roleId === 'hunter' ? '開槍' : '帶人';
+      const verb = roleId === 'wolf_king' ? '帶人' : '開槍';
       if (ctx.deathAbilityPending) {
         return [`請先完成女巫回合，再告知${name}技能狀態。`];
       }
@@ -191,6 +192,16 @@ function actionLinesFor(roleId: string, name: string, ctx: NarrationContext): st
       return ['請選擇技能：依僧侶的投票擊殺，或自行擊殺。'];
     case 'mummy':
       return ['請選擇一種神職角色封印，他今晚不能施放技能。'];
+    case 'evil_knight':
+      return [
+        '請確認身分與隊友。今晚請與狼隊共同選擇刀口；你不會被狼刀或毒藥殺死。',
+        '（神職對你用技能會被反傷：該名玩家死亡。請看我的手勢確認今晚是否反傷。）',
+      ];
+    case 'wolf_beauty':
+      return [
+        '請選擇今晚要魅惑的玩家。',
+        '（不能魅惑自己；不能連續兩晚魅惑同一人。你出局時，被魅惑者殉情。）',
+      ];
     case 'explorer':
       return ['離你最近的狼人在順時針還是逆時針方向？（相同距離或沒有狼人則是「未知」）'];
     case 'bishop':

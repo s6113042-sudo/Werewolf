@@ -320,6 +320,7 @@ export function computeWinResult({
   idiotFlippedPlayers = [],
   idiotFlippedCountsAsGod = false,
   ignoreMartyrEdgeWin = false,
+  martyrEdgeWin = false,
 }: {
   gameMode: GameMode;
   singleWinRule: SingleWinRule;
@@ -335,6 +336,8 @@ export function computeWinResult({
   idiotFlippedCountsAsGod?: boolean;
   /** 「最後一狼殉情」可選規則關閉時：殉情造成的屠邊改判好人獲勝 */
   ignoreMartyrEdgeWin?: boolean;
+  /** 「最後一狼殉情」可選規則開啟且殉情真的造成屠邊時：改判狼人獲勝 */
+  martyrEdgeWin?: boolean;
 }): WinResult | null {
   const selectedRoleIds = new Set(selectedRoles.filter(r => r.count > 0).map(r => r.roleId));
 
@@ -415,6 +418,19 @@ export function computeWinResult({
     ? godPlayers
     : godPlayers.filter(p => !flippedIdiotSet.has(p));
 
+  const wolfTeamOut = wolfPlayers.length > 0 && wolfPlayers.every(p => deadPlayers.includes(p));
+  // 最後一狼因殉情達成屠邊（選項預設開啟）：狼勝。這必須在「所有狼死 → 好人勝」之前判，
+  // 否則選項開啟時也會先被狼全死攔截，永遠判不出狼勝。
+  if (
+    singleWinRule !== 'city' &&
+    martyrEdgeWin &&
+    wolfTeamOut &&
+    ((godPlayers.length > 0 && edgeGodPlayers.every(p => deadPlayers.includes(p))) ||
+      allDead(villagerPlayers))
+  ) {
+    return { winner: 'wolf', reason: '狼美人殉情造成屠邊，狼人獲勝' };
+  }
+
   if (expectedWolfCount > 0 && wolfPlayers.length >= expectedWolfCount && allDead(wolfPlayers)) {
     return { winner: 'village', reason: '所有狼人陣營玩家死亡' };
   }
@@ -422,7 +438,6 @@ export function computeWinResult({
   if (singleWinRule === 'city') {
     if (allDead(goodPlayers)) return { winner: 'wolf', reason: '所有好人陣營玩家死亡' };
   } else {
-    const wolfTeamOut = wolfPlayers.length > 0 && wolfPlayers.every(p => deadPlayers.includes(p));
     // 注意：必須用 edgeGodPlayers（預設不算存活神職的「翻牌白痴」已排除），不可用 godPlayers
     const martyrEdge = (players: number[]) =>
       ignoreMartyrEdgeWin &&
@@ -1228,7 +1243,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     const isBloodMoonSealed =
       ruleOptions.bloodMoonMode === 'day_explode' &&
       bloodMoonSealedNight === currentNight;
-    const sanitizedAction = sanitizeMaskAction(sanitizeTricksterAction(
+    const sanitizedAction = sanitizeWolfBeautyAction(sanitizeMaskAction(sanitizeTricksterAction(
       sanitizeBloodMoonSealedAction(
       sanitizeMagicianAction(
         sanitizeWitchHunterAction(
@@ -1244,7 +1259,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       ),
       nightHistory,
       currentNight,
-    ), nightHistory, currentNight);
+    ), nightHistory, currentNight), nightHistory, currentNight);
     let updated = [...nightActions];
     updated[currentStep] = sanitizedAction;
     let invalidatedAction: NightAction | undefined;
@@ -1716,6 +1731,16 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       upperDeadPlayers,
       fireWolfBurnRecords,
     );
+    const martyrEdgeWin =
+      ruleOptions.wolfBeautyLastWolfMartyrEdgeWin &&
+      hasWolfBeautyMartyrGoodDeath(
+        nightCauseMap,
+        gameMode,
+        roleMembersMap,
+        playerCardMap,
+        upperDeadPlayers,
+        fireWolfBurnRecords,
+      );
 
     if (gameMode === 'dual') {
       // 雙身分：第一次死亡 → upperDeadPlayers（上牌死，仍可點）
@@ -1750,6 +1775,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
         idiotFlippedPlayers: get().idiotFlippedPlayers,
         idiotFlippedCountsAsGod: get().ruleOptions.idiotFlippedCountsAsGod,
         ignoreMartyrEdgeWin,
+        martyrEdgeWin,
       });
       set(state => ({
         currentNight: state.currentNight + 1,
@@ -1780,6 +1806,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
         idiotFlippedPlayers: get().idiotFlippedPlayers,
         idiotFlippedCountsAsGod: get().ruleOptions.idiotFlippedCountsAsGod,
         ignoreMartyrEdgeWin,
+        martyrEdgeWin,
       });
       set(state => ({
         currentNight: state.currentNight + 1,
@@ -1970,7 +1997,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       dayPhaseUpperDeadPlayers,
       fireWolfBurnRecords,
     );
-    const resolvedDayDeaths = resolveAutomaticDeathRounds(
+    const resolvedDayDeathRounds = resolveAutomaticDeathRounds(
       directDayDeaths,
       'day',
       nightActions,
@@ -1984,7 +2011,35 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       gameMode === 'single' ? nightDeaths : [],
       fireWolfBurnRecords,
       { ignoreWolfBeautyMartyr: wolfBeautyDuelBlocked },
-    ).flat();
+    );
+    const resolvedDayDeaths = resolvedDayDeathRounds.flat();
+    // 追加輪次的死因要重算：殉情／反傷／戀人／攝夢連帶各自保留原本死因，
+    // 不能全部記成「死亡連鎖」或「技能造成死亡」，否則「最後一狼殉情」判勝會失效。
+    const recomputedDayCauses = buildDeathCauseMap(
+      resolvedDayDeathRounds,
+      Object.fromEntries(
+        (resolvedDayDeathRounds[0] ?? []).map(player => [player, deathCauses[player] ?? '技能造成死亡']),
+      ),
+      nightActions,
+      roleMembersMap,
+      playerCardMap,
+      dayPhaseUpperDeadPlayers,
+      cupidLovers,
+      gameMode,
+      fireWolfBurnRecords,
+    );
+    const mergedDeathCauses: DeathCauseMap = { ...deathCauses, ...recomputedDayCauses };
+    // 殉情屠邊判狼勝用重算後的完整死因（追加輪次的殉情死因也在裡面）。
+    const martyrEdgeWin =
+      ruleOptions.wolfBeautyLastWolfMartyrEdgeWin &&
+      hasWolfBeautyMartyrGoodDeath(
+        mergedDeathCauses,
+        gameMode,
+        roleMembersMap,
+        playerCardMap,
+        dayPhaseUpperDeadPlayers,
+        fireWolfBurnRecords,
+      );
     const allNewDeaths = [
       ...nightDeaths,
       ...resolvedDayDeaths,
@@ -1998,7 +2053,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     get().appendLog(
       '白天結算',
       `${exileText}；新增死亡：${uniqueNewDeaths.length > 0
-        ? uniqueNewDeaths.map(player => `${player}號（${deathCauses[player] ?? '技能造成死亡'}）`).join('、')
+        ? uniqueNewDeaths.map(player => `${player}號（${mergedDeathCauses[player] ?? '技能造成死亡'}）`).join('、')
         : '無'}`,
     );
     const nightDeathSet = new Set(nightDeaths);
@@ -2006,7 +2061,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       night: currentNight,
       timing: nightDeathSet.has(player) ? 'night' : 'day',
       player,
-      cause: deathCauses[player] ?? '技能造成死亡',
+      cause: mergedDeathCauses[player] ?? '技能造成死亡',
     }));
     newDeathRecords.forEach(record => {
       get().appendLog(
@@ -2095,6 +2150,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
         idiotFlippedPlayers: newIdiotFlipped,
         idiotFlippedCountsAsGod: ruleOptions.idiotFlippedCountsAsGod,
         ignoreMartyrEdgeWin,
+        martyrEdgeWin,
       });
       set(state => ({
         currentNight: state.currentNight + 1,
@@ -2132,6 +2188,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
         idiotFlippedPlayers: newIdiotFlipped,
         idiotFlippedCountsAsGod: ruleOptions.idiotFlippedCountsAsGod,
         ignoreMartyrEdgeWin,
+        martyrEdgeWin,
       });
       set(state => ({
         currentNight: state.currentNight + 1,
@@ -2639,6 +2696,21 @@ export function getMaskPreviousTargets(
 }
 
 /** 假面：連續兩晚查驗同一人、或連續兩晚給同一人面具 → 該項視為空過。面具可以給自己。 */
+/** 狼美人不能連續兩晚魅惑同一人：與上一晚相同就把本次魅惑清掉。 */
+export function sanitizeWolfBeautyAction(
+  action: NightAction,
+  nightHistory: NightRecord[] = [],
+  currentNight?: number,
+): NightAction {
+  if (action.roleId !== 'wolf_beauty' || action.wolfBeautyTarget === undefined) return action;
+  if (currentNight === undefined) return action;
+  if (action.wolfBeautyTarget === getLastWolfBeautyCharmTarget(nightHistory, currentNight)) {
+    const { wolfBeautyTarget: _t, ...rest } = action;
+    return rest;
+  }
+  return action;
+}
+
 export function sanitizeMaskAction(
   action: NightAction,
   nightHistory: NightRecord[] = [],
@@ -2857,6 +2929,12 @@ export function getWolfNightParticipants(
     return [...wolfPlayers];
   }
 
+  // 雙身分：下牌狼卡只有在上牌已死時才參與狼刀（Leo 2026-12-10 確認：
+  // 上牌還活著時，下牌是狼的玩家不能參與狼刀）。上牌檢查與此對稱。
+  // 例外：變形怪是強制下牌，角色說明明文「無論上牌是否存活，每晚仍與狼人
+  // 一同睜眼並參與刀人決策」，所以下牌變形怪不受此限。
+  const lowerIsActive = (player: number, cards: { upper?: string; lower?: string }): boolean =>
+    upperDeadPlayers.includes(player) || cards.lower === 'shapeshifter';
   const hasLivingNonSoloWolf = Object.entries(playerCardMap).some(([playerStr, cards]) => {
     const player = Number(playerStr);
     if (deadPlayers.includes(player)) return false;
@@ -2866,6 +2944,7 @@ export function getWolfNightParticipants(
       !soloWolfIds.has(cards.upper) &&
       !isNeverKillWolfRole(cards.upper);
     const lowerNonSoloWolf = cards.lower !== undefined &&
+      lowerIsActive(player, cards) &&
       wolfRoleIds.has(cards.lower) &&
       !soloWolfIds.has(cards.lower) &&
       !isNeverKillWolfRole(cards.lower);
@@ -2881,6 +2960,7 @@ export function getWolfNightParticipants(
       !isNeverKillWolfRole(cards.upper) &&
       (!hasLivingNonSoloWolf || !soloWolfIds.has(cards.upper));
     const lowerWolf = cards.lower !== undefined &&
+      lowerIsActive(player, cards) &&
       (wolfRoleIds.has(cards.lower) || cards.lower === 'wild_child') &&
       !isNeverKillWolfRole(cards.lower) &&
       (!hasLivingNonSoloWolf || !soloWolfIds.has(cards.lower));
@@ -2987,6 +3067,8 @@ export interface SpecialDeathContext {
   ignoreWolfBeautyMartyr?: boolean;
   /** 只有夜晚死訊才結算反傷（預設 true） */
   allowEvilKnightReflect?: boolean;
+  /** 死亡發生的時段：白天時攝夢／科學怪人的夜間免疫不擋殉情（預設視為夜晚）。 */
+  timing?: DeathTiming;
 }
 
 /** 被動免疫（非連續攝夢、科學怪人）：反傷與殉情都不穿透。 */
@@ -3014,8 +3096,10 @@ function isPassivelyImmuneTarget(
 /**
  * 狼美人的某張牌是否「完全出局」。
  * 單身分＝死亡即出局；
- * 雙身分＝兩張牌皆死亡（無論狼美人掛在上牌或下牌）才算出局。
- * 只有上牌死（下牌接手）【不】觸發殉情。
+ * 雙身分＝死亡當晚的活躍牌就是狼美人即觸發（Leo 2026-12-10 確認：上牌死了才能玩
+ * 下牌，所以「下牌先死、上牌後死再觸發第二次殉情」的情況不成立；也不要求兩張牌都死）。
+ * 上牌是狼美人、上牌死 → 觸發；下牌是狼美人、上牌已死、下牌死 → 觸發；
+ * 下牌是狼美人、上牌還沒死 → 下牌還沒開始玩，不觸發。
  */
 export function wolfBeautyCardIsOut(
   player: number,
@@ -3023,23 +3107,23 @@ export function wolfBeautyCardIsOut(
   ctx: SpecialDeathContext,
 ): boolean {
   if (!deaths.has(player)) return false;
-  if (ctx.gameMode !== 'dual') {
-    return (
-      getActiveRoleAtPhaseStart(
-        player,
-        ctx.gameMode,
-        ctx.roleMembersMap,
-        ctx.playerCardMap,
-        ctx.upperDeadPlayers,
-        ctx.fireWolfBurnRecords ?? [],
-      ) === 'wolf_beauty'
-    );
-  }
   const cards = ctx.playerCardMap[player];
-  if (cards?.upper !== 'wolf_beauty' && cards?.lower !== 'wolf_beauty') return false;
+  if (ctx.gameMode === 'dual' && cards !== undefined) {
+    const upperDead =
+      ctx.upperDeadPlayers.includes(player) ||
+      (ctx.pendingUpperDeaths ?? []).includes(player);
+    const activeRole = upperDead ? cards.lower : cards.upper;
+    return activeRole === 'wolf_beauty';
+  }
   return (
-    ctx.upperDeadPlayers.includes(player) ||
-    (ctx.pendingUpperDeaths ?? []).includes(player)
+    getActiveRoleAtPhaseStart(
+      player,
+      ctx.gameMode,
+      ctx.roleMembersMap,
+      ctx.playerCardMap,
+      ctx.upperDeadPlayers,
+      ctx.fireWolfBurnRecords ?? [],
+    ) === 'wolf_beauty'
   );
 }
 
@@ -3078,12 +3162,14 @@ export function computeSpecialDeathAdditions(
 ): number[] {
   const added: number[] = [];
 
+  // 攝夢／科學怪人免疫只在夜間有效；白天殉情不被它們擋住。
+  const nightTiming = ctx.timing !== 'day';
   if (ctx.allowEvilKnightReflect !== false) {
     for (const action of actions) {
       if (action.evilKnightReflected !== true) continue;
       const target = action.evilKnightReflectTarget;
       if (target === undefined || deaths.has(target)) continue;
-      if (isPassivelyImmuneTarget(target, actions, ctx)) continue;
+      if (nightTiming && isPassivelyImmuneTarget(target, actions, ctx)) continue;
       deaths.add(target);
       added.push(target);
     }
@@ -3092,7 +3178,7 @@ export function computeSpecialDeathAdditions(
   if (ctx.ignoreWolfBeautyMartyr) return added;
   const charmTarget = getWolfBeautyCharmTarget(actions);
   if (charmTarget === undefined || deaths.has(charmTarget)) return added;
-  if (isPassivelyImmuneTarget(charmTarget, actions, ctx)) return added;
+  if (nightTiming && isPassivelyImmuneTarget(charmTarget, actions, ctx)) return added;
   if (isWolfBeautyOutInDeaths(deaths, ctx)) {
     deaths.add(charmTarget);
     added.push(charmTarget);
@@ -3126,11 +3212,14 @@ export interface NightContextSnapshot {
   deadPlayers: number[];
   fireWolfBurnRecords: FireWolfBurnRecord[];
   gargoyleMode: GargoyleRuleMode;
+  /** 惡靈騎士反傷不限次數（進階規則）：開啟時永遠不算消耗。 */
+  evilKnightReflectUnlimited?: boolean;
 }
 
 /**
  * 反傷額度是否已消耗。
- * 【規則】只有「反傷真的造成死亡」的夜晚才算消耗；被攝夢／科學怪人抵銷的那一晚不消耗。
+ * 【規則】反傷只要被標記發動就算消耗，即使觸發者被攝夢／科學怪人擋下也一樣
+ * （Leo 2026-12-10 確認：被擋下視為已發動）。
  * 此函式由 nightHistory 重算，因此 NightScreen／DayScreen／resetNight 任何路徑都一致，
  * 不需要（也不應該）另加持久化 flag。
  */
@@ -3140,36 +3229,17 @@ export function isEvilKnightReflectConsumed(
   ctx: NightContextSnapshot,
   cupidLovers?: [number, number] | null,
 ): boolean {
+  if (ctx.evilKnightReflectUnlimited) return false;
   const sorted = [...nightHistory].sort((a, b) => a.nightNumber - b.nightNumber);
-  for (let index = 0; index < sorted.length; index++) {
-    const record = sorted[index];
+  for (const record of sorted) {
     if (record.nightNumber >= currentNight) continue;
-    const reflectTargets = record.actions
-      .filter(action => action.evilKnightReflected === true && action.evilKnightReflectTarget !== undefined)
-      .map(action => action.evilKnightReflectTarget as number);
-    if (reflectTargets.length === 0) continue;
-    const prevDream = index === 0 ? undefined : getPreviousDreamwalkerTarget(sorted.slice(0, index), record.nightNumber);
-    const deaths = new Set(computeNightDeaths(
-      record.actions,
-      ctx.roleMembersMap,
-      ctx.playerCardMap,
-      ctx.upperDeadPlayers,
-      prevDream,
-      cupidLovers,
-      ctx.gameMode,
-      true, // includeAutomaticEffects：此處會結算反傷與殉情
-      [],
-      ctx.fireWolfBurnRecords,
-      ctx.gargoyleMode,
-    ));
-    if (reflectTargets.some(target => deaths.has(target))) return true;
+    if (record.actions.some(action => action.evilKnightReflected === true)) return true;
   }
   return false;
 }
 
-/** 「最後一狼被放逐而殉情」可選規則關閉時，是否要把殉情造成的屠邊改判好人獲勝。 */
-export function shouldIgnoreWolfBeautyMartyrEdgeWin(
-  ruleEnabled: boolean,
+/** 是否有好人陣營玩家因狼美人殉情而死（供殉情屠邊判勝用）。 */
+export function hasWolfBeautyMartyrGoodDeath(
   deathCauses: DeathCauseMap,
   gameMode: GameMode,
   roleMembersMap: Record<string, number[]> = {},
@@ -3177,7 +3247,6 @@ export function shouldIgnoreWolfBeautyMartyrEdgeWin(
   upperDeadPlayers: number[] = [],
   fireWolfBurnRecords: FireWolfBurnRecord[] = [],
 ): boolean {
-  if (ruleEnabled) return false;
   const martyrPlayers = Object.entries(deathCauses)
     .filter(([, cause]) => cause.includes(WOLF_BEAUTY_MARTYR_CAUSE))
     .map(([playerText]) => Number(playerText));
@@ -3193,6 +3262,27 @@ export function shouldIgnoreWolfBeautyMartyrEdgeWin(
     );
     return roleId !== undefined && ROLES.find(r => r.id === roleId)?.team !== 'wolf';
   });
+}
+
+/** 「最後一狼被放逐而殉情」可選規則關閉時，是否要把殉情造成的屠邊改判好人獲勝。 */
+export function shouldIgnoreWolfBeautyMartyrEdgeWin(
+  ruleEnabled: boolean,
+  deathCauses: DeathCauseMap,
+  gameMode: GameMode,
+  roleMembersMap: Record<string, number[]> = {},
+  playerCardMap: Record<number, { upper?: string; lower?: string }> = {},
+  upperDeadPlayers: number[] = [],
+  fireWolfBurnRecords: FireWolfBurnRecord[] = [],
+): boolean {
+  if (ruleEnabled) return false;
+  return hasWolfBeautyMartyrGoodDeath(
+    deathCauses,
+    gameMode,
+    roleMembersMap,
+    playerCardMap,
+    upperDeadPlayers,
+    fireWolfBurnRecords,
+  );
 }
 
 /** endDay 用：狼美人是否被騎士決鬥出局（此種死因明文不觸發殉情）。 */
@@ -3213,9 +3303,16 @@ export function isWolfBeautyKilledByKnightDuel(
   return Object.entries(deathCauses).some(([playerText, cause]) => {
     if (!isKnightDuelCause(cause)) return false;
     const player = Number(playerText);
-    const cards = playerCardMap[player];
-    if (cards?.upper !== 'wolf_beauty' && cards?.lower !== 'wolf_beauty') return false;
-    return upperDeadPlayers.includes(player);
+    // 決鬥殺死的是當時的活躍牌：上牌存活就是上牌，上牌已死才是下牌。
+    const activeRole = getActiveRoleAtPhaseStart(
+      player,
+      gameMode,
+      roleMembersMap,
+      playerCardMap,
+      upperDeadPlayers,
+      [],
+    );
+    return activeRole === 'wolf_beauty';
   });
 }
 
@@ -3358,8 +3455,28 @@ export function resolveAutomaticDeathRounds(
   options?: { ignoreWolfBeautyMartyr?: boolean },
 ): number[][] {
   const seen = new Set([...deadPlayers, ...existingChainDeaths]);
-  const firstRound = [...new Set(initialDeaths)].filter(player => !seen.has(player));
-  if (firstRound.length === 0) return [];
+  let firstRound = [...new Set(initialDeaths)].filter(player => !seen.has(player));
+  // 反傷可以是整晚唯一的死訊（例如狼刀被擋下，只有反傷殺人）：首輪沒有直接死訊
+  // 時，仍要從反傷標記展開第一輪，否則反傷死亡不會被公布。
+  // 白天時段不適用（allowEvilKnightReflect 為 false，反傷不會被展開；殉情也需要
+  // 狼美人已在死訊中，所以空集合不會展開任何死訊）。
+  if (firstRound.length === 0) {
+    const seed = new Set<number>();
+    computeSpecialDeathAdditions(seed, actions, {
+      gameMode,
+      roleMembersMap,
+      playerCardMap,
+      upperDeadPlayers,
+      pendingUpperDeaths: [],
+      prevDreamwalkerTarget,
+      fireWolfBurnRecords,
+      ignoreWolfBeautyMartyr: options?.ignoreWolfBeautyMartyr,
+      allowEvilKnightReflect: timing === 'night',
+      timing,
+    });
+    firstRound = [...seed].filter(player => !seen.has(player));
+    if (firstRound.length === 0) return [];
+  }
 
   const rounds: number[][] = [];
   let currentRound = firstRound;
@@ -3379,9 +3496,18 @@ export function resolveAutomaticDeathRounds(
         upperDeadPlayers,
         fireWolfBurnRecords,
       );
+      // 攝夢人因反傷死亡時，不連帶殺死他今晚保護的對象（Leo 2026-12-10 確認：
+      // 攝夢人保護惡靈騎士 → 反傷先觸發、攝夢人先死，但保護那晚仍然生效）。
+      // 只有反傷標記的攝夢人才適用；被狼刀／毒藥等其他原因殺死的攝夢人，
+      // 連帶死亡照常（既有測試「dreamwalker dies at night and carries current
+      // protected target」釘死的行為）。白天時段不適用（反傷只在夜晚結算）。
+      const diedByReflect = timing === 'night' && actions.some(
+        action => action.evilKnightReflected === true && action.evilKnightReflectTarget === player,
+      );
       if (
         activeRole === 'dreamwalker' &&
         dreamwalkerTarget !== undefined &&
+        !diedByReflect &&
         !seen.has(dreamwalkerTarget)
       ) {
         nextRound.add(dreamwalkerTarget);
@@ -3425,10 +3551,13 @@ export function resolveAutomaticDeathRounds(
       roleMembersMap,
       playerCardMap,
       upperDeadPlayers,
+      // 本鏈前面輪次已死的上牌：雙身分下牌是否已開始玩，以此判斷。
+      pendingUpperDeaths: rounds.flat(),
       prevDreamwalkerTarget,
       fireWolfBurnRecords,
       ignoreWolfBeautyMartyr: options?.ignoreWolfBeautyMartyr,
       allowEvilKnightReflect: timing === 'night',
+      timing,
     });
     additions.forEach(player => {
       if (!seen.has(player)) nextRound.add(player);
@@ -4112,8 +4241,8 @@ export function computeNightDeaths(
       fireWolfBurnRecords,
     );
   };
-  // 惡靈騎士：依規則明文，夜間【只】免疫「狼隊主刀」與「毒藥」。
-  // 阿努比斯天秤、機械狼穿盾刀、神射手、盲人武士、夜槍與其他來源的刀仍可殺死他。
+  // 惡靈騎士：夜間免疫所有狼刀（狼隊主刀＋天狗／靈狼／火狼／大灰狼／機械狼穿盾刀）
+  // 與毒藥。薩滿刀、阿努比斯天秤、神射手、盲人武士、夜槍仍可殺死他。
   const isEvilKnight = (p: number | undefined): boolean =>
     p !== undefined && getActiveCardRoleId(p) === 'evil_knight';
   const isActiveDreamwalker = (p: number) => {
@@ -4155,13 +4284,13 @@ export function computeNightDeaths(
   const nightDanceFloor = getDanceFloor(actions);
   const deaths = new Set<number>();
   const knifeCounts = new Map<number, number>();
-  // 是否含「非狼隊主刀」的其他刀（天狗／薩滿／靈狼／火狼／大灰狼追刀）：惡靈騎士只免疫狼隊主刀
-  const knifeHasOtherSource = new Set<number>();
+  // 薩滿刀是神職的刀，另記：惡靈騎士只對狼刀免疫，薩滿刀仍可殺他。
+  const knifeHasShamanSource = new Set<number>();
   const activeShieldCounts = new Map<number, number>();
-  const addKnife = (target: number | undefined, source: 'wolf' | 'other' = 'other') => {
+  const addKnife = (target: number | undefined, source: 'wolf' | 'other' | 'shaman' = 'other') => {
     if (target === undefined) return;
     knifeCounts.set(target, (knifeCounts.get(target) ?? 0) + 1);
-    if (source === 'other') knifeHasOtherSource.add(target);
+    if (source === 'shaman') knifeHasShamanSource.add(target);
   };
   const addActiveShield = (target: number | undefined) => {
     if (target === undefined) return;
@@ -4228,8 +4357,9 @@ export function computeNightDeaths(
       deaths.add(luckyUser);
     }
   }
-  // 機械狼穿盾刀：無視守衛／機械守護，女巫看不到也救不了；攝夢、科學怪人仍免疫
-  if (mechPierceKill !== undefined && !isPassiveShielded(mechPierceKill)) deaths.add(mechPierceKill);
+  // 機械狼穿盾刀：無視守衛／機械守護，女巫看不到也救不了；攝夢、科學怪人仍免疫。
+  // 機械狼沒跟惡靈騎士相認，刀到他也不會死（Leo 2026-12-10 確認），也不觸發反傷。
+  if (mechPierceKill !== undefined && !isPassiveShielded(mechPierceKill) && !isEvilKnight(mechPierceKill)) deaths.add(mechPierceKill);
 
   for (const a of actions) {
     // 石像鬼：偷中神職則神職死亡（僅限偷襲模式）
@@ -4274,7 +4404,7 @@ export function computeNightDeaths(
 
     if (a.roleId === 'shaman' && a.shamanMode === 'knife' && a.shamanTarget !== undefined) {
       const t = applyMagicSwapTarget(a.shamanTarget, magicSwap)!;
-      addKnife(t, 'other');
+      addKnife(t, 'shaman');
     }
 
     if (a.roleId === 'spirit_wolf' && a.spiritWolfKillTarget !== undefined && isAllowedByFortuneTeller(a.spiritWolfKillTarget)) {
@@ -4332,8 +4462,10 @@ export function computeNightDeaths(
   // 攝夢人連續守護同一人 → 連續保護對象死亡（保護失效）
   for (const [target, knifeCount] of knifeCounts.entries()) {
     if (isPassiveShielded(target)) continue;
-    // 惡靈騎士免疫狼隊主刀：該目標沒有其他來源的刀就完全免疫（不消耗盾／解藥）
-    if (isEvilKnight(target) && !knifeHasOtherSource.has(target)) continue;
+    // 惡靈騎士免疫所有狼刀（狼隊主刀＋天狗／靈狼／火狼／大灰狼等沒相認的狼刀；
+    // 沒相認的狼刀到他，他不會死也不觸發反傷）。薩滿刀是神職的刀，不在此限。
+    // 免疫時不消耗盾／解藥。
+    if (isEvilKnight(target) && !knifeHasShamanSource.has(target)) continue;
     const shieldCount = activeShieldCounts.get(target) ?? 0;
     let remainingKnives = Math.max(0, knifeCount - shieldCount);
     const saved = saveTargets.has(target);
@@ -4369,7 +4501,8 @@ export function computeNightDeaths(
     }
   }
 
-  // 神射手：宣告發動且本晚確定死亡時，擊殺目標
+  // 神射手：宣告發動且本晚確定死亡時，擊殺目標（首輪死亡先判一次；
+  // 反傷／殉情等自動追加的死亡在下方迴圈內再判一次）。
   for (const a of actions) {
     if (a.roleId === 'sharpshooter' && a.sharpshooterDeclared && a.sharpshooterTarget !== undefined) {
       const swappedSharpshooterTarget = applyMagicSwapTarget(a.sharpshooterTarget, magicSwap)!;
@@ -4386,7 +4519,13 @@ export function computeNightDeaths(
       const previousSize = deaths.size;
 
       // 攝夢人本身死亡 → 本晚實際保護對象一起死亡；此效果不受攝夢保護阻擋。
-      if ([...deaths].some(isActiveDreamwalker) && dreamwalkerProtect !== undefined) {
+      // 例外（Leo 2026-12-10 確認）：攝夢人因反傷死亡時不連帶——他保護惡靈騎士
+      // 觸發反傷先死，但保護那晚仍然生效，惡靈騎士不會因此被連帶死亡。
+      const dreamwalkerDiedByReflect = [...deaths].some(player =>
+        isActiveDreamwalker(player) &&
+        actions.some(action => action.evilKnightReflected === true && action.evilKnightReflectTarget === player),
+      );
+      if ([...deaths].some(isActiveDreamwalker) && dreamwalkerProtect !== undefined && !dreamwalkerDiedByReflect) {
         deaths.add(dreamwalkerProtect);
       }
 
@@ -4406,7 +4545,20 @@ export function computeNightDeaths(
         prevDreamwalkerTarget,
         fireWolfBurnRecords,
         allowEvilKnightReflect: true,
+        timing: 'night',
       });
+
+      // 神射手：宣告發動且本晚確定死亡時，擊殺目標。「確定死亡」包含反傷／殉情
+      // 等自動追加的死亡（Leo 2026-12-10 確認），所以要在反傷／殉情結算之後才判斷；
+      // 放在迴圈內，神射手擊殺的目標仍可觸發戀人／攝夢連帶。
+      for (const a of actions) {
+        if (a.roleId === 'sharpshooter' && a.sharpshooterDeclared && a.sharpshooterTarget !== undefined) {
+          const swappedSharpshooterTarget = applyMagicSwapTarget(a.sharpshooterTarget, magicSwap)!;
+          if (a.members.some(m => deaths.has(m)) && !isShielded(swappedSharpshooterTarget)) {
+            deaths.add(swappedSharpshooterTarget);
+          }
+        }
+      }
 
       deathEffectsChanged = deaths.size !== previousSize;
     }

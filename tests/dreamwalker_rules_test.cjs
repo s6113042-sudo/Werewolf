@@ -18,6 +18,7 @@ const {
   computeNightDeaths,
   getEffectiveDreamwalkerTarget,
   isDreamwalkerSelfTarget,
+  resolveAutomaticDeathRounds,
   resolveDreamwalkerCarryDeaths,
   sanitizeDreamwalkerAction,
   useGameStore,
@@ -196,6 +197,53 @@ expectEqual(
   'recordAction keeps dreamwalker non-self target in dual mode',
   useGameStore.getState().nightActions[0]?.dreamwalkerTarget,
   7,
+);
+
+// Leo 2026-12-10 確認：攝夢人保護惡靈騎士 → 反傷先觸發、攝夢人先死（死訊照常公布），
+// 但他對惡靈騎士的保護那晚仍然生效，不會因為攝夢人死了就取消，也不會連帶殺死惡靈騎士。
+const dreamProtectsEvilKnight = {
+  roleId: 'dreamwalker', members: [2], dreamwalkerTarget: 5,
+  evilKnightReflected: true, evilKnightReflectTarget: 2,
+};
+const evilKnightRoles = { dreamwalker: [2], evil_knight: [5], werewolf: [1, 3, 4], witch: [6] };
+
+expectEqual(
+  'dreamwalker protecting evil knight dies by reflect, evil knight stays protected from wolf knife and poison',
+  computeNightDeaths(
+    [
+      dreamProtectsEvilKnight,
+      { roleId: 'werewolf', members: [1, 3, 4], killTarget: 5 },
+      { roleId: 'witch', members: [6], poisonTarget: 5 },
+    ],
+    evilKnightRoles,
+  ),
+  [2],
+);
+
+expectEqual(
+  'dreamwalker reflect death is still announced when it is the only night death',
+  resolveAutomaticDeathRounds(
+    computeNightDeaths(
+      [dreamProtectsEvilKnight, { roleId: 'werewolf', members: [1, 3, 4], killTarget: 5 }],
+      evilKnightRoles,
+      {},
+      [],
+      undefined,
+      null,
+      'single',
+      false,
+    ),
+    'night',
+    [dreamProtectsEvilKnight, { roleId: 'werewolf', members: [1, 3, 4], killTarget: 5 }],
+    evilKnightRoles,
+    {},
+    [],
+    [],
+    undefined,
+    null,
+    'single',
+  ),
+  [[2]],
 );
 
 for (const test of tests) {

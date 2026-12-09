@@ -60,9 +60,9 @@ expectEqual('relative order kept (old ties kept)',
   groups.map(g => g.ids.slice().sort().join('+')),
   ['thief', 'cupid', 'dancer+golden_baby+mummy', 'magician', 'trickster', 'dreamwalker+shaman', 'guard', 'blood_moon',
    'crow', 'shapeshifter', 'anubis+fortune_teller', 'white_wolf', 'tengu', 'gargoyle', 'frankenstein', 'fire_wolf+spirit_wolf',
-   'hidden_wolf+mask', 'werewolf', 'mech_wolf', 'big_gray_wolf', 'witch', 'wild_child', 'gravedigger', 'bear_tamer',
+   'hidden_wolf+mask', 'werewolf', 'evil_knight', 'mech_wolf', 'big_gray_wolf', 'wolf_beauty', 'witch', 'wild_child', 'gravedigger', 'bear_tamer',
    'medium+seer', 'slave_trader', 'witch_hunter', 'monk', 'blind_swordsman', 'explorer', 'sharpshooter',
-   'wolf_king', 'black_market+hunter']);
+   'wolf_king', 'black_wolf_king', 'black_market+hunter']);
 
 // ── wolf kill participation ──
 const participants = getWolfNightParticipants(

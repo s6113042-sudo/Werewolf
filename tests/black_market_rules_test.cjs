@@ -38,7 +38,7 @@ const role = ROLES.find(r => r.id === 'black_market');
 const hunter = ROLES.find(r => r.id === 'hunter');
 expectEqual('black_market exists', Boolean(role), true);
 expectEqual('village team / god category / night action', [role.team, role.category, role.hasNightAction], ['village', 'god', true]);
-expectEqual('defaultOrder 32 same as hunter', role.defaultOrder, 32);
+expectEqual('defaultOrder 35 same as hunter', role.defaultOrder, 35);
 expectEqual('listed before hunter in ROLES', ROLES.indexOf(role) < ROLES.indexOf(hunter), true);
 expectEqual('50 roles total', ROLES.length, 50);
 

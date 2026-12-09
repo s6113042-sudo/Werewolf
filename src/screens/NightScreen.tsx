@@ -34,6 +34,7 @@ import {
   getLastWolfBeautyCharmTarget,
   getNightDeathCauseMap,
   shouldIgnoreWolfBeautyMartyrEdgeWin,
+  hasWolfBeautyMartyrGoodDeath,
   computeFortuneTellerLock,
   getFortuneTellerLockedPlayers,
   isFortuneTellerUsed,
@@ -457,15 +458,9 @@ export default function NightScreen() {
   const evilKnightReflectRecordedThisNight = effectiveNightActions.some(
     a => a.evilKnightReflected === true && a.evilKnightReflectTarget !== undefined,
   );
-  // 守衛守護惡靈騎士 → 本晚不觸發反傷（守衛順序 6，必在所有反傷來源之前）
-  const evilKnightGuardTargetTonight = applyMagicSwapTarget(
-    effectiveNightActions.find(a => a.roleId === 'guard')?.protectTarget,
-    currentMagicSwap,
-  );
-  const evilKnightShieldedByGuardTonight =
-    evilKnightGuardTargetTonight !== undefined &&
-    evilKnightPlayersTonight.includes(evilKnightGuardTargetTonight);
-  // 只有「反傷真的致死」才消耗整局額度（從歷史夜晚重算，抵銷的那一晚不消耗）
+  // 守衛守護惡靈騎士不會壓住反傷（Leo 2026-12-10 確認：守衛是神職，對惡靈騎士
+  // 用技能會被反傷；機械狼學守衛是狼隊，不會反傷也不壓制）。
+  // 反傷只要被標記發動就算消耗，即使觸發者被攝夢／科學怪人擋下也一樣。
   const evilKnightReflectConsumed = isEvilKnightReflectConsumed(
     nightHistory,
     currentNight,
@@ -477,12 +472,12 @@ export default function NightScreen() {
       deadPlayers,
       fireWolfBurnRecords,
       gargoyleMode: ruleOptions.gargoyleMode,
+      evilKnightReflectUnlimited: ruleOptions.evilKnightReflectUnlimited,
     },
     cupidLovers,
   );
   const evilKnightReflectAvailable =
     !evilKnightReflectRecordedThisNight &&
-    !evilKnightShieldedByGuardTonight &&
     (ruleOptions.evilKnightReflectUnlimited || !evilKnightReflectConsumed);
 
   /**
@@ -1124,6 +1119,11 @@ export default function NightScreen() {
         break;
       case 'slave_trader':
         action.slaveTarget = actionTargets['enslave']?.[0];
+        // 奴隸販子是神職，奴役惡靈騎士會被反傷（Leo 2026-12-10 確認）；
+        // 替死仍會救這次反傷死亡（最終死最早的奴隸），反傷次數照樣消耗。
+        if (action.slaveTarget !== undefined) {
+          markEvilKnightReflect(action, action.slaveTarget, action.members[0]);
+        }
         break;
       case 'spirit_wolf':
         action.spiritWolfMimicTarget = actionTargets['mimic']?.[0];
@@ -1137,6 +1137,12 @@ export default function NightScreen() {
             getEffectiveRoleForPlayer(action.spiritWolfCheckTarget),
             nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers,
           );
+          // 靈狼模仿預言家查驗惡靈騎士 → 靈狼被反傷（Leo 2026-12-10 確認）
+          markEvilKnightReflect(action, action.spiritWolfCheckTarget, action.members[0]);
+        }
+        if (action.spiritWolfPoisonTarget !== undefined) {
+          // 靈狼模仿女巫毒惡靈騎士 → 靈狼被反傷
+          markEvilKnightReflect(action, action.spiritWolfPoisonTarget, action.members[0]);
         }
         action.spiritWolfMimicRole = spiritWolfMimic?.availableNight !== undefined && spiritWolfMimic.availableNight <= currentNight
           ? spiritWolfMimic.roleId
@@ -1154,6 +1160,10 @@ export default function NightScreen() {
         if (checkTarget !== undefined) {
           const effectiveCheckTarget = applyMagicSwapTarget(checkTarget, currentMagicSwap) ?? checkTarget;
           action.mechWolfCheckTarget = checkTarget;
+          // 機械狼學預言家／通靈師查驗惡靈騎士 → 機械狼被反傷（Leo 2026-12-10 確認）
+          if (mechState.skill === 'check_camp' || mechState.skill === 'check_exact') {
+            markEvilKnightReflect(action, checkTarget, action.members[0]);
+          }
           if (mechState.skill === 'check_exact') {
             action.mechWolfCheckRole = getExactCheckDisplayedRole(effectiveCheckTarget, getEffectiveRoleForPlayer(effectiveCheckTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers);
           } else {
@@ -1251,6 +1261,15 @@ export default function NightScreen() {
         // 獵魔人指向惡靈騎士 → 他夜間仍不會死，獵魔人被反傷
         if (roleId === 'witch_hunter') {
           markEvilKnightReflect(action, action.witchHunterTarget, action.members[0]);
+        }
+        // 守衛是神職，守護惡靈騎士會被反傷（Leo 2026-12-10 確認）；守護不壓住反傷
+        if (roleId === 'guard') {
+          markEvilKnightReflect(action, action.protectTarget, action.members[0]);
+        }
+        // 攝夢人是神職，保護惡靈騎士會被反傷、攝夢人會死（Leo 2026-12-10 確認）；
+        // 反傷先觸發，但他對惡靈騎士的保護那晚仍然生效（結算時不因攝夢人死亡而取消）。
+        if (roleId === 'dreamwalker') {
+          markEvilKnightReflect(action, action.dreamwalkerTarget, action.members[0]);
         }
         if (roleId === 'wolf_beauty') {
           action.wolfBeautyTarget = actionTargets['charm']?.[0];
@@ -1514,6 +1533,18 @@ export default function NightScreen() {
     upperDeadPlayers,
     previewNightDeaths,
   );
+  const previewNightCauseMap = getNightDeathCauseMap(
+    previewNightDeaths.length > 0 ? [previewNightDeaths] : [],
+    nightActions,
+    roleMembersMap,
+    playerCardMap,
+    upperDeadPlayers,
+    cupidLovers,
+    gameMode,
+    slaveTraderSlaves,
+    fireWolfBurnRecords,
+    prevDreamwalkerTarget,
+  );
   const previewNightWinResult = isDone
     ? computeWinResult({
         gameMode,
@@ -1530,24 +1561,23 @@ export default function NightScreen() {
         idiotFlippedCountsAsGod: ruleOptions.idiotFlippedCountsAsGod,
         ignoreMartyrEdgeWin: shouldIgnoreWolfBeautyMartyrEdgeWin(
           ruleOptions.wolfBeautyLastWolfMartyrEdgeWin,
-          getNightDeathCauseMap(
-            previewNightDeaths.length > 0 ? [previewNightDeaths] : [],
-            nightActions,
-            roleMembersMap,
-            playerCardMap,
-            upperDeadPlayers,
-            cupidLovers,
-            gameMode,
-            slaveTraderSlaves,
-            fireWolfBurnRecords,
-            prevDreamwalkerTarget,
-          ),
+          previewNightCauseMap,
           gameMode,
           roleMembersMap,
           playerCardMap,
           upperDeadPlayers,
           fireWolfBurnRecords,
         ),
+        martyrEdgeWin:
+          ruleOptions.wolfBeautyLastWolfMartyrEdgeWin &&
+          hasWolfBeautyMartyrGoodDeath(
+            previewNightCauseMap,
+            gameMode,
+            roleMembersMap,
+            playerCardMap,
+            upperDeadPlayers,
+            fireWolfBurnRecords,
+          ),
       })
     : null;
   const displayedWinResult = previewNightWinResult ?? winResult;
@@ -1930,11 +1960,14 @@ export default function NightScreen() {
             <>
               {deathAbilityStatuses.map(({ player, status }) => {
                 const isHunter = roleId === 'hunter';
+                const isBlackWolfKing = roleId === 'black_wolf_king';
+                // 黑狼王用「開槍」，只有狼王用「帶人」。
+                const canShoot = isHunter || isBlackWolfKing;
                 if (status === 'poisoned') {
                   return (
                     <View key={player} style={[styles.infoCard, { borderColor: Colors.danger }]}>
                       <Text style={[styles.infoCardTitle, { color: Colors.danger }]}>❌ {player}號無法發動技能</Text>
-                      <Text style={styles.infoCardBody}>{isHunter ? '無法開槍' : '無法發動帶人'}</Text>
+                      <Text style={styles.infoCardBody}>{canShoot ? '無法開槍' : '無法發動帶人'}</Text>
                     </View>
                   );
                 }
@@ -1952,7 +1985,7 @@ export default function NightScreen() {
                         {sealedByBloodMoon
                           ? '血月使徒自爆，今晚神職技能失效'
                           : sealedByMummy
-                          ? (isHunter ? '獵人不可開槍' : `${deathGunRoleName}不可帶人`)
+                          ? (canShoot ? `${deathGunRoleName}不可開槍` : `${deathGunRoleName}不可帶人`)
                           : '因攝夢或狼美人殉情死亡，不能發動技能'}
                       </Text>
                     </View>
@@ -1961,7 +1994,7 @@ export default function NightScreen() {
                 return (
                   <View key={player} style={[styles.infoCard, { borderColor: Colors.village }]}>
                     <Text style={[styles.infoCardTitle, { color: Colors.village }]}>✅ {player}號可以發動技能</Text>
-                    <Text style={styles.infoCardBody}>{isHunter ? '可以開槍' : '可以發動帶人'}</Text>
+                    <Text style={styles.infoCardBody}>{canShoot ? '可以開槍' : '可以發動帶人'}</Text>
                   </View>
                 );
               })}
@@ -1995,11 +2028,9 @@ export default function NightScreen() {
           <View style={[styles.infoCard, { borderColor: Colors.wolf }]}>
             <Text style={[styles.infoCardTitle, { color: Colors.wolf }]}>💀 惡靈騎士</Text>
             <Text style={styles.infoCardBody}>
-              夜間免疫狼刀與毒藥（毒藥被浪費）；機械狼穿盾刀、神射手擊殺、盲人武士擊殺、獵人／幸運兒夜槍仍可殺死他。
-              {evilKnightShieldedByGuardTonight
-                ? ' 今晚他被守衛守護 → 不觸發反傷。'
-                : evilKnightReflectAvailable
-                ? ` 女巫毒、預言家／通靈師查驗、機械狼毒藥、幸運兒毒藥、獵魔人狩獵會反傷該名玩家（${ruleOptions.evilKnightReflectUnlimited ? '本場不限次數' : '本局還有一次額度'}）。`
+              夜間免疫所有狼刀與毒藥（毒藥被浪費）；薩滿刀、神射手擊殺、盲人武士擊殺、獵人／幸運兒夜槍仍可殺死他。
+              {evilKnightReflectAvailable
+                ? ` 神職對他用技能（女巫毒、預言家／通靈師查驗、守衛守護、獵魔人狩獵、奴隸販子奴役、靈狼／機械狼學到的神職技能）會反傷該名玩家（${ruleOptions.evilKnightReflectUnlimited ? '本場不限次數' : '本局還有一次額度'}）。`
                 : ' 反傷已消耗，本局只剩夜間免疫狼刀與毒藥。'}
               黑市商人送禮不觸發反傷。不能自刀、不能自爆。
             </Text>

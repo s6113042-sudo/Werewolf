@@ -169,10 +169,10 @@ expectEqual('summary: masked player off the floor → no effect',
   sum2.find(line => line.includes('假面')).includes('不在舞池，無效果'), true);
 expectEqual('summary: empty mask action', buildNightSummary([maskAct()], roles).some(line => line.includes('假面') && line.includes('未行動')), true);
 
-// ── 自爆：隱狼、機械狼、假面完全不能自爆（含警上自爆）──
-expectEqual('never-self-destruct set is hidden wolf, mech wolf, mask',
-  [...NEVER_SELF_DESTRUCT_ROLE_IDS].sort(), ['hidden_wolf', 'mask', 'mech_wolf'].sort());
-for (const roleId of ['hidden_wolf', 'mech_wolf', 'mask']) {
+// ── 自爆：隱狼、機械狼、假面、狼美人、惡靈騎士、黑狼王完全不能自爆（含警上自爆）──
+expectEqual('never-self-destruct set is hidden wolf, mech wolf, mask, wolf beauty, evil knight, black wolf king',
+  [...NEVER_SELF_DESTRUCT_ROLE_IDS].sort(), ['hidden_wolf', 'mask', 'mech_wolf', 'wolf_beauty', 'evil_knight', 'black_wolf_king'].sort());
+for (const roleId of ['hidden_wolf', 'mech_wolf', 'mask', 'wolf_beauty', 'evil_knight', 'black_wolf_king']) {
   expectEqual(`${roleId} cannot self-destruct (day or sheriff explosion)`, canRoleSelfDestruct(roleId), false);
   expectEqual(`${roleId} still cannot self-destruct if gray-wolf option is on`, canRoleSelfDestruct(roleId, { bigGrayWolfCanSelfDestruct: true }), false);
 }

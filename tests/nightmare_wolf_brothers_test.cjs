@@ -200,6 +200,23 @@ expectTrue('摘要：恐懼神職寫技能失效',
 expectTrue('摘要：狼弟覺醒夜空過寫作廢',
   summary([{ roleId: 'wolf_younger', members: [7], wolfYoungerAwakeningNight: true }], { ...roles, wolf_elder: [6] }).some(l => l.includes('覺醒刀空過')));
 
+// ── 文件計數：狼 21＋好人 28＋第三方 1＝50（好人標題舊寫 27 是筆誤） ──
+{
+  const rulesGrok = fs.readFileSync(path.join(__dirname, '..', 'RULES_GROK.md'), 'utf8');
+  expectTrue('RULES_GROK 索引：狼人陣營（21）、好人陣營（28）、第三方（1）',
+    rulesGrok.includes('### 狼人陣營（21）') &&
+    rulesGrok.includes('### 好人陣營（28）') &&
+    rulesGrok.includes('### 第三方（1）'));
+}
+
+// ── 狼弟覺醒刀按鈕只在覺醒夜出現（非覺醒夜不顯示、不跳空過確認） ──
+{
+  const nightScreen = fs.readFileSync(path.join(__dirname, '..', 'src/screens/NightScreen.tsx'), 'utf8');
+  expectTrue('NightScreen：覺醒刀按鈕只在覺醒夜提供',
+    nightScreen.includes("roleId === 'wolf_younger'") &&
+    nightScreen.includes('isWolfYoungerSoloKnifeNight(nightHistory, roleMembersMap, deadPlayers) ? roleConfig.actions : []'));
+}
+
 // ── 夜間唸詞 ──
 expectTrue('夢魘唸詞提到恐懼', getNightNarration('nightmare').stages.action.join('').includes('恐懼'));
 expectTrue('狼弟唸詞提到覺醒刀', getNightNarration('wolf_younger').stages.action.join('').includes('覺醒刀'));

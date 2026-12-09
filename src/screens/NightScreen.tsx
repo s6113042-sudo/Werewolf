@@ -306,6 +306,8 @@ export default function NightScreen() {
     ? (bigGrayCanPierce ? roleConfig.actions : [])
     : roleId === 'fortune_teller'
     ? (fortuneTellerCanUse ? roleConfig.actions : [])
+    : roleId === 'wolf_younger'
+    ? (isWolfYoungerSoloKnifeNight(nightHistory, roleMembersMap, deadPlayers) ? roleConfig.actions : [])
     : witchHunterNight1Blocked
     ? roleConfig.actions.filter(action => action.key !== 'hunt')
     : (maskNight1Blocked || dancerNight1Blocked)

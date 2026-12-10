@@ -1,3 +1,4 @@
+import {getPlayerStatusMarkers,getGuardedPlayers,getPoisonedPlayers} from '../utils/playerStatusMarkers';
 import { archiveCurrentGame } from '../store/gameHistory';
 import { useHostHeader } from '../components/useHostHeader';
 import { dayStyles as shared } from '../theme/dayStyles';
@@ -10,16 +11,16 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
 import { Colors } from '../theme/colors';
 import { ROLES, roleMechanic, canRoleSelfDestruct, getRole, isRoleAvailableInMode } from '../data/roles';
-import { useGameStore, canPlayerSelfDestruct, getPreviousDreamwalkerTarget } from '../store/gameStore';
+import { useGameStore, getNightDeathAbilityStatus, getBlackMarketState, canPlayerSelfDestruct, getPreviousDreamwalkerTarget } from '../store/gameStore';
 import {
-  createDualFlow, advanceDualStage, activeCard, cardRole, livingPlayers, isCardDead,
+  answerSequencePrince, sequencePrinceCandidates, enterDualPkRound, createDualFlow, advanceDualStage, activeCard, cardRole, livingPlayers, isCardDead,
   answerChoice, choiceTargets, choiceTargetCard, electSheriff, useDaySkill, votePlayer, voteTargets,
   registerActiveRole, recordMonkVote, type DualFlow, type DualStage,
 } from '../game/dualFlow';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Day'>;
 const titles: Record<DualStage, string> = {
-  sheriff: '競選警長', night_results: '公布夜間結果', day_switch: '白天身分切換',
+  prince_review:'定序王子確認', prince_speech:'定序王子額外發言', sheriff: '競選警長', night_results: '公布夜間結果', day_switch: '白天身分切換',
   speech: '發言', vote: '投票放逐', blood_results: '血月真結果與夜間結算',
   blood_switch: '血月後白天身分切換', night_switch: '進入夜晚・身分切換',
   next_night: '夜間技能操作', ended: '遊戲結束',
@@ -40,11 +41,11 @@ export default function DualDayScreen() {
   const [target, setTarget] = useState<number | null>(null);
   const [actor, setActor] = useState<number | null>(null);
   const [reveal, setReveal] = useState<number | null>(null);
-  const update = (next: DualFlow) => { if (next !== flow) { store.setDualFlow(next); setTarget(null); setActor(null); setDayActionOpen(false); setSelectingVoters(false); } };
+  const update = (next: DualFlow) => { if (next !== flow) { store.setDualFlow(next); if(next.stage==='prince_speech'){setVoters([]);setExecutioner(undefined);setVoteReview(false);} setTarget(null); setActor(null); setDayActionOpen(false); setSelectingVoters(false); } };
 
   useEffect(() => {
     if (store.dualFlow || store.winResult) return;
-    store.setDualFlow(createDualFlow({ ruleOptions: store.ruleOptions, bloodMoonSealedNight: store.bloodMoonSealedNight, lovers: store.cupidLovers, slaves: store.slaveTraderSlaves, mode: store.gameMode, singleWinRule: store.singleWinRule, boardBefore: store.boardState, night: store.currentNight, playerCount: store.playerCount,
+    store.setDualFlow(createDualFlow({ badgeEnabled:store.badgeEnabled, ruleOptions: store.ruleOptions, bloodMoonSealedNight: store.bloodMoonSealedNight, lovers: store.cupidLovers, slaves: store.slaveTraderSlaves, mode: store.gameMode, singleWinRule: store.singleWinRule, boardBefore: store.boardState, night: store.currentNight, playerCount: store.playerCount,
       selectedRoles: store.selectedRoles, cards: store.playerCardMap, members: store.roleMembersMap,
       upperDead: store.upperDeadPlayers, dead: store.deadPlayers, actions: store.nightActions,
       history: store.nightHistory, goldenBabies: store.goldenBabyPlayers, burns: store.fireWolfBurnRecords,
@@ -89,6 +90,13 @@ export default function DualDayScreen() {
     const chosen = multiple ? multiple.includes(player) : selected === player;
     return <PlayerButton key={player} num={player} size={size} accessibilityLabel={label(player) + (allowed.includes(player) ? '' : ' 不可選')}
       bg={chosen ? Colors.danger + '25' : Colors.surface} border={chosen ? Colors.danger : Colors.surfaceLight} textColor={chosen ? Colors.danger : Colors.text}
+      statusMarkers={getPlayerStatusMarkers({player,isDead:dead,lastNightActions:flow.context.actions,
+        guardedPlayers:flow.nightAnnounced && flow.nightResolved ? getGuardedPlayers(flow.context.actions):[],
+        poisonedPlayers:flow.nightAnnounced && flow.nightResolved ? getPoisonedPlayers(flow.context.actions):[],
+        blackMarket:getBlackMarketState([...flow.context.history.filter(r=>r.nightNumber!==flow.context.night),{nightNumber:flow.context.night,actions:flow.context.actions,summary:[]}],flow.context.night,true),
+        cannotShoot:flow.nightAnnounced && flow.nightResolved && ['hunter','wolf_king'].includes(roleMechanic(cardRole(flow,card))??'') && getNightDeathAbilityStatus(player,flow.context.actions,flow.context.members,flow.context.cards,flow.context.upperDead,flow.context.previousDreamTarget,flow.context.lovers,flow.context.mode,flow.context.burns)!=='can_trigger',
+        lostVote:store.ruleOptions.idiotFlippedCanVote===false && flow.usedSkills.includes('idiot.flip:'+player+':'+card.slot),
+        idiotFlipped:flow.usedSkills.includes('idiot.flip:'+player+':'+card.slot)}).map(m=>m.text).concat(flow.usedSkills.includes('sequence_prince.rewind:'+player+':'+card.slot)?['🤴翻牌']:[])}
       label={chosen ? '✓' : undefined} sublabel={flow.sheriff === player ? '⭐' : undefined} isDead={dead} disabled={!allowed.includes(player)}
       isDualMode={isDual} upperRole={roleInfo(pair?.upper)} lowerRole={roleInfo(pair?.lower)} upperDead={card.slot === 'lower'} onPress={() => onSelect(player)} />;
   })}</View>;
@@ -107,10 +115,10 @@ export default function DualDayScreen() {
     : flow.stage === 'night_switch' ? '確認切換：啟用日間上牌死亡者的下牌'
     : flow.stage === 'next_night' ? '開始下一晚技能操作'
     : flow.stage === 'sheriff' ? '競選完成，進入公布夜間結果'
-    : '發言完成，進入投票';
+    : flow.stage === 'prince_speech' ? '王子發言完成，重新投票' : '發言完成，進入投票';
 
   const stageTitle = flow.stage === 'vote' && voteReview ? '放逐結果' : titles[flow.stage];
-  const stageProgress = { sheriff:0, night_results:25, day_switch:35, speech:50, vote:75, blood_results:85, blood_switch:90, night_switch:95, next_night:100, ended:100 }[flow.stage];
+  const stageProgress = { prince_review:78,prince_speech:70,sheriff:0, night_results:25, day_switch:35, speech:50, vote:75, blood_results:85, blood_switch:90, night_switch:95, next_night:100, ended:100 }[flow.stage];
   return <View style={shared.container}>
     <View style={shared.progressBar}><View style={[shared.progressFill,{ width:stageProgress + '%' as any }]} /></View>
     <View style={shared.header}><Text style={shared.headerEmoji}>{flow.stage === 'sheriff' ? '⭐' : flow.stage === 'speech' ? '💬' : flow.stage === 'vote' ? '🗳️' : '📢'}</Text>
@@ -131,6 +139,12 @@ export default function DualDayScreen() {
       {button('確認指定目標', () => update(answerChoice(flow, target)), target === null || (pending.kind === 'bishop' && cardRole(flow, choiceTargetCard(flow, pending, target)) === undefined))}
       {button(pending.kind === 'badge' ? '撕毀警徽' : '不發動／沒有有效目標', () => update(answerChoice(flow, null)), pending.kind === 'bishop' && choiceTargets(flow, pending).length > 0)}
     </View> : <>
+      {flow.stage === 'prince_review' && <View style={styles.panel}>
+        <Text style={styles.text}>先確認定序王子是否翻牌重投，再結算放逐；被選為放逐對象的王子仍可發動。</Text>
+        {sequencePrinceCandidates(flow).map(p=>button(p+'號定序王子發動，翻牌重新投票',()=>update(answerSequencePrince(flow,p))))}
+        {button('定序王子不發動，確認原投票',()=>update(answerSequencePrince(flow,null)))}
+      </View>}
+      {flow.stage === 'prince_speech' && <Text style={styles.text}>僅定序王子額外發言一次；期間不能自爆或騎士決鬥。</Text>}
       {flow.stage === 'sheriff' && !dayActionOpen && <View style={styles.panel}>
         <Text style={styles.text}>請選擇警長；夜間資訊將於競選後公布。</Text>
         {!dayActionOpen && grid(living, setTarget)}
@@ -169,6 +183,7 @@ export default function DualDayScreen() {
           </>}
         </>}
 
+        {flow.voteRound !== 2 && button('平票，進入第二輪（PK）投票',()=>update(enterDualPkRound(flow)))}
         {button('流票', () => update(votePlayer(flow, null)))}
         {living.some(player => cardRole(flow, activeCard(flow, player)) === 'monk') && <>
           {button('記錄僧侶票型', () => { if (target !== null) update(recordMonkVote(flow, target)); }, target === null)}
@@ -200,7 +215,7 @@ export default function DualDayScreen() {
       {button('取消補登', () => setReveal(null))}
     </View>}
     </ScrollView>
-    {!pending && !flow.winner && !dayActionOpen && !selectingVoters && <View style={shared.footer}>
+    {!pending && !flow.winner && flow.stage !== 'prince_review' && !dayActionOpen && !selectingVoters && <View style={shared.footer}>
       {flow.stage === 'vote' ? button('確認放逐並執行死亡結算', () => update(votePlayer(flow,target,voters,executioner)),target === null || cardRole(flow,activeCard(flow,target)) === undefined || (living.some(p => roleMechanic(cardRole(flow,activeCard(flow,p))) === 'executioner') && !voteReview))
         : button(nextLabel,next)}
     </View>}

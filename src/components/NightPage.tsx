@@ -2,9 +2,9 @@ import React from 'react';
 import { View, ScrollView, StyleSheet } from 'react-native';
 import { Colors } from '../theme/colors';
 
-export default function NightPage({ progress, header, players, banner, children, footer }: {
+export default function NightPage({ progress, header, players, banner, children, footer, overlay }: {
   progress: number; header: React.ReactNode; players: React.ReactNode;
-  banner?: React.ReactNode; children: React.ReactNode; footer: React.ReactNode;
+  overlay?: React.ReactNode; banner?: React.ReactNode; children: React.ReactNode; footer: React.ReactNode;
 }) {
   return <View style={styles.container}>
     <View style={styles.progressBar}><View style={[styles.progressFill, { width: `${progress}%` }]} /></View>
@@ -14,6 +14,7 @@ export default function NightPage({ progress, header, players, banner, children,
       <ScrollView style={styles.actionScroll} contentContainerStyle={styles.bottomHalf}>{children}</ScrollView>
       <View style={styles.footer}>{footer}</View>
     </View>
+    {overlay}
   </View>;
 }
 const styles = StyleSheet.create({

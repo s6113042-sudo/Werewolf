@@ -56,6 +56,7 @@ for (const r of [...nightRoles].sort((a, b) => a.defaultOrder - b.defaultOrder))
 }
 expectEqual('integrated night roles retain magician/trickster/dreamwalker order', order('magician') < order('trickster') && order('trickster') < order('dreamwalker'), true);
 
+
 // ── wolf kill participation ──
 const participants = getWolfNightParticipants(
   'single',

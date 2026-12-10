@@ -8,11 +8,12 @@ import {
 } from '../store/gameStore';
 
 export type DualStage = 'sheriff' | 'night_results' | 'day_switch' | 'speech' | 'vote'
-  | 'blood_results' | 'blood_switch' | 'night_switch' | 'next_night' | 'ended';
+  | 'prince_review' | 'prince_speech' | 'blood_results' | 'blood_switch' | 'night_switch' | 'next_night' | 'ended';
 export type CardSlot = 'upper' | 'lower';
 export interface CardRef { player: number; slot: CardSlot }
 export interface DualDeath extends CardRef { timing: 'night' | 'day'; cause: string; batch: number }
 export interface DualContext {
+  badgeEnabled?: boolean;
   ruleOptions?: Partial<RuleOptions>; bloodMoonSealedNight?: number | null; nextBloodMoonSealedNight?: number;
   lovers?: [number, number] | null; slaves?: number[];
   mode?: 'single' | 'dual'; singleWinRule?: 'edge' | 'city'; boardBefore?: BoardState;
@@ -43,6 +44,8 @@ export interface DualFlow {
   endDayRequested: boolean; winner: WinResult | null;
   agenda: NightTask[]; audit: string[]; batch: number;
   sheriffExplosionCount: number; sheriffBadgeDestroyed: boolean;
+  princeVote?: {target:number|null; voters:number[]; executioner?:number; pk?:boolean};
+  princeReviewed?: boolean; princeRepeat?: boolean; voteRound?: 1 | 2;
   lastExiled?: CardRef; monkVoteCard?: CardRef | null;
 }
 
@@ -105,7 +108,7 @@ export function createDualFlow(context: DualContext): DualFlow {
     const player = i + 1;
     return [player, context.upperDead.includes(player) ? 'lower' : 'upper'];
   })) as Record<number, CardSlot>;
-  const flow: DualFlow = { version: 1, context: JSON.parse(JSON.stringify(context)), stage: 'sheriff', activeSlots,
+  const flow: DualFlow = { version: 1, context: JSON.parse(JSON.stringify(context)), stage: context.badgeEnabled === false ? 'night_results' : 'sheriff', activeSlots,
     boardState: cloneBoard(context.boardBefore ?? emptyBoardState()),
     deaths: [], nightResolved: false, nightAnnounced: false,
     bloodMoon: context.actions.some(action => action.roleId === 'blood_moon' && action.bloodMoonActivated),
@@ -307,6 +310,8 @@ export function advanceDualStage(flow: DualFlow): DualFlow {
       else { next.nightAnnounced = true; next.stage = next.context.mode === 'single' ? (next.endDayRequested ? 'next_night' : 'speech') : 'day_switch'; }
       break;
     case 'day_switch': switchCards(next, 'night'); next.stage = next.endDayRequested ? (next.bloodMoon ? 'blood_results' : 'night_switch') : 'speech'; break;
+    case 'prince_review': return flow;
+    case 'prince_speech': next.stage = 'vote'; break;
     case 'speech': next.stage = next.endDayRequested ? (next.bloodMoon ? 'blood_results' : 'night_switch') : 'vote'; break;
     case 'vote': next.stage = next.bloodMoon ? 'blood_results' : next.context.mode === 'single' ? 'next_night' : 'night_switch'; break;
     case 'blood_results':
@@ -353,6 +358,9 @@ export function useDaySkill(flow: DualFlow, actor: number, kind: 'self_destruct'
 export function votePlayer(flow: DualFlow, target: number | null, voters: number[] = [], executioner?: number): DualFlow {
   if (flow.stage !== 'vote' || flow.pending.length || flow.winner || (target !== null && !voteTargets(flow).includes(target))) return flow;
   const next = copy(flow);
+  if (!flow.princeReviewed && !flow.princeRepeat && flow.voteRound !== 2 && sequencePrinceCandidates(flow).length) {
+    next.stage = 'prince_review'; next.princeVote = {target,voters,executioner}; return next;
+  }
   if (executioner !== undefined) {
     if (!livingPlayers(flow).includes(executioner) || roleMechanic(cardRole(flow, activeCard(flow, executioner))) !== 'executioner' || target === null) return flow;
     voters = livingPlayers(flow);
@@ -375,4 +383,29 @@ export function recordMonkVote(flow: DualFlow, target: number): DualFlow {
   if (flow.stage !== 'vote' || flow.pending.length || !voteTargets(flow).includes(target) ||
     !livingPlayers(flow).some(player => cardRole(flow, activeCard(flow, player)) === 'monk')) return flow;
   const next = copy(flow); next.monkVoteCard = activeCard(next, target); return next;
+}
+
+
+export function sequencePrinceCandidates(flow: DualFlow): number[] {
+  return livingPlayers(flow).filter(player => roleMechanic(cardRole(flow,activeCard(flow,player))) === 'sequence_prince' && !flow.usedSkills.includes('sequence_prince.rewind:'+player+':'+activeCard(flow,player).slot));
+}
+export function answerSequencePrince(flow: DualFlow, actor: number | null): DualFlow {
+  if (flow.stage !== 'prince_review' || !flow.princeVote || flow.winner) return flow;
+  if (actor !== null && !sequencePrinceCandidates(flow).includes(actor)) return flow;
+  const next = copy(flow); const vote = next.princeVote!; delete next.princeVote;
+  if (actor === null) {
+    next.stage='vote'; next.princeReviewed=true;
+    if (vote.pk) {next.voteRound=2;return next;}
+    return votePlayer(next,vote.target,vote.voters,vote.executioner);
+  }
+  next.usedSkills.push('sequence_prince.rewind:'+actor+':'+activeCard(next,actor).slot);
+  next.stage='prince_speech'; next.princeRepeat=true; next.monkVoteCard=null;
+  next.audit.push(actor+'號定序王子翻牌，取消本次投票；王子額外發言後重新投票。');
+  return next;
+}
+export function enterDualPkRound(flow: DualFlow): DualFlow {
+  if (flow.stage !== 'vote' || flow.pending.length || flow.winner) return flow;
+  const next=copy(flow);
+  if (!flow.princeRepeat && !flow.princeReviewed && flow.voteRound !== 2 && sequencePrinceCandidates(flow).length) {next.stage='prince_review';next.princeVote={target:null,voters:[],pk:true};return next;}
+  next.voteRound=2;next.princeReviewed=true;return next;
 }

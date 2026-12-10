@@ -32,7 +32,7 @@ async function openDay(browser, bloodMoon = false, killTarget = 1) {
       members[role] = [...new Set([...(members[role] ?? []), Number(text)])];
     }
     store.getState().resetGameProgress();
-    store.setState({ gameMode: 'dual', playerCount: 6, selectedRoles: Object.entries(counts).map(([roleId, count]) => ({ roleId, count })),
+    store.setState({ badgeEnabled:true, gameMode: 'dual', playerCount: 6, selectedRoles: Object.entries(counts).map(([roleId, count]) => ({ roleId, count })),
       playerCardMap: cards, roleMembersMap: members, goldenBabyPlayers: [5], currentNight: 1,
       nightOrder: ['werewolf'], currentStep: 1, nightHistory: [],
       nightActions: [...(bloodMoon ? [{ roleId: 'blood_moon', members: [2], bloodMoonActivated: true }] : []), { roleId: 'werewolf', members: [2], killTarget }],

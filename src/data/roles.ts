@@ -21,6 +21,7 @@ export type SkillField =
   | 'sunTarget' | 'vampireTargets' | 'guiltMarkTarget' | 'guiltKillTargets'
   | 'blackMarketTarget' | 'luckyCheckTarget' | 'luckyPoisonTarget'
   | 'tricksterSwap' | 'mediumCheckTarget' | 'bigGrayWolfKillTarget' | 'mechWolfLearnTarget' | 'mechWolfCheckTarget' | 'mechWolfProtectTarget' | 'mechWolfPoisonTarget' | 'mechWolfKillTarget'
+  | 'nightmareTarget' | 'wolfYoungerKillTarget' | 'fortuneTellerTarget' | 'dancerTargets' | 'maskCheckTarget' | 'maskTarget'
   | 'circusTargets' | 'fisherTarget' | 'healTarget' | 'toxicTarget';
 export type SkillResourceFlag = 'saveUsed' | 'poisonUsed' | 'sharpshooterUsed' | 'knightUsed'
   | 'fireWolfUsed' | 'spiritWolfSaveUsed' | 'spiritWolfPoisonUsed';
@@ -155,6 +156,18 @@ export interface RoleDefinition {
 }
 
 export const ROLES: RoleDefinition[] = [
+  {
+    id: 'nightmare',
+    name: '夢魘',
+    emoji: '😱',
+    defaultOrder: 1,
+    actionPrompt: '夢魘請睜眼（盜賊之後行動）。選擇一名玩家進行恐懼（不能選自己、不能連續兩晚恐懼同一人、可以空過）。被恐懼的神職當晚不能發動技能；被恐懼的獵人若當夜死亡，白天不能開槍；被恐懼的靈狼／機械狼，學到的神技能當晚失效；被恐懼的若是狼人，當晚集體狼刀空刀（女巫看不到集體刀口），但有額外技能的狼自己的刀仍可用。恐懼完成後，夢魘與狼隊一起選狼刀目標（於狼人回合一併刀人）。',
+    description: '狼人陣營。盜賊之後單獨睜眼恐懼一名玩家（不可選自己、不可連續兩晚同一人、可空過）：被恐懼的神職當晚技能失效、被恐懼的獵人當夜死亡不能開槍、被恐懼的靈狼／機械狼學到的神技能當晚失效、被恐懼的是狼人則當晚集體狼刀空刀（但狼弟覺醒刀、機械狼穿盾刀、大灰狼追刀、天狗刀、靈狼刀、火狼代刀等單獨刀仍可用）。入狼隊與狼隊一起刀人；不能自爆、不能自刀，且不能成為狼刀目標。',
+    team: 'wolf',
+    sideCategory: 'wolf', seerResult: 'wolf',
+    selfDestruct: 'none', wolfMeeting: 'meets', nightStep: 'every_night', victoryAffiliation: 'wolf',
+    dualIdentity: 'none', isExtraOption: false, skills: [playerSkill('nightmare.fear','恐懼','nightmareTarget',{targets:{...OTHER_LIVING,repeat:'not_consecutive'},nightControl:{key:'fear',label:'😱 恐懼',color:'#673ab7'}}),SHARED_WOLF_KNIFE],
+  },
   {
     id: 'thief',
     name: '盜賊',
@@ -342,6 +355,42 @@ export const ROLES: RoleDefinition[] = [
     ],
   },
   {
+    id: 'mask',
+    name: '假面',
+    emoji: '👹',
+    defaultOrder: 16,
+    actionPrompt: '假面請睜眼（單獨行動，不入狼隊；第二晚起才有技能）。你可以詢問一名玩家是否在舞池，再選擇一名玩家給予面具（可空過、可給自己）。不能連續兩晚查驗同一人，也不能連續兩晚給同一人面具。',
+    description: '狼人陣營（僅單身分）。第二晚起，在舞者之後、狼隊之前單獨睜眼：可詢問一名玩家是否在舞池，再給一名玩家面具（兩者可不同人、可空過、面具可給自己；不能連續兩晚查驗或給面具同一人）。面具只翻轉目標在舞池裡的陣營判定，只對當晚舞池有效，不改變預言家、通靈師等夜晚查驗結果。不入狼隊、不可自爆；其他能刀的狼人死光後接手狼刀。免疫女巫毒藥。',
+    team: 'wolf',
+    sideCategory: 'wolf', seerResult: 'wolf',
+    selfDestruct: 'none', wolfMeeting: 'separate', nightStep: 'every_night', victoryAffiliation: 'wolf',
+    dualIdentity: 'single_only', isExtraOption: false, skills: [playerSkill('mask.check','詢問舞池','maskCheckTarget',{targets:{...OTHER_LIVING,repeat:'not_consecutive'},report:['immediate'],nightControl:{key:'maskcheck',label:'🔍 詢問是否在舞池',color:'#9c27b0'}}),playerSkill('mask.give','給予面具','maskTarget',{targets:{life:'living',selectable:'players',repeat:'not_consecutive'},nightControl:{key:'maskgive',label:'👹 給予面具',color:'#e94560'}})],
+  },
+  {
+    id: 'wolf_elder',
+    name: '狼兄',
+    emoji: '🐺',
+    defaultOrder: 17,
+    actionPrompt: '狼兄請睜眼。第一晚與狼弟互相確認身分（不可討論）；之後入狼隊，與狼兄以外能刀的狼人一起確認狼刀目標。狼兄可自刀、不能自爆。',
+    description: '狼人陣營。與狼弟成對出現（僅單身分）。第一晚與狼弟互認，之後入狼隊與狼隊一起刀人；可自刀、不能自爆；預言家查驗顯示狼人。',
+    team: 'wolf',
+    sideCategory: 'wolf', seerResult: 'wolf',
+    selfDestruct: 'none', wolfMeeting: 'meets', nightStep: 'every_night', victoryAffiliation: 'wolf',
+    dualIdentity: 'single_only', isExtraOption: false, skills: [SHARED_WOLF_KNIFE],
+  },
+  {
+    id: 'wolf_younger',
+    name: '狼弟',
+    emoji: '🐺',
+    defaultOrder: 18,
+    actionPrompt: '狼弟請睜眼。狼兄還在時不參加狼隊討論與集體刀；狼兄確認出局後的下一晚覺醒，獲得一次單獨的覺醒刀（可空過，女巫本人的解藥可救、但會穿守衛的盾；舞池守得住覺醒刀），之後的夜晚入隊與狼隊一起刀人。',
+    description: '狼人陣營。與狼兄成對出現（僅單身分）。狼兄在世時不參與狼刀；狼兄出局後覺醒，獲得一次單獨覺醒刀（可空過；解藥可救、穿守衛盾），之後入隊與狼隊一起刀人；可自刀、不能自爆。狼兄死亡前陣營查驗顯示好人，覺醒後顯示狼人（騎士、獵魔人、守墓人仍依真實身分視為狼人）。',
+    team: 'wolf',
+    sideCategory: 'wolf', seerResult: 'conditional',
+    selfDestruct: 'none', wolfMeeting: 'separate', nightStep: 'every_night', victoryAffiliation: 'wolf',
+    dualIdentity: 'single_only', isExtraOption: false, skills: [playerSkill('wolf_younger.awaken','覺醒刀','wolfYoungerKillTarget',{usage:ONCE,damageType:'wolf_knife',nightControl:{key:'youngerkill',label:'🐺 覺醒刀',color:'#e94560'}})],
+  },
+  {
     id: 'werewolf',
     name: '狼人',
     emoji: '🐺',
@@ -466,6 +515,18 @@ export const ROLES: RoleDefinition[] = [
       playerSkill('gargoyle.ambush', '偷襲神職', 'gargoyleTarget', { damageType: 'skill_knife', nightControl: { key: 'ambush', label: '🗿 偷襲神職', color: '#795548' } }),
       SHARED_WOLF_KNIFE,
     ],
+  },
+  {
+    id: 'fortune_teller',
+    name: '占卜師',
+    emoji: '🔭',
+    defaultOrder: 10,
+    actionPrompt: '占卜師請睜眼，是否發動「神算」？（整局一次）選擇一名存活玩家（可選自己），該玩家與其左右存活鄰座當晚被鎖定，狼人陣營當晚的殺人只能對鎖定的玩家。可以不發動。',
+    description: '單身分限定。神職。整局一次，夜晚可選擇一名存活玩家（可選自己），該玩家與其左右存活鄰座當晚被「鎖定」，狼人陣營當晚的刀（狼刀、追刀、天狗刀等）只能對鎖定圈內的玩家生效；薩滿刀與阿努比斯天秤不受限（不提供任何查驗情報）。',
+    team: 'village',
+    sideCategory: 'god', seerResult: 'good',
+    selfDestruct: 'none', wolfMeeting: 'none', nightStep: 'every_night', victoryAffiliation: 'village',
+    dualIdentity: 'single_only', isExtraOption: false, skills: [playerSkill('fortune_teller.lock','神算','fortuneTellerTarget',{usage:ONCE,nightControl:{key:'fortunelock',label:'🔭 神算',color:'#00acc1'}})],
   },
   {
     id: 'anubis',
@@ -734,6 +795,19 @@ export const ROLES: RoleDefinition[] = [
     ],
   },
   {
+    id: 'sequence_prince',
+    name: '定序王子',
+    emoji: '🤴',
+    // 白天技能，與白痴／騎士／主教同屬 999「白天行動確認輪」，不影響夜晚順序。
+    defaultOrder: 999,
+    actionPrompt: '定序王子請睜眼確認身分。閉眼。（白天技能：每個白天的第一次放逐投票結束後、確定結果前，可翻開角色牌讓時間回到這次投票前並重新投票；整局只能發動一次，不發動則保留到之後的白天。）',
+    description: '神職。場上有定序王子時，放逐投票後、確定結果前，先檢查並給他發動機會：可翻開角色牌發動技能，讓時間回到這次投票前並重新投票；重投前定序王子可額外發言一次，額外發言期間只有定序王子多講一次（不是整輪重來），狼隊與老流氓不可自爆、騎士不能使用技能。整局只能發動一次，而且必須翻牌。平票後的第二輪投票與警長投票不能發動；流票可以發動（同屬第一輪）。不發動就保留到之後的白天，不算用掉技能。被放逐的王子自己也能發動（此時遊戲還沒結束），翻開角色牌只代表身分、不代表死亡，不會觸發死亡技能；若為警長仍保留警徽（不移交、不撕毀）。單身分、雙身分都可用。',
+    team: 'village',
+    sideCategory: 'god', seerResult: 'good',
+    selfDestruct: 'none', wolfMeeting: 'none', nightStep: 'every_night', victoryAffiliation: 'village',
+    dualIdentity: 'none', isExtraOption: false, skills: [playerSkill('sequence_prince.rewind','重新投票',undefined,{phases:['day'],input:{type:'decision'},usage:ONCE,report:['day_resolution'],targets:{life:'none',selectable:'none',repeat:'not_applicable'}})],
+  },
+  {
     id: 'spirit_wolf',
     name: '靈狼',
     emoji: '👻',
@@ -906,6 +980,21 @@ export const ROLES: RoleDefinition[] = [
     ],
   },
   {
+    id: 'dancer',
+    name: '舞者',
+    emoji: '💃',
+    // 規則文件沒有給舞者明確的夜間順序數字。取 2（必須小於假面的 16，舞池要先於假面）：
+    //   - 與金寶寶／木乃伊同為 2，且在 ROLES 陣列中排在木乃伊之後 → 可被木乃伊封印
+    //   - 早於魔術師（3）→ 魔術師的「目標互換」不影響舞池成員（舞池目標不套用 magicSwap）
+    defaultOrder: 2,
+    actionPrompt: '舞者請睜眼（第一晚只確認身分；第二晚起才跳舞）。必須選 3 名存活玩家進入舞池（可包含自己；不能選已死亡或整局已進過舞池的玩家）。',
+    description: '神職（僅單身分）。第二晚起每晚必須讓 3 名存活玩家進舞池（不能空舞、不能只選 1–2 人）；舞池內陣營不同時，人數較少的陣營全部死亡（守衛與解藥救不了；仍受攝夢／科學怪人免疫，但被攝夢保護的人仍計入舞池人數），三人同陣營則無人死。每名玩家整局只能進一次舞池；場上符合條件的存活玩家不足 3 人時，該晚由 App 直接跳過。只有舞者本人也在舞池的那一晚，舞池三人免疫狼刀（只擋狼刀，不擋舞池判定造成的死亡）；舞者本人免疫女巫毒藥（其他來源的毒藥不在此免疫範圍）。',
+    team: 'village',
+    sideCategory: 'god', seerResult: 'good',
+    selfDestruct: 'none', wolfMeeting: 'none', nightStep: 'every_night', victoryAffiliation: 'village',
+    dualIdentity: 'single_only', isExtraOption: false, skills: [playerSkill('dancer.dance','舞池','dancerTargets',{canSkip:false,input:{type:'players',min:3,max:3},targets:{life:'living',selectable:'players',repeat:'once_per_card'},damageType:'skill_knife',nightControl:{key:'dance',label:'💃 舞池（必選3人）',color:'#ffc107'}})],
+  },
+  {
     id: 'villager',
     name: '村民',
     emoji: '👨‍🌾',
@@ -1041,7 +1130,7 @@ export const isNewRole = (id: string) => ['vampire', 'sun_knight', 'guilt', 'clo
 // Compatibility views derive from the canonical common fields.
 for (const role of ROLES) {
   Object.defineProperties(role, { category: { get: () => role.sideCategory === 'conditional' ? 'god' : role.sideCategory }, hasNightAction: { get: () => role.nightStep !== 'none' } });
-  const legacyOrder: Record<string, number> = {"thief":0,"cupid":10,"gravedigger":220,"magician":30,"trickster":40,"dreamwalker":50,"guard":60,"bear_tamer":230,"blood_moon":70,"crow":80,"hidden_wolf":160,"werewolf":170,"mech_wolf":180,"shapeshifter":90,"big_gray_wolf":190,"wolf_king":310,"white_wolf":110,"tengu":120,"gargoyle":130,"anubis":100,"seer":240,"medium":240,"witch_hunter":260,"witch":200,"sharpshooter":300,"black_market":320,"hunter":320,"bishop":9990,"old_rogue":9990,"frankenstein":140,"idiot":9990,"wild_child":210,"golden_baby":20,"knight":9990,"spirit_wolf":150,"shaman":50,"slave_trader":250,"fire_wolf":150,"blind_swordsman":280,"monk":270,"explorer":290,"mummy":20,"villager":9990,"sun_knight":35,"vampire":145,"clown":65,"guilt":175,"fisher_heavy":181,"fisher_medium":182,"fisher_light":183,"fisher_healthy":184,"old_fisherman":185,"plague_doctor":191,"poisoner":255};
+  const legacyOrder: Record<string, number> = {"thief":0,"nightmare":5,"dancer":25,"mask":165,"wolf_elder":170,"wolf_younger":180,"fortune_teller":95,"sequence_prince":9990,"cupid":10,"gravedigger":220,"magician":30,"trickster":40,"dreamwalker":50,"guard":60,"bear_tamer":230,"blood_moon":70,"crow":80,"hidden_wolf":160,"werewolf":170,"mech_wolf":180,"shapeshifter":90,"big_gray_wolf":190,"wolf_king":310,"white_wolf":110,"tengu":120,"gargoyle":130,"anubis":100,"seer":240,"medium":240,"witch_hunter":260,"witch":200,"sharpshooter":300,"black_market":320,"hunter":320,"bishop":9990,"old_rogue":9990,"frankenstein":140,"idiot":9990,"wild_child":210,"golden_baby":20,"knight":9990,"spirit_wolf":150,"shaman":50,"slave_trader":250,"fire_wolf":150,"blind_swordsman":280,"monk":270,"explorer":290,"mummy":20,"villager":9990,"sun_knight":35,"vampire":145,"clown":65,"guilt":175,"fisher_heavy":181,"fisher_medium":182,"fisher_light":183,"fisher_healthy":184,"old_fisherman":185,"plague_doctor":191,"poisoner":255};
   if (legacyOrder[roleMechanic(role.id)!] !== undefined) role.defaultOrder = legacyOrder[roleMechanic(role.id)!];
 }
 ROLES.sort((a,b) => a.defaultOrder - b.defaultOrder || Number(b.id === 'black_market') - Number(a.id === 'black_market'));
@@ -1230,7 +1319,9 @@ export function isWolfCheckRole(roleId: string | undefined): boolean {
   return getRole(roleId)?.seerResult === 'wolf';
 }
 
-export function canRoleSelfDestruct(roleId: string | undefined): boolean {
+export function canRoleSelfDestruct(roleId: string | undefined, options?: {bigGrayWolfCanSelfDestruct?: boolean}): boolean {
+  if (['nightmare','wolf_elder','wolf_younger','hidden_wolf','mech_wolf','mask'].includes(roleId ?? '')) return false;
+  if (roleId === 'big_gray_wolf' && options?.bigGrayWolfCanSelfDestruct === false) return false;
   const role = getRole(roleId);
   if (role?.team === 'wolf') return role.wolfMeeting === 'meets' || FISH_ROLES.includes(roleId ?? '');
   return (role?.selfDestruct ?? 'none') !== 'none';

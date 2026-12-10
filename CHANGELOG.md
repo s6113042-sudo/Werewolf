@@ -22,7 +22,7 @@ Android `versionCode` 目前仍為 `2`，與既有 `v1.0.1` APK 發布一致。�
 - `RULES_GROK.md`、`README.md` 同步更新為 50 個角色；夜晚順序表補上夢魘 1、狼兄 17、狼弟 18。`RULES.md` 未修改。
 - 驗證：新增 `tests/nightmare_wolf_brothers_test.cjs` 83/83 通過；29 個非 `pw_*` 測試檔全數通過；`npm run typecheck` 通過。
 - 來源：[PR #30](https://github.com/s6113042-sudo/Werewolf/pull/30)
-- 作者：Muse
+- 作者：Muse_Tangyuan
 
 ## V0.1.024（2026-12-08）
 

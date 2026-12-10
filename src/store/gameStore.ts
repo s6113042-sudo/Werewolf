@@ -60,6 +60,9 @@ export interface NightAction {
   fireWolfTarget?: number;
   fireWolfKillTarget?: number;
   bigGrayWolfKillTarget?: number;   // 大灰狼追刀（整局一次，女巫看不到）
+  nightmareTarget?: number;          // 夢魘恐懼目標（神職技能封印／狼刀空刀）
+  wolfYoungerKillTarget?: number;    // 狼弟覺醒刀（整局一次，穿守衛盾、解藥可救）
+  wolfYoungerAwakeningNight?: boolean; // 狼弟覺醒夜標記：只有覺醒夜（狼兄已出局後的下一晚）記錄的行動才算；狼兄在世時每晚的身分確認不算
   blindSwordsmanMode?: 'monk_vote' | 'kill';
   blindSwordsmanTarget?: number;
   explorerResult?: number | 'unknown';
@@ -1597,7 +1600,23 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     // 夜晚所有角色記錄完畢後，自動計算訓熊師結果（血月封印當晚不計算）
     const nightActions = rawActions.map(a => {
       if (a.roleId === 'bear_tamer' && !isBloodMoonSealed) {
-        return { ...a, bearTamerResult: computeBearTamerResult(a.members, roleMembersMap, playerCardMap, upperDeadPlayers, deadPlayers, totalPlayers, finalMagicSwap, getMechWolfCampCheckOverrides(nightHistory, currentNight, roleMembersMap)) };
+        return {
+          ...a,
+          bearTamerResult: computeBearTamerResult(
+            a.members,
+            roleMembersMap,
+            playerCardMap,
+            upperDeadPlayers,
+            deadPlayers,
+            totalPlayers,
+            finalMagicSwap,
+            {
+              ...getMechWolfCampCheckOverrides(nightHistory, currentNight, roleMembersMap),
+              // 狼兄在世時，狼弟對訓熊師也算好人（不叫）
+              ...getWolfYoungerCampCheckOverrides(roleMembersMap, deadPlayers),
+            },
+          ),
+        };
       }
       return a;
     });
@@ -1621,6 +1640,8 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
       ruleOptions.gargoyleMode,
       ruleOptions.bloodMoonMode,
       isBloodMoonSealed,
+      deadPlayers,
+      currentNight,
     );
     const record: NightRecord = { nightNumber: currentNight, actions: nightActions, summary };
     set(state => ({
@@ -2422,8 +2443,8 @@ export function mechWolfHasGun(actions: NightAction[]): boolean {
 /** 全程不能刀的狼人角色（目前只有隱狼）。不加入狼刀，也不阻擋官方石像鬼等「其他狼死光才接手」的角色接手。 */
 export const NEVER_KILL_WOLF_IDS = new Set(['hidden_wolf']);
 
-/** 完全不能自爆（白天一般自爆與警上自爆都禁止）：隱狼、機械狼、假面。 */
-export const NEVER_SELF_DESTRUCT_ROLE_IDS = new Set(['hidden_wolf', 'mech_wolf', 'mask']);
+/** 完全不能自爆（白天一般自爆與警上自爆都禁止）：隱狼、機械狼、假面、夢魘、狼兄、狼弟。 */
+export const NEVER_SELF_DESTRUCT_ROLE_IDS = new Set(['hidden_wolf', 'mech_wolf', 'mask', 'nightmare', 'wolf_elder', 'wolf_younger']);
 
 /** 該角色現在能不能自爆。警上自爆另須是狼人陣營（老流氓不能警上自爆）。 */
 export function canRoleSelfDestruct(
@@ -2435,6 +2456,126 @@ export function canRoleSelfDestruct(
   if (roleId === 'big_gray_wolf' && options?.bigGrayWolfCanSelfDestruct === false) return false;
   if (roleId === 'old_rogue') return true;
   return ROLES.find(r => r.id === roleId)?.team === 'wolf';
+}
+
+// ── 夢魘 nightmare ──────────────────────────────────────────────────────────
+/** 當晚夢魘的恐懼目標（不套用魔術師交換：夢魘在盜賊之後、魔術師之前行動，一定先於魔術師） */
+export function getNightmareTarget(
+  actions: NightAction[],
+): number | undefined {
+  return actions.find(a => a.roleId === 'nightmare')?.nightmareTarget;
+}
+
+/** 上一晚（已結束夜晚）的夢魘目標：不可連續兩晚恐懼同一人 */
+export function getPreviousNightmareTarget(
+  nightHistory: NightRecord[],
+  currentNight: number,
+): number | undefined {
+  const previous = [...nightHistory].reverse().find(record => record.nightNumber < currentNight);
+  return getNightmareTarget(previous?.actions ?? []);
+}
+
+function isWolfTeamRoleId(roleId: string | undefined): boolean {
+  if (!roleId) return false;
+  return ROLES.find(r => r.id === roleId)?.team === 'wolf';
+}
+
+/** 該玩家是否被夢魘恐懼（不套用魔術師交換：恐懼目標是原始值） */
+export function isPlayerFearedByNightmare(
+  actions: NightAction[],
+  player: number,
+): boolean {
+  return getNightmareTarget(actions) === player;
+}
+
+/** 該行動的執行者是否被夢魘恐懼（以行動 members 判斷；members 為空時不算被恐懼） */
+export function isNightmareFearedAction(
+  action: NightAction,
+  actions: NightAction[],
+): boolean {
+  const target = getNightmareTarget(actions);
+  return target !== undefined && action.members.includes(target);
+}
+
+/**
+ * 夢魘恐懼到狼隊的狼 → 當晚狼人沒有刀人權力，集體狼刀空刀（女巫看不到集體刀口）。
+ * 恐懼只取消集體狼刀：有額外技能的狼自己的刀不受影響（狼弟覺醒刀、機械狼穿盾刀、
+ * 大灰狼追刀、天狗刀、靈狼刀、火狼代刀等，結算時照常可用；Leo 2026-12-10 最終版）。
+ * 大灰狼首夜與小狼相認，算狼隊的狼：恐到大狼一樣讓集體刀空刀，追刀仍可用。
+ */
+export function isNightmareCancelingWolfKnife(
+  actions: NightAction[],
+  gameMode: GameMode = 'single',
+  roleMembersMap: Record<string, number[]> = {},
+  playerCardMap: Record<number, { upper?: string; lower?: string }> = {},
+  upperDeadPlayers: number[] = [],
+): boolean {
+  const target = getNightmareTarget(actions);
+  if (target === undefined) return false;
+  const roleId = getActiveRoleAtPhaseStart(
+    target, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers,
+  );
+  return isWolfTeamRoleId(roleId) || roleId === 'wild_child';
+}
+
+// ── 狼兄 wolf_elder / 狼弟 wolf_younger ─────────────────────────────────────
+/** 狼兄是否仍存活（狼弟以此判斷是否覺醒） */
+export function isWolfElderAlive(
+  roleMembersMap: Record<string, number[]> = {},
+  deadPlayers: number[] = [],
+): boolean {
+  return (roleMembersMap['wolf_elder'] ?? []).some(player => !deadPlayers.includes(player));
+}
+
+/** 狼弟是否已度過覺醒夜（覺醒當晚用過刀或空過之後即入隊）。
+ *  只有標記為覺醒夜的行動才算：狼兄在世時每晚的身分確認步驟也會被記錄，
+ *  若把那些算進去，覺醒夜永遠不會出現。 */
+export function hasWolfYoungerActed(nightHistory: NightRecord[]): boolean {
+  return nightHistory.some(record =>
+    record.actions.some(action => action.roleId === 'wolf_younger' && action.wolfYoungerAwakeningNight === true),
+  );
+}
+
+/** 覺醒刀（整局一次）是否已使用 */
+export function isWolfYoungerKnifeUsed(nightHistory: NightRecord[]): boolean {
+  return nightHistory.some(record =>
+    record.actions.some(action => action.roleId === 'wolf_younger' && action.wolfYoungerKillTarget !== undefined),
+  );
+}
+
+/** 覺醒刀夜：狼兄已出局、狼弟還活著、覺醒刀未用過、且狼弟尚未度過覺醒夜。
+ *  覺醒是「出局後的下一晚」（N+1，Leo 2026-12-10）：狼兄第一晚死 → 第二晚覺醒；
+ *  白天放逐死的亦同，出局後的下一晚覺醒。狼兄出局的當晚不算；狼弟若與狼兄同晚出局也沒有覺醒刀。 */
+export function isWolfYoungerSoloKnifeNight(
+  nightHistory: NightRecord[],
+  roleMembersMap: Record<string, number[]> = {},
+  deadPlayers: number[] = [],
+): boolean {
+  if (isWolfElderAlive(roleMembersMap, deadPlayers)) return false;
+  if (!(roleMembersMap['wolf_younger'] ?? []).some(player => !deadPlayers.includes(player))) return false;
+  if (isWolfYoungerKnifeUsed(nightHistory)) return false;
+  return !hasWolfYoungerActed(nightHistory);
+}
+
+/** 狼弟是否已加入狼隊集體刀（覺醒之後的夜晚） */
+export function isWolfYoungerJoinedWolf(
+  nightHistory: NightRecord[],
+  roleMembersMap: Record<string, number[]> = {},
+  deadPlayers: number[] = [],
+): boolean {
+  if (isWolfElderAlive(roleMembersMap, deadPlayers)) return false;
+  return isWolfYoungerKnifeUsed(nightHistory) || hasWolfYoungerActed(nightHistory);
+}
+
+/** 陣營查驗（預言家、訓熊師、天秤）：狼兄還在時，狼弟顯示好人（金水） */
+export function getWolfYoungerCampCheckOverrides(
+  roleMembersMap: Record<string, number[]> = {},
+  deadPlayers: number[] = [],
+): Record<number, boolean> {
+  if (!isWolfElderAlive(roleMembersMap, deadPlayers)) return {};
+  return Object.fromEntries(
+    (roleMembersMap['wolf_younger'] ?? []).map(player => [player, false]),
+  );
 }
 
 /** 預言家、訓熊師等「陣營查驗」：隱狼顯示好人；野孩子顯示狼人。 */
@@ -2750,6 +2891,7 @@ export function getWolfNightParticipants(
   upperDeadPlayers: number[] = [],
   deadPlayers: number[] = [],
   gargoyleMode: GargoyleRuleMode = 'ambush',
+  wolfYoungerJoined: boolean = false,   // ← 新增：狼弟覺醒後才加入狼刀
 ): number[] {
   const wolfRoleIds = new Set(ROLES.filter(role => role.team === 'wolf').map(role => role.id));
   const wolfPlayers = new Set<number>();
@@ -2765,6 +2907,8 @@ export function getWolfNightParticipants(
       (members ?? []).some(player => !deadPlayers.includes(player)),
     );
     for (const [roleId, members] of Object.entries(roleMembersMap)) {
+      // 狼弟：狼兄在世或尚未覺醒時，不參加狼隊集體刀
+      if (roleId === 'wolf_younger' && !wolfYoungerJoined) continue;
       if (!wolfRoleIds.has(roleId) && roleId !== 'wild_child') continue;
       if (isNeverKillWolfRole(roleId)) continue;
       if (hasLivingNonSoloWolf && soloWolfIds.has(roleId)) continue;
@@ -3102,6 +3246,7 @@ export function getNightDeathCauseMap(
     if (action.roleId === 'fire_wolf' && isFortuneTellerLockTargetAllowed(actions, action.fireWolfKillTarget)) {
       addTarget(action.fireWolfKillTarget, '火狼刀');
     }
+    if (action.roleId === 'wolf_younger' && isFortuneTellerLockTargetAllowed(actions, action.wolfYoungerKillTarget)) addTarget(action.wolfYoungerKillTarget, '狼弟覺醒刀（穿盾）');
     if (action.roleId === 'mech_wolf') {
       if (isFortuneTellerLockTargetAllowed(actions, action.mechWolfKillTarget)) {
         addTarget(action.mechWolfKillTarget, `${getMechWolfLabel(action.mechWolfActiveRole)}穿盾刀`);
@@ -3160,7 +3305,10 @@ export function getNightDeathCauseMap(
     appendDeathCause(causes, effectiveWolfKill, '守衛與解藥同時使用');
   }
   const mechWolfAction = actions.find(action => action.roleId === 'mech_wolf');
-  const effectiveMechProtect = applyMagicSwapTarget(mechWolfAction?.mechWolfProtectTarget, magicSwap);
+  // 被夢魘恐懼的機械狼：學到的守護當晚封印，死因文字不計入（Leo 2026-12-10）
+  const effectiveMechProtect = mechWolfAction !== undefined && isNightmareFearedAction(mechWolfAction, actions)
+    ? undefined
+    : applyMagicSwapTarget(mechWolfAction?.mechWolfProtectTarget, magicSwap);
   if (
     effectiveWolfKill !== undefined &&
     effectiveWolfKill === effectiveMechProtect &&
@@ -3302,12 +3450,14 @@ export function getDeathSkillTriggers(
   blackMarketGunHolder?: number,
 ): DeathSkillTrigger[] {
   const magicSwap = getMagicSwap(actions);
+  const nightmareTarget = getNightmareTarget(actions);
   const poisonTargets = timing === 'night'
     ? new Set(actions
         .flatMap(action => [
           applyMagicSwapTarget(action.roleId === 'witch' ? action.poisonTarget : undefined, magicSwap),
-          applyMagicSwapTarget(action.spiritWolfPoisonTarget, magicSwap),
-          applyMagicSwapTarget(action.mechWolfPoisonTarget, magicSwap),
+          // 被夢魘恐懼的靈狼／機械狼：學到的毒藥當晚封印，不算毒殺
+          isNightmareFearedAction(action, actions) ? undefined : applyMagicSwapTarget(action.spiritWolfPoisonTarget, magicSwap),
+          isNightmareFearedAction(action, actions) ? undefined : applyMagicSwapTarget(action.mechWolfPoisonTarget, magicSwap),
           action.roleId === 'black_market' ? action.luckyPoisonTarget : undefined,
         ])
         .filter((target): target is number => target !== undefined))
@@ -3345,19 +3495,22 @@ export function getDeathSkillTriggers(
     );
     const roleCategory = ROLES.find(r => r.id === roleId)?.category;
     const sealedByBloodMoon = timing === 'night' && bloodMoonSealed && roleCategory === 'god';
-    if ((roleId === 'hunter' || roleId === 'wolf_king') && !poisonTargets.has(player) && !sealedByMummy && !sealedByDreamwalker && !sealedByBloodMoon) {
+    if ((roleId === 'hunter' || roleId === 'wolf_king') && !poisonTargets.has(player) && nightmareTarget !== player && !sealedByMummy && !sealedByDreamwalker && !sealedByBloodMoon) {
       triggers.push({ player, roleId });
     }
-    // 機械狼學到獵人：比照狼王帶人流程（被毒、攝夢連帶等限制相同）
-    if (roleId === 'mech_wolf' && mechWolfHasGun(actions) && !poisonTargets.has(player) && !sealedByDreamwalker) {
+    // 機械狼學到獵人：比照狼王帶人流程（被毒、攝夢連帶等限制相同）；
+    // 被夢魘恐懼時學到的槍當晚封印（Leo 2026-12-10）
+    if (roleId === 'mech_wolf' && mechWolfHasGun(actions) && !poisonTargets.has(player) && nightmareTarget !== player && !sealedByDreamwalker) {
       triggers.push({ player, roleId: 'wolf_king', viaMechWolf: true });
     }
-    // 幸運兒（獵槍）：比照獵人開槍；被毒殺不能開槍；本人已是獵人／狼王則不重複
+    // 幸運兒（獵槍）：比照獵人開槍；被毒殺不能開槍；本人已是獵人／狼王則不重複；
+    // 被夢魘恐懼時槍當晚封印（Leo 2026-12-10）
     if (
       blackMarketGunHolder !== undefined &&
       player === blackMarketGunHolder &&
       !triggers.some(trigger => trigger.player === player) &&
       !poisonTargets.has(player) &&
+      nightmareTarget !== player &&
       !sealedByDreamwalker
     ) {
       triggers.push({ player, roleId: 'hunter', viaBlackMarket: true });
@@ -3395,8 +3548,9 @@ export function getNightDeathAbilityStatus(
   const effectivePoisonTargets = new Set(actions
     .flatMap(action => [
       applyMagicSwapTarget(action.roleId === 'witch' ? action.poisonTarget : undefined, magicSwap),
-      applyMagicSwapTarget(action.spiritWolfPoisonTarget, magicSwap),
-      applyMagicSwapTarget(action.mechWolfPoisonTarget, magicSwap),
+      // 被夢魘恐懼的靈狼／機械狼：學到的毒藥當晚封印，不算毒殺
+      isNightmareFearedAction(action, actions) ? undefined : applyMagicSwapTarget(action.spiritWolfPoisonTarget, magicSwap),
+      isNightmareFearedAction(action, actions) ? undefined : applyMagicSwapTarget(action.mechWolfPoisonTarget, magicSwap),
       action.roleId === 'black_market' ? action.luckyPoisonTarget : undefined,
     ])
     .filter((target): target is number => target !== undefined));
@@ -3417,6 +3571,7 @@ export function getNightDeathAbilityStatus(
     playerCardMap,
     upperDeadPlayers,
   );
+  if (getNightmareTarget(actions) === player) return 'sealed';
   if (sealedByMummy) return 'sealed';
   if (bloodMoonSealed && ROLES.find(r => r.id === activeRole)?.category === 'god') return 'sealed';
   if (
@@ -3501,28 +3656,50 @@ export function computeNightDeaths(
     if (a.roleId === 'dreamwalker') dreamwalkerProtect = a.dreamwalkerTarget;
     if (a.roleId === 'witch') { witchSave = a.saveTarget; witchPoison = a.poisonTarget; }
     if (a.roleId === 'shaman' && a.shamanMode === 'shield') shamanShield = a.shamanTarget;
-    if (a.roleId === 'spirit_wolf' && a.spiritWolfSaveTarget !== undefined) spiritWolfSaveTargets.push(a.spiritWolfSaveTarget);
-    if (a.roleId === 'spirit_wolf' && a.spiritWolfPoisonTarget !== undefined) spiritWolfPoisonTargets.push(a.spiritWolfPoisonTarget);
+    // 被夢魘恐懼的靈狼：學到的神技能（女巫解藥／毒藥）當晚封印，不計入結算；
+    // 靈狼自己的刀是狼技能，不受影響（Leo 2026-12-10）
+    if (a.roleId === 'spirit_wolf' && !isNightmareFearedAction(a, actions) && a.spiritWolfSaveTarget !== undefined) spiritWolfSaveTargets.push(a.spiritWolfSaveTarget);
+    if (a.roleId === 'spirit_wolf' && !isNightmareFearedAction(a, actions) && a.spiritWolfPoisonTarget !== undefined) spiritWolfPoisonTargets.push(a.spiritWolfPoisonTarget);
   }
   const mechWolfAction = actions.find(a => a.roleId === 'mech_wolf');
+  // 被夢魘恐懼的機械狼：學到的神技能（守衛守護、女巫毒藥）當晚封印；穿盾刀是狼技能，不受影響
+  const mechWolfFeared = mechWolfAction !== undefined && isNightmareFearedAction(mechWolfAction, actions);
 
   // 魔術師互換：重新導向所有夜晚技能目標（技能並非真的交換身分，而是物理位置互換）
   const magicSwap = getMagicSwap(actions);
+  // 夢魘恐懼到狼隊的狼 → 當晚集體狼刀空刀（女巫看不到集體刀口）；單獨刀不受影響
+  if (
+    isNightmareCancelingWolfKnife(actions, gameMode ?? 'single', roleMembersMap, playerCardMap, upperDeadPlayers)
+  ) {
+    wolfKill = undefined;
+  }
   wolfKill      = applyMagicSwapTarget(wolfKill, magicSwap);
   guardProtect  = applyMagicSwapTarget(guardProtect, magicSwap);
   dreamwalkerProtect = applyMagicSwapTarget(dreamwalkerProtect, magicSwap);
   witchSave     = applyMagicSwapTarget(witchSave, magicSwap);
   witchPoison   = applyMagicSwapTarget(witchPoison, magicSwap);
   shamanShield  = applyMagicSwapTarget(shamanShield, magicSwap);
+  // 女巫本人的解藥 vs 靈狼學來的解藥：普通狼刀兩者都能救，狼弟覺醒刀只認女巫本人的解藥（Leo 2026-12-10）。
+  const witchSaveTargets = new Set(
+    [witchSave].filter((target): target is number => target !== undefined),
+  );
   const saveTargets = new Set([
-    witchSave,
+    ...witchSaveTargets,
     ...spiritWolfSaveTargets.map(target => applyMagicSwapTarget(target, magicSwap)),
   ].filter((target): target is number => target !== undefined));
-  // 機械狼：學守衛的守護（擋狼刀，並擋毒或反彈毒）、學女巫的毒藥、學狼的穿盾刀
-  const mechProtect = applyMagicSwapTarget(mechWolfAction?.mechWolfProtectTarget, magicSwap);
-  const mechPoison = applyMagicSwapTarget(mechWolfAction?.mechWolfPoisonTarget, magicSwap);
+  // 機械狼：學守衛的守護（擋狼刀，並擋毒或反彈毒）、學女巫的毒藥、學狼的穿盾刀；
+  // 被恐懼時守護與毒藥（學到的神技能）失效，穿盾刀仍可用
+  const mechProtect = mechWolfFeared ? undefined : applyMagicSwapTarget(mechWolfAction?.mechWolfProtectTarget, magicSwap);
+  const mechPoison = mechWolfFeared ? undefined : applyMagicSwapTarget(mechWolfAction?.mechWolfPoisonTarget, magicSwap);
   const mechPierceKill = isAllowedByFortuneTeller(mechWolfAction?.mechWolfKillTarget)
     ? applyMagicSwapTarget(mechWolfAction?.mechWolfKillTarget, magicSwap)
+    : undefined;
+  // 狼弟覺醒刀：穿守衛的盾，但女巫本人的解藥可以救（靈狼學來的解藥救不了）；同其他狼刀，受占卜師神算鎖定限制
+  const wolfYoungerKill = isAllowedByFortuneTeller(actions.find(a => a.roleId === 'wolf_younger')?.wolfYoungerKillTarget)
+    ? applyMagicSwapTarget(
+        actions.find(a => a.roleId === 'wolf_younger')?.wolfYoungerKillTarget,
+        magicSwap,
+      )
     : undefined;
   const witchPoisonReflected =
     mechProtect !== undefined &&
@@ -3714,6 +3891,16 @@ export function computeNightDeaths(
   }
   // 機械狼穿盾刀：無視守衛／機械守護，女巫看不到也救不了；攝夢、科學怪人仍免疫
   if (mechPierceKill !== undefined && !isPassiveShielded(mechPierceKill)) deaths.add(mechPierceKill);
+  // 狼弟覺醒刀：舞池守得住（舞者本人在舞池時，舞池三人免疫狼刀，覺醒刀亦同；Leo 2026-12-10）；
+  // 解藥只認女巫本人，靈狼學來的解藥救不了覺醒刀。
+  if (
+    wolfYoungerKill !== undefined &&
+    !isPassiveShielded(wolfYoungerKill) &&
+    !witchSaveTargets.has(wolfYoungerKill) &&
+    !isDanceWolfKnifeImmune(wolfYoungerKill, nightDanceFloor, getActiveCardRoleId)
+  ) {
+    deaths.add(wolfYoungerKill);
+  }
 
   for (const a of actions) {
     // 石像鬼：偷中神職則神職死亡（僅限偷襲模式）
@@ -4135,6 +4322,12 @@ export function sanitizeFortuneTellerLockAction(
         return rest;
       }
       return action;
+    case 'wolf_younger':
+      if (action.wolfYoungerKillTarget !== undefined && !allowed(action.wolfYoungerKillTarget)) {
+        const { wolfYoungerKillTarget: _, ...rest } = action;
+        return rest;
+      }
+      return action;
     case 'gargoyle':
       if (gargoyleMode === 'ambush' && action.gargoyleTarget !== undefined && !allowed(action.gargoyleTarget)) {
         const { gargoyleTarget: _, ...rest } = action;
@@ -4208,6 +4401,8 @@ export function buildNightSummary(
   gargoyleMode: GargoyleRuleMode = 'ambush',
   bloodMoonMode: BloodMoonRuleMode = 'night_delay',
   bloodMoonSealed: boolean = false,
+  deadPlayers: number[] = [],   // 補：草稿使用但未宣告
+  currentNight: number = 1,     // 補：草稿使用但未宣告
 ): string[] {
   const lines: string[] = [];
   let wolfKill: number | undefined;
@@ -4230,6 +4425,12 @@ export function buildNightSummary(
   dreamwalkerProtect = applyMagicSwapTarget(dreamwalkerProtect, magicSwap);
   witchSave = applyMagicSwapTarget(witchSave, magicSwap);
   witchPoison = applyMagicSwapTarget(witchPoison, magicSwap);
+  if (
+    wolfKill !== undefined &&
+    isNightmareCancelingWolfKnife(actions, gameMode ?? 'single', roleMembersMap, playerCardMap, upperDeadPlayers)
+  ) {
+    wolfKill = undefined; // 夢魘恐懼到狼人 → 空刀
+  }
 
   for (const a of actions) {
     const role = ROLES.find(r => r.id === a.roleId);
@@ -4248,7 +4449,11 @@ export function buildNightSummary(
     }
     switch (a.roleId) {
       case 'werewolf':
-        lines.push(`${role.emoji} ${role.name}${who} → ${a.killTarget ? `攻擊 ${fmt(a.killTarget)}` : '未達成攻擊'}`);
+        lines.push(`${role.emoji} ${role.name}${who} → ${
+          isNightmareCancelingWolfKnife(actions, gameMode ?? 'single', roleMembersMap, playerCardMap, upperDeadPlayers)
+            ? '空刀（夢魘恐懼到狼人）'
+            : a.killTarget ? `攻擊 ${fmt(a.killTarget)}` : '未達成攻擊'
+        }`);
         break;
       case 'guard':
         lines.push(`${role.emoji} ${role.name}${who} → ${a.protectTarget ? `守護 ${fmt(a.protectTarget)}` : '未守護'}`);
@@ -4405,6 +4610,36 @@ export function buildNightSummary(
       }
       case 'big_gray_wolf':
         lines.push(`${role.emoji} ${role.name}${who} → ${a.bigGrayWolfKillTarget !== undefined ? `追刀 ${fmt(a.bigGrayWolfKillTarget)}` : '未追刀'}`);
+        break;
+      case 'nightmare': {
+        if (a.nightmareTarget === undefined) {
+          lines.push(`${role.emoji} ${role.name}${who} → 未恐懼（空過）`);
+          break;
+        }
+        const nightmareCancels = isNightmareCancelingWolfKnife(actions, gameMode ?? 'single', roleMembersMap, playerCardMap, upperDeadPlayers);
+        const targetRole = getActiveRoleAtPhaseStart(a.nightmareTarget, gameMode ?? 'single', roleMembersMap, playerCardMap, upperDeadPlayers);
+        const targetCategory = ROLES.find(r => r.id === targetRole)?.category;
+        const note = nightmareCancels
+          ? '（狼人：本晚集體狼刀空刀，單獨刀不受影響）'
+          : targetCategory === 'god' ? '（神職：本晚技能失效）' : '';
+        lines.push(`${role.emoji} ${role.name}${who} → 恐懼 ${fmt(a.nightmareTarget)}${note}`);
+        break;
+      }
+      case 'wolf_elder':
+        lines.push(`${role.emoji} ${role.name}${who} → ${
+          currentNight <= 1 ? '與狼弟互相確認身分' : '入狼隊（與狼隊一起刀人）'
+        }`);
+        break;
+      case 'wolf_younger':
+        lines.push(`${role.emoji} ${role.name}${who} → ${
+          a.wolfYoungerKillTarget !== undefined
+            ? `覺醒刀 ${fmt(a.wolfYoungerKillTarget)}（穿守衛盾、解藥可救）`
+            : a.wolfYoungerAwakeningNight === true
+            ? '覺醒刀空過（作廢，下一晚起入隊）'
+            : isWolfElderAlive(roleMembersMap, deadPlayers)
+            ? '狼兄仍在，未參與狼刀'
+            : '已入隊（與狼隊一起刀人）'
+        }`);
         break;
       case 'blind_swordsman':
         if (a.blindSwordsmanMode === 'monk_vote') {

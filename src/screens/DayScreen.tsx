@@ -1295,6 +1295,8 @@ export default function DayScreen() {
   // ── Self-destruct helpers ──────────────────────────────────────────────
   const canSelfDestruct = (n: number): boolean => {
     const role = getActiveDayRole(n);
+    // 夢魘、狼兄、狼弟不能自爆
+    if (role === 'nightmare' || role === 'wolf_elder' || role === 'wolf_younger') return false;
     // 定序王子額外發言期間：狼隊與老流氓都不能自爆（好人本來就不能爆，不受影響）
     if (sequencePrinceExtraSpeech && canRoleSelfDestruct(role, ruleOptions)) return false;
     return canRoleSelfDestruct(role, ruleOptions);

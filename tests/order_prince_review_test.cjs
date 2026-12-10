@@ -144,7 +144,7 @@ expectTrue('插在騎士之後、靈狼之前',
   ROLES.indexOf(prince) === ROLES.indexOf(knight) + 1 &&
   ROLES.indexOf(prince) === ROLES.indexOf(spirit) - 1);
 expectEqual('機械狼學到定序王子沒有技能', getMechWolfSkillForRole('sequence_prince'), 'none');
-expectEqual('加入定序王子後角色數為 47、id 不重複', [ROLES.length, new Set(ROLES.map(r => r.id)).size], [47, 47]);
+expectEqual('加入定序王子後角色數為 50、id 不重複', [ROLES.length, new Set(ROLES.map(r => r.id)).size], [50, 50]);
 
 {
   const fortune = ROLES.find(r => r.id === 'fortune_teller');
@@ -384,16 +384,16 @@ expectTrue(
     'tests/mask_rules_test.cjs': fs.readFileSync(path.join(__dirname, 'mask_rules_test.cjs'), 'utf8'),
   };
   for (const [name, src] of Object.entries(files)) {
-    if (/ROLES\.length, 46/.test(src) || /\[46, 46\]/.test(src) || src.includes('46 roles')) leftover46.push(name);
+    if (/ROLES\.length, 46/.test(src) || /ROLES\.length, 47/.test(src) || /\[46, 46\]/.test(src) || /\[47, 47\]/.test(src) || src.includes('46 roles') || src.includes('47 roles')) leftover46.push(name);
   }
-  expectEqual('【r1-7a】四個角色數測試都已改為 47，沒有留下 46', leftover46, []);
-  expectTrue('【r1-7b】README 角色數與好人陣營、999 列、結構註解都是 47／28／含定序王子',
-    readmeSrc.includes('以下 47 個角色') &&
-    readmeSrc.includes('角色定義（47 種）') &&
+  expectEqual('【r1-7a】四個角色數測試都已改為 50，沒有留下 46／47', leftover46, []);
+  expectTrue('【r1-7b】README 角色數與好人陣營、999 列、結構註解都是 50／28／含定序王子',
+    readmeSrc.includes('以下 50 個角色') &&
+    readmeSrc.includes('角色定義（50 種）') &&
     readmeSrc.includes('**好人陣營（28）**') &&
     readmeSrc.includes('騎士、定序王子'));
-  expectTrue('【r1-7c】RULES_GROK 為 47 個角色、神職 26、規劃中已移除定序王子、條目已標為加入 App',
-    rulesGrokSrc.includes('共 47 個角色') &&
+  expectTrue('【r1-7c】RULES_GROK 為 50 個角色、神職 26、規劃中已移除定序王子、條目已標為加入 App',
+    rulesGrokSrc.includes('共 50 個角色') &&
     rulesGrokSrc.includes('**神職**（26）') &&
     !rulesGrokSrc.includes('定序王子。其中狼兄') &&
     !rulesGrokSrc.includes('### 定序王子 sequence_prince（規劃中，App 尚未加入）') &&

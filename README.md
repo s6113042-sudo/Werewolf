@@ -26,12 +26,13 @@
 
 ## 支援角色
 
-以下 47 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同，並依 `ROLES` 陣列順序排列）。`initNightOrder` 只會把 `hasNightAction === true` 且本局有選到的角色排進夜晚順序。
+以下 50 個角色來自 `src/data/roles.ts`（`defaultOrder` 為預設夜晚順序；相同數字表示程式中的預設值相同，並依 `ROLES` 陣列順序排列）。`initNightOrder` 只會把 `hasNightAction === true` 且本局有選到的角色排進夜晚順序。
 
-**狼人陣營（18）**
+**狼人陣營（21）**
 
 | 預設順序 | 角色 |
 |---------|------|
+| -1 | 夢魘 |
 | 2 | 木乃伊 |
 | 4 | 詭術師 |
 | 7 | 血月使徒 |
@@ -44,8 +45,8 @@
 | 14 | 科學怪人 |
 | 15 | 火狼、靈狼 |
 | 16 | 隱狼、假面 |
-| 17 | 狼人 |
-| 18 | 機械狼 |
+| 17 | 狼人、狼兄 |
+| 18 | 機械狼、狼弟 |
 | 19 | 大灰狼 |
 | 31 | 狼王 |
 
@@ -186,7 +187,7 @@ node tests/pw_t37_quick.cjs
 ├── assets/                     # 圖示與 splash
 ├── src/
 │   ├── components/             # 選單、玩家按鈕、角色資訊卡、台詞卡等
-│   ├── data/roles.ts           # 角色定義（47 種）與 defaultOrder（預設夜晚順序）
+│   ├── data/roles.ts           # 角色定義（50 種）與 defaultOrder（預設夜晚順序）
 │   ├── screens/
 │   │   ├── HomeScreen.tsx      # 首頁
 │   │   ├── ConfigScreen.tsx    # 選擇配置

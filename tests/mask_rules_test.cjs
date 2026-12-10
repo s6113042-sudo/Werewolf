@@ -48,7 +48,7 @@ expectEqual('mask: 假面 / wolf team / wolf category / night action',
 expectEqual('mask acts before the werewolf pack', mask.defaultOrder < ROLES.find(r => r.id === 'werewolf').defaultOrder, true);
 expectEqual('mask emoji is not used by any other role',
   ROLES.filter(r => r.emoji === mask.emoji).map(r => r.id), ['mask']);
-expectEqual('47 roles, unique ids', [ROLES.length, new Set(ROLES.map(r => r.id)).size], [47, 47]);
+expectEqual('50 roles, unique ids', [ROLES.length, new Set(ROLES.map(r => r.id)).size], [50, 50]);
 expectEqual('seer-style camp check: mask shows as wolf (face mask does not change checks)', isRoleWolfForCampCheck('mask'), true);
 expectEqual('mech wolf learning mask → pierce kill (generic wolf)', getMechWolfSkillForRole('mask'), 'pierce_kill');
 
@@ -171,7 +171,7 @@ expectEqual('summary: empty mask action', buildNightSummary([maskAct()], roles).
 
 // ── 自爆：隱狼、機械狼、假面完全不能自爆（含警上自爆）──
 expectEqual('never-self-destruct set is hidden wolf, mech wolf, mask',
-  [...NEVER_SELF_DESTRUCT_ROLE_IDS].sort(), ['hidden_wolf', 'mask', 'mech_wolf'].sort());
+  [...NEVER_SELF_DESTRUCT_ROLE_IDS].sort(), ['hidden_wolf', 'mask', 'mech_wolf', 'nightmare', 'wolf_elder', 'wolf_younger'].sort());
 for (const roleId of ['hidden_wolf', 'mech_wolf', 'mask']) {
   expectEqual(`${roleId} cannot self-destruct (day or sheriff explosion)`, canRoleSelfDestruct(roleId), false);
   expectEqual(`${roleId} still cannot self-destruct if gray-wolf option is on`, canRoleSelfDestruct(roleId, { bigGrayWolfCanSelfDestruct: true }), false);

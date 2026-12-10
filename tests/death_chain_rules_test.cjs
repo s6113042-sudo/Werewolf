@@ -310,18 +310,18 @@ expectEqual(
 );
 
 expectEqual(
-  'legacy two-target tengu action only keeps the first saved knife',
+  'two-target tengu action kills both, witch save rescues one',
   computeNightDeaths(
     [
       { roleId: 'tengu', members: [1], tenguKillTargets: [5, 6] },
       { roleId: 'witch', members: [4], saveTarget: 5 },
     ],
   ),
-  [],
+  [6],
 );
 
 expectEqual(
-  'legacy two-target tengu action ignores the removed second knife',
+  'two-target tengu action respects guard on the second target',
   computeNightDeaths(
     [
       { roleId: 'guard', members: [2], protectTarget: 6 },

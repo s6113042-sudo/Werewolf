@@ -24,7 +24,7 @@ const TAB_CONFIG: { key: Tab; label: string; color: string }[] = [
 
 const VILLAGER_IDS = new Set(['villager', 'wild_child']);
 const EXTRA_OPTION_IDS = new Set(['golden_baby']);
-const SINGLE_ONLY_ROLE_IDS = new Set(['spirit_wolf', 'shaman', 'slave_trader', 'mech_wolf', 'fortune_teller', 'mask', 'dancer']);
+const SINGLE_ONLY_ROLE_IDS = new Set(['spirit_wolf', 'shaman', 'slave_trader', 'mech_wolf', 'fortune_teller', 'mask', 'dancer', 'wolf_elder', 'wolf_younger']);
 
 const TAB_ROLES: Record<Tab, typeof ROLES> = {
   wolf: ROLES.filter(r => r.team === 'wolf'),

@@ -151,6 +151,12 @@ function actionLinesFor(roleId: string, name: string, ctx: NarrationContext): st
       return ['請從這兩張牌中選一張。（有狼人牌必須選狼人。）'];
     case 'crow':
       return ['請選擇要環繞的玩家。', '（對方明天放逐投票時不能被投。）'];
+    case 'nightmare':
+      return ['請選擇要恐懼的玩家。', '（不能選自己，也不能連續兩晚恐懼同一人；也可以空過。被恐懼的神職今晚不能發動技能；被恐懼的狼人會讓今晚狼刀落空。）'];
+    case 'wolf_elder':
+      return ['請確認身分。第一晚與狼弟互相確認身分，之後與狼隊一起刀人。'];
+    case 'wolf_younger':
+      return ['狼兄還在時不參加狼隊討論與刀人；狼兄出局後的下一晚覺醒，可使用一次覺醒刀（可空過，空過後作廢）。'];
     case 'tengu':
       return ['請選擇今晚要擊殺的玩家，也可以不殺。'];
     case 'anubis':

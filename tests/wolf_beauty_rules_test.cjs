@@ -50,10 +50,10 @@ const role = ROLES.find(r => r.id === 'wolf_beauty');
 expectEqual('wolf_beauty exists: 狼美人 / wolf team / wolf category / night action',
   [role?.name, role?.team, role?.category, role?.hasNightAction], ['狼美人', 'wolf', 'wolf', true]);
 expectEqual('wolf_beauty defaultOrder is 21', role.defaultOrder, 21);
-expectEqual('wolf_beauty acts after big gray wolf, before witch',
+expectEqual('wolf_beauty acts after big gray wolf and witch',
   role.defaultOrder > ROLES.find(r => r.id === 'big_gray_wolf').defaultOrder &&
-  role.defaultOrder < ROLES.find(r => r.id === 'witch').defaultOrder, true);
-expectEqual('50 roles total', ROLES.length, 50);
+  role.defaultOrder > ROLES.find(r => r.id === 'witch').defaultOrder, true);
+expectEqual('53 roles total', ROLES.length, 53);
 
 // ── martyr: wolf beauty out → charmed player dies ──
 expectEqual('wolf beauty knifed → charmed player dies with her', deaths([

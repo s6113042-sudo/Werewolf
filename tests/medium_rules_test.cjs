@@ -42,8 +42,8 @@ const seer = ROLES.find(r => r.id === 'seer');
 expectEqual('medium exists', Boolean(medium), true);
 expectEqual('medium name is 通靈師', medium.name, '通靈師');
 expectEqual('medium is village god', { team: medium.team, category: medium.category }, { team: 'village', category: 'god' });
-expectEqual('medium defaultOrder matches seer (26)', medium.defaultOrder, 26);
-expectEqual('seer defaultOrder stays 26', seer.defaultOrder, 26);
+expectEqual('medium defaultOrder matches seer (24)', medium.defaultOrder, 24);
+expectEqual('seer defaultOrder stays 24', seer.defaultOrder, 24);
 expectEqual('medium comes after seer in ROLES when orders tie', ROLES.findIndex(r => r.id === 'medium') > ROLES.findIndex(r => r.id === 'seer'), true);
 
 expectEqual(

@@ -2459,7 +2459,7 @@ export function canRoleSelfDestruct(
 }
 
 // ── 夢魘 nightmare ──────────────────────────────────────────────────────────
-/** 當晚夢魘的恐懼目標（不套用魔術師交換：夢魘每晚第一個行動，一定先於魔術師） */
+/** 當晚夢魘的恐懼目標（不套用魔術師交換：夢魘在盜賊之後、魔術師之前行動，一定先於魔術師） */
 export function getNightmareTarget(
   actions: NightAction[],
 ): number | undefined {
@@ -2480,7 +2480,29 @@ function isWolfTeamRoleId(roleId: string | undefined): boolean {
   return ROLES.find(r => r.id === roleId)?.team === 'wolf';
 }
 
-/** 夢魘恐懼到狼人 → 該晚狼隊視為空刀（女巫看不到刀口、不結算狼刀） */
+/** 該玩家是否被夢魘恐懼（不套用魔術師交換：恐懼目標是原始值） */
+export function isPlayerFearedByNightmare(
+  actions: NightAction[],
+  player: number,
+): boolean {
+  return getNightmareTarget(actions) === player;
+}
+
+/** 該行動的執行者是否被夢魘恐懼（以行動 members 判斷；members 為空時不算被恐懼） */
+export function isNightmareFearedAction(
+  action: NightAction,
+  actions: NightAction[],
+): boolean {
+  const target = getNightmareTarget(actions);
+  return target !== undefined && action.members.includes(target);
+}
+
+/**
+ * 夢魘恐懼到狼隊的狼 → 當晚狼人沒有刀人權力，集體狼刀空刀（女巫看不到集體刀口）。
+ * 恐懼只取消集體狼刀：有額外技能的狼自己的刀不受影響（狼弟覺醒刀、機械狼穿盾刀、
+ * 大灰狼追刀、天狗刀、靈狼刀、火狼代刀等，結算時照常可用；Leo 2026-12-10 最終版）。
+ * 大灰狼首夜與小狼相認，算狼隊的狼：恐到大狼一樣讓集體刀空刀，追刀仍可用。
+ */
 export function isNightmareCancelingWolfKnife(
   actions: NightAction[],
   gameMode: GameMode = 'single',
@@ -3283,7 +3305,10 @@ export function getNightDeathCauseMap(
     appendDeathCause(causes, effectiveWolfKill, '守衛與解藥同時使用');
   }
   const mechWolfAction = actions.find(action => action.roleId === 'mech_wolf');
-  const effectiveMechProtect = applyMagicSwapTarget(mechWolfAction?.mechWolfProtectTarget, magicSwap);
+  // 被夢魘恐懼的機械狼：學到的守護當晚封印，死因文字不計入（Leo 2026-12-10）
+  const effectiveMechProtect = mechWolfAction !== undefined && isNightmareFearedAction(mechWolfAction, actions)
+    ? undefined
+    : applyMagicSwapTarget(mechWolfAction?.mechWolfProtectTarget, magicSwap);
   if (
     effectiveWolfKill !== undefined &&
     effectiveWolfKill === effectiveMechProtect &&
@@ -3430,8 +3455,9 @@ export function getDeathSkillTriggers(
     ? new Set(actions
         .flatMap(action => [
           applyMagicSwapTarget(action.roleId === 'witch' ? action.poisonTarget : undefined, magicSwap),
-          applyMagicSwapTarget(action.spiritWolfPoisonTarget, magicSwap),
-          applyMagicSwapTarget(action.mechWolfPoisonTarget, magicSwap),
+          // 被夢魘恐懼的靈狼／機械狼：學到的毒藥當晚封印，不算毒殺
+          isNightmareFearedAction(action, actions) ? undefined : applyMagicSwapTarget(action.spiritWolfPoisonTarget, magicSwap),
+          isNightmareFearedAction(action, actions) ? undefined : applyMagicSwapTarget(action.mechWolfPoisonTarget, magicSwap),
           action.roleId === 'black_market' ? action.luckyPoisonTarget : undefined,
         ])
         .filter((target): target is number => target !== undefined))
@@ -3472,16 +3498,19 @@ export function getDeathSkillTriggers(
     if ((roleId === 'hunter' || roleId === 'wolf_king') && !poisonTargets.has(player) && nightmareTarget !== player && !sealedByMummy && !sealedByDreamwalker && !sealedByBloodMoon) {
       triggers.push({ player, roleId });
     }
-    // 機械狼學到獵人：比照狼王帶人流程（被毒、攝夢連帶等限制相同）
-    if (roleId === 'mech_wolf' && mechWolfHasGun(actions) && !poisonTargets.has(player) && !sealedByDreamwalker) {
+    // 機械狼學到獵人：比照狼王帶人流程（被毒、攝夢連帶等限制相同）；
+    // 被夢魘恐懼時學到的槍當晚封印（Leo 2026-12-10）
+    if (roleId === 'mech_wolf' && mechWolfHasGun(actions) && !poisonTargets.has(player) && nightmareTarget !== player && !sealedByDreamwalker) {
       triggers.push({ player, roleId: 'wolf_king', viaMechWolf: true });
     }
-    // 幸運兒（獵槍）：比照獵人開槍；被毒殺不能開槍；本人已是獵人／狼王則不重複
+    // 幸運兒（獵槍）：比照獵人開槍；被毒殺不能開槍；本人已是獵人／狼王則不重複；
+    // 被夢魘恐懼時槍當晚封印（Leo 2026-12-10）
     if (
       blackMarketGunHolder !== undefined &&
       player === blackMarketGunHolder &&
       !triggers.some(trigger => trigger.player === player) &&
       !poisonTargets.has(player) &&
+      nightmareTarget !== player &&
       !sealedByDreamwalker
     ) {
       triggers.push({ player, roleId: 'hunter', viaBlackMarket: true });
@@ -3519,8 +3548,9 @@ export function getNightDeathAbilityStatus(
   const effectivePoisonTargets = new Set(actions
     .flatMap(action => [
       applyMagicSwapTarget(action.roleId === 'witch' ? action.poisonTarget : undefined, magicSwap),
-      applyMagicSwapTarget(action.spiritWolfPoisonTarget, magicSwap),
-      applyMagicSwapTarget(action.mechWolfPoisonTarget, magicSwap),
+      // 被夢魘恐懼的靈狼／機械狼：學到的毒藥當晚封印，不算毒殺
+      isNightmareFearedAction(action, actions) ? undefined : applyMagicSwapTarget(action.spiritWolfPoisonTarget, magicSwap),
+      isNightmareFearedAction(action, actions) ? undefined : applyMagicSwapTarget(action.mechWolfPoisonTarget, magicSwap),
       action.roleId === 'black_market' ? action.luckyPoisonTarget : undefined,
     ])
     .filter((target): target is number => target !== undefined));
@@ -3626,14 +3656,18 @@ export function computeNightDeaths(
     if (a.roleId === 'dreamwalker') dreamwalkerProtect = a.dreamwalkerTarget;
     if (a.roleId === 'witch') { witchSave = a.saveTarget; witchPoison = a.poisonTarget; }
     if (a.roleId === 'shaman' && a.shamanMode === 'shield') shamanShield = a.shamanTarget;
-    if (a.roleId === 'spirit_wolf' && a.spiritWolfSaveTarget !== undefined) spiritWolfSaveTargets.push(a.spiritWolfSaveTarget);
-    if (a.roleId === 'spirit_wolf' && a.spiritWolfPoisonTarget !== undefined) spiritWolfPoisonTargets.push(a.spiritWolfPoisonTarget);
+    // 被夢魘恐懼的靈狼：學到的神技能（女巫解藥／毒藥）當晚封印，不計入結算；
+    // 靈狼自己的刀是狼技能，不受影響（Leo 2026-12-10）
+    if (a.roleId === 'spirit_wolf' && !isNightmareFearedAction(a, actions) && a.spiritWolfSaveTarget !== undefined) spiritWolfSaveTargets.push(a.spiritWolfSaveTarget);
+    if (a.roleId === 'spirit_wolf' && !isNightmareFearedAction(a, actions) && a.spiritWolfPoisonTarget !== undefined) spiritWolfPoisonTargets.push(a.spiritWolfPoisonTarget);
   }
   const mechWolfAction = actions.find(a => a.roleId === 'mech_wolf');
+  // 被夢魘恐懼的機械狼：學到的神技能（守衛守護、女巫毒藥）當晚封印；穿盾刀是狼技能，不受影響
+  const mechWolfFeared = mechWolfAction !== undefined && isNightmareFearedAction(mechWolfAction, actions);
 
   // 魔術師互換：重新導向所有夜晚技能目標（技能並非真的交換身分，而是物理位置互換）
   const magicSwap = getMagicSwap(actions);
-  // 夢魘恐懼到狼人 → 狼隊視為空刀（女巫看不到刀口）
+  // 夢魘恐懼到狼隊的狼 → 當晚集體狼刀空刀（女巫看不到集體刀口）；單獨刀不受影響
   if (
     isNightmareCancelingWolfKnife(actions, gameMode ?? 'single', roleMembersMap, playerCardMap, upperDeadPlayers)
   ) {
@@ -3653,9 +3687,10 @@ export function computeNightDeaths(
     ...witchSaveTargets,
     ...spiritWolfSaveTargets.map(target => applyMagicSwapTarget(target, magicSwap)),
   ].filter((target): target is number => target !== undefined));
-  // 機械狼：學守衛的守護（擋狼刀，並擋毒或反彈毒）、學女巫的毒藥、學狼的穿盾刀
-  const mechProtect = applyMagicSwapTarget(mechWolfAction?.mechWolfProtectTarget, magicSwap);
-  const mechPoison = applyMagicSwapTarget(mechWolfAction?.mechWolfPoisonTarget, magicSwap);
+  // 機械狼：學守衛的守護（擋狼刀，並擋毒或反彈毒）、學女巫的毒藥、學狼的穿盾刀；
+  // 被恐懼時守護與毒藥（學到的神技能）失效，穿盾刀仍可用
+  const mechProtect = mechWolfFeared ? undefined : applyMagicSwapTarget(mechWolfAction?.mechWolfProtectTarget, magicSwap);
+  const mechPoison = mechWolfFeared ? undefined : applyMagicSwapTarget(mechWolfAction?.mechWolfPoisonTarget, magicSwap);
   const mechPierceKill = isAllowedByFortuneTeller(mechWolfAction?.mechWolfKillTarget)
     ? applyMagicSwapTarget(mechWolfAction?.mechWolfKillTarget, magicSwap)
     : undefined;
@@ -4585,7 +4620,7 @@ export function buildNightSummary(
         const targetRole = getActiveRoleAtPhaseStart(a.nightmareTarget, gameMode ?? 'single', roleMembersMap, playerCardMap, upperDeadPlayers);
         const targetCategory = ROLES.find(r => r.id === targetRole)?.category;
         const note = nightmareCancels
-          ? '（狼人：本晚狼隊空刀）'
+          ? '（狼人：本晚集體狼刀空刀，單獨刀不受影響）'
           : targetCategory === 'god' ? '（神職：本晚技能失效）' : '';
         lines.push(`${role.emoji} ${role.name}${who} → 恐懼 ${fmt(a.nightmareTarget)}${note}`);
         break;

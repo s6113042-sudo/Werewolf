@@ -315,7 +315,7 @@ export default function NightScreen() {
     : roleId === 'gargoyle' && ruleOptions.gargoyleMode === 'official'
     ? [{ key: 'gargoylecheck', label: '🗿 查驗具體身分', maxTargets: 1, color: '#795548' }]
     : roleConfig.actions;
-  const availableRoleActions = spiritAllowedActionKeys
+  let availableRoleActions = spiritAllowedActionKeys
     ? baseAvailableRoleActions.filter(action => spiritAllowedActionKeys.has(action.key))
     : mechAllowedActionKeys
     ? baseAvailableRoleActions.filter(action => mechAllowedActionKeys.has(action.key))
@@ -403,6 +403,17 @@ export default function NightScreen() {
     role?.category === 'god' &&
     currentNightmareTarget !== undefined &&
     activeMembers.includes(currentNightmareTarget);
+  // 被夢魘恐懼的靈狼／機械狼 → 學到的神技能本晚失效（查驗、守護、毒藥、解藥）；
+  // 自己的刀（靈狼刀、穿盾刀）與學習／模仿不受影響（Leo 2026-12-10）
+  const sealedLearnedSkillByNightmare =
+    (roleId === 'spirit_wolf' || roleId === 'mech_wolf') &&
+    currentNightmareTarget !== undefined &&
+    activeMembers.includes(currentNightmareTarget);
+  if (sealedLearnedSkillByNightmare) {
+    availableRoleActions = availableRoleActions.filter(action =>
+      !['spiritcheck', 'spiritsave', 'spiritpoison', 'mechcheck', 'mechprotect', 'mechpoison'].includes(action.key),
+    );
+  }
   const knownWolfNightParticipants = roleId === 'werewolf'
     ? getWolfNightParticipants(
         gameMode,
@@ -1401,6 +1412,7 @@ export default function NightScreen() {
   // ── 模式說明 ──
   const getModeLabel = () => {
     if (sealedByNightmare) return '😱 被夢魘恐懼，本晚技能失效';
+    if (sealedLearnedSkillByNightmare) return '😱 被夢魘恐懼，學到的神技能本晚失效（自己的刀仍可用）';
     if (roleId === 'nightmare') {
       if (activeKey === 'fear') return '😱 點選要恐懼的玩家（可空過）';
       return roleConfig.memberHint;

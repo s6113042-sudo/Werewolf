@@ -63,9 +63,12 @@ const nightmare = (target) => ({ roleId: 'nightmare', members: [1], nightmareTar
 const magicianSwap = (pair) => ({ roleId: 'magician', members: [], magicianSwap: pair });
 
 // ── 角色定義 ──
-expectEqual('nightmare: 狼陣營、夜間行動、順序 -1（第一個行動）',
+expectEqual('nightmare: 狼陣營、夜間行動、順序 1（盜賊 0 之後、魔術師 3 之前）',
   [ROLES.find(r => r.id === 'nightmare')?.team, ROLES.find(r => r.id === 'nightmare')?.hasNightAction, ROLES.find(r => r.id === 'nightmare')?.defaultOrder],
-  ['wolf', true, -1]);
+  ['wolf', true, 1]);
+expectEqual('nightmare 順序在盜賊之後、丘比特同號、魔術師之前',
+  [ROLES.find(r => r.id === 'thief')?.defaultOrder, ROLES.find(r => r.id === 'cupid')?.defaultOrder, ROLES.find(r => r.id === 'magician')?.defaultOrder],
+  [0, 1, 3]);
 expectEqual('wolf_elder / wolf_younger 順序與狼人／機械狼同號',
   [ROLES.find(r => r.id === 'wolf_elder')?.defaultOrder, ROLES.find(r => r.id === 'wolf_younger')?.defaultOrder],
   [17, 18]);
@@ -254,6 +257,67 @@ expectEqual('女巫解藥仍可救覺醒刀（靈狼解藥同時在場也不影�
   deaths([youngerKill(9), witchSave(9), spiritSave(9)], rolesWithDancer), []);
 expectEqual('女巫解藥救普通狼刀（對照：集體狼刀）',
   deaths([{ roleId: 'werewolf', members: [2], killTarget: 9 }, witchSave(9)], rolesWithDancer), []);
+
+// ── PR30 追加（Leo 2026-12-10 最終版：空刀範圍與封印） ──
+// 恐到狼隊的狼 → 集體狼刀空刀；單獨刀（狼弟覺醒刀、機械狼穿盾刀、大灰狼追刀、天狗刀、靈狼刀、火狼代刀）不受影響
+const rolesSolo = {
+  ...rolesWithDancer,
+  big_gray_wolf: [16], tengu: [17], mech_wolf: [18], fire_wolf: [19],
+};
+const wolfKill = (target) => ({ roleId: 'werewolf', members: [2], killTarget: target });
+expectEqual('恐懼大灰狼 → 集體刀也空刀（大灰狼首夜與小狼相認，算狼隊的狼）',
+  isNightmareCancelingWolfKnife([nightmare(16)], 'single', rolesSolo), true);
+expectEqual('恐懼狼人時：狼弟覺醒刀仍可用',
+  deaths([youngerKill(9), wolfKill(4), nightmare(2)], rolesSolo), [9]);
+expectEqual('恐懼狼人時：機械狼穿盾刀仍可用',
+  deaths([{ roleId: 'mech_wolf', members: [18], mechWolfKillTarget: 9 }, wolfKill(4), nightmare(2)], rolesSolo), [9]);
+expectEqual('恐懼狼人時：大灰狼追刀仍可用',
+  deaths([{ roleId: 'big_gray_wolf', members: [16], bigGrayWolfKillTarget: 9 }, wolfKill(4), nightmare(2)], rolesSolo), [9]);
+expectEqual('恐懼大灰狼時：追刀仍可用、集體刀空',
+  deaths([{ roleId: 'big_gray_wolf', members: [16], bigGrayWolfKillTarget: 9 }, wolfKill(4), nightmare(16)], rolesSolo), [9]);
+expectEqual('恐懼狼人時：天狗刀仍可用',
+  deaths([{ roleId: 'tengu', members: [17], tenguKillTargets: [9] }, wolfKill(4), nightmare(2)], rolesSolo), [9]);
+expectEqual('恐懼狼人時：靈狼刀仍可用',
+  deaths([{ roleId: 'spirit_wolf', members: [15], spiritWolfKillTarget: 9 }, wolfKill(4), nightmare(2)], rolesSolo), [9]);
+expectEqual('恐懼狼人時：火狼代刀仍可用',
+  deaths([{ roleId: 'fire_wolf', members: [19], fireWolfKillTarget: 9 }, wolfKill(4), nightmare(2)], rolesSolo), [9]);
+// 被恐懼的靈狼／機械狼：學到的神技能當晚封印（解藥、毒藥、守護），自己的刀不受影響
+const spiritPoison = (target) => ({ roleId: 'spirit_wolf', members: [15], spiritWolfPoisonTarget: target });
+const mechProtect = (target) => ({ roleId: 'mech_wolf', members: [18], mechWolfProtectTarget: target });
+const mechPoison = (target) => ({ roleId: 'mech_wolf', members: [18], mechWolfPoisonTarget: target });
+// 註：恐懼靈狼／機械狼本身就會讓集體刀空刀，所以用天狗刀（單獨刀，不受空刀影響）當殺招來測解藥／守護是否封印
+const tenguKill = (target) => ({ roleId: 'tengu', members: [17], tenguKillTargets: [target] });
+expectEqual('被恐懼的靈狼：解藥不救天狗刀',
+  deaths([tenguKill(9), spiritSave(9), nightmare(15)], rolesSolo), [9]);
+expectEqual('未被恐懼的靈狼：解藥救天狗刀（對照）',
+  deaths([tenguKill(9), spiritSave(9)], rolesSolo), []);
+expectEqual('被恐懼的靈狼：毒藥不殺人',
+  deaths([spiritPoison(9), nightmare(15)], rolesSolo), []);
+expectEqual('未被恐懼的靈狼：毒藥殺人（對照）',
+  deaths([spiritPoison(9)], rolesSolo), [9]);
+expectEqual('被恐懼的機械狼：守護不擋天狗刀',
+  deaths([tenguKill(9), mechProtect(9), nightmare(18)], rolesSolo), [9]);
+expectEqual('未被恐懼的機械狼：守護擋天狗刀（對照）',
+  deaths([tenguKill(9), mechProtect(9)], rolesSolo), []);
+expectEqual('被恐懼的機械狼：毒藥不殺人',
+  deaths([mechPoison(9), nightmare(18)], rolesSolo), []);
+// 被恐懼的槍當晚封印：機械狼獵人槍、黑市幸運兒的槍
+const mechGun = { roleId: 'mech_wolf', members: [18], mechWolfActiveRole: 'hunter' };
+expectEqual('被恐懼的機械狼獵人槍：死亡不開槍',
+  getDeathSkillTriggers([[18]], 'night', [mechGun, nightmare(18)], rolesSolo, {}, [], 'single').filter(t => t.player === 18), []);
+expectEqual('未被恐懼的機械狼獵人槍：死亡可開槍（對照）',
+  getDeathSkillTriggers([[18]], 'night', [mechGun], rolesSolo, {}, [], 'single').some(t => t.player === 18), true);
+expectEqual('被恐懼的黑市幸運兒：死亡不開槍',
+  getDeathSkillTriggers([[9]], 'night', [nightmare(9)], rolesSolo, {}, [], 'single', [], undefined, true, false, 9).filter(t => t.player === 9), []);
+expectEqual('未被恐懼的黑市幸運兒：死亡可開槍（對照）',
+  getDeathSkillTriggers([[9]], 'night', [], rolesSolo, {}, [], 'single', [], undefined, true, false, 9).some(t => t.player === 9), true);
+// NightScreen：被恐懼的靈狼／機械狼學到的神技能按鈕被過濾掉
+{
+  const nightScreen = fs.readFileSync(path.join(__dirname, '..', 'src/screens/NightScreen.tsx'), 'utf8');
+  expectTrue('NightScreen：被恐懼的靈狼／機械狼學到神技能本晚失效',
+    nightScreen.includes('sealedLearnedSkillByNightmare') &&
+    nightScreen.includes("!['spiritcheck', 'spiritsave', 'spiritpoison', 'mechcheck', 'mechprotect', 'mechpoison'].includes(action.key)"));
+}
 
 // ── 匯總 ──
 let failed = 0;

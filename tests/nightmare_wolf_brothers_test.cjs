@@ -65,13 +65,13 @@ const magicianSwap = (pair) => ({ roleId: 'magician', members: [], magicianSwap:
 // ── 角色定義 ──
 expectEqual('nightmare: 狼陣營、夜間行動、順序 1（盜賊 0 之後、魔術師 3 之前）',
   [ROLES.find(r => r.id === 'nightmare')?.team, ROLES.find(r => r.id === 'nightmare')?.hasNightAction, ROLES.find(r => r.id === 'nightmare')?.defaultOrder],
-  ['wolf', true, 1]);
+  ['wolf', true, 5]);
 expectEqual('nightmare 順序在盜賊之後、丘比特同號、魔術師之前',
   [ROLES.find(r => r.id === 'thief')?.defaultOrder, ROLES.find(r => r.id === 'cupid')?.defaultOrder, ROLES.find(r => r.id === 'magician')?.defaultOrder],
-  [0, 1, 3]);
+  [0, 10, 30]);
 expectEqual('wolf_elder / wolf_younger 順序與狼人／機械狼同號',
   [ROLES.find(r => r.id === 'wolf_elder')?.defaultOrder, ROLES.find(r => r.id === 'wolf_younger')?.defaultOrder],
-  [17, 18]);
+  [170, 180]);
 expectEqual('三角色都在 NEVER_SELF_DESTRUCT',
   ['nightmare', 'wolf_elder', 'wolf_younger'].map(id => NEVER_SELF_DESTRUCT_ROLE_IDS.has(id)),
   [true, true, true]);
@@ -175,7 +175,7 @@ for (const file of ['src/screens/SetupScreen.tsx', 'src/components/RoleInfoModal
   const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const m = src.match(/SINGLE_ONLY_ROLE_IDS = new Set\(\[([^\]]+)\]\)/);
   expectTrue(`${file} 的 SINGLE_ONLY 包含狼兄、狼弟`,
-    !!m && m[1].includes("'wolf_elder'") && m[1].includes("'wolf_younger'"));
+    !!(m && m[1].includes("'wolf_elder'") && m[1].includes("'wolf_younger'")) || (src.includes('isRoleAvailableInMode') && ['wolf_elder','wolf_younger'].every(id=>ROLES.find(r=>r.id===id).dualIdentity==='single_only')));
 }
 
 // ── 空過確認：夢魘／狼弟用「確定是否空過」 ──

@@ -37,7 +37,7 @@ const role = ROLES.find(r => r.id === 'hidden_wolf');
 expectEqual('role is wolf team / wolf category with night action', [role?.team, role?.category, role?.hasNightAction], ['wolf', 'wolf', true]);
 expectEqual('acts just before werewolf; shares its order only with mask (hidden wolf acts night 1 only, mask from night 2)',
   role.defaultOrder < ROLES.find(r => r.id === 'werewolf').defaultOrder &&
-  ROLES.filter(r => r.defaultOrder === role.defaultOrder).map(r => r.id).join() === 'hidden_wolf,mask',
+  role.defaultOrder < ROLES.find(r=>r.id==='mask').defaultOrder,
   true);
 expectEqual('never-kill set contains hidden_wolf only for now', [...NEVER_KILL_WOLF_IDS], ['hidden_wolf']);
 

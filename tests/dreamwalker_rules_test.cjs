@@ -135,17 +135,17 @@ function setDayScenario() {
 setDayScenario();
 useGameStore.getState().endDay({ exiledPlayer: 2 });
 expectEqual(
-  'day exile of dreamwalker carries current protected target',
+  'day exile of dreamwalker leaves current protected target alive',
   useGameStore.getState().deadPlayers,
-  [2, 6],
+  [2],
 );
 
 setDayScenario();
 useGameStore.getState().endDay({ dayKills: [2] });
 expectEqual(
-  'day ability kill of dreamwalker carries current protected target',
+  'day ability kill of dreamwalker leaves current protected target alive',
   useGameStore.getState().deadPlayers,
-  [2, 6],
+  [2],
 );
 
 expectEqual(

@@ -1,3 +1,5 @@
+import { useHostHeader } from '../components/useHostHeader';
+import { isNewRole } from '../data/roles';
 ﻿import React, { useState, useEffect, useRef } from 'react';
 import {
   BackHandler, View, Text, StyleSheet, TouchableOpacity, ScrollView, useWindowDimensions,
@@ -6,21 +8,21 @@ import { CommonActions, useFocusEffect, useNavigation } from '@react-navigation/
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
 import { Colors } from '../theme/colors';
-import { ROLES } from '../data/roles';
+import { ROLES, getRoleTeam, canRoleSelfDestruct, selfDestructEndsDay as roleSelfDestructEndsDay,
+  getRoleSkill, getDeathActionSkill, getSkillTargetError, getSkillInputError, isSkillSpent,
+} from '../data/roles';
 import {
-  useGameStore,
+  useGameStore, canPlayerSelfDestruct,
   computeNightDeaths,
   getMagicSwap,
   getTricksterExileSwap,
   resolveTricksterExile,
   applyMagicSwapTarget,
   getPreviousDreamwalkerTarget,
-  resolveDreamwalkerCarryDeaths,
   resolveAutomaticDeathRounds,
   getDeathSkillTriggers,
   isDreamwalkerDeathForPlayer,
   getActiveRoleAtPhaseStart,
-  canRoleSelfDestruct,
   getMechWolfState,
   getMechWolfSkillForRole,
   getNightDeathAbilityStatus,
@@ -28,7 +30,7 @@ import {
   getBlackMarketGunHolder,
   resolveTimedDeathSkillTarget,
   computeWinResult,
-  projectDeathState,
+  projectDeathState, projectPhaseDeaths, getSkillCardKey,
   shouldShowSheriffStepForState,
   buildDeathCauseMap,
   getNightDeathCauseMap,
@@ -45,6 +47,7 @@ import { archiveCurrentGame } from '../store/gameHistory';
 import { hasNightDeathStepTransientState } from '../utils/dayBackState';
 import PhaseAmbience from '../components/PhaseAmbience';
 import PhaseTransition from '../components/PhaseTransition';
+import DualDayScreen from './DualDayScreen';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Day'>;
 type NightAbility = 'none' | 'hunter' | 'wolfking';
@@ -54,6 +57,12 @@ type KnightResult = 'wolf' | 'good' | null;
 type SpeechDeathNotice = 'self_destruct' | 'knight_good' | 'knight_wolf' | null;
 
 export default function DayScreen() {
+  const mode = useGameStore(state => state.gameMode);
+  const newRoles = useGameStore(state => state.selectedRoles.some(r => isNewRole(r.roleId)));
+  return mode === 'dual' || newRoles ? <DualDayScreen /> : <LegacyDayScreen />;
+}
+
+function LegacyDayScreen() {
   const navigation = useNavigation<Nav>();
   const {
     gameMode, playerCount, currentNight, selectedRoles, nightOrder,
@@ -62,8 +71,9 @@ export default function DayScreen() {
     badgeEnabled, dayUiStep, setDayUiStep, dayUiPrince, setDayUiPrince,
     dayCommitRestoreVersion,
     sheriffPlayer, lostVotePlayers, idiotFlippedPlayers,
-    cupidLovers, bishopHolder, knightUsed, goldenBabyPlayers, monkVoteTarget, slaveTraderSlaves,
+    cupidLovers, bishopHolder, bishopLineages, knightUsed, usedDaySkillCards, goldenBabyPlayers, monkVoteTarget, slaveTraderSlaves,
     sequencePrinceUsed, sequencePrinceFlippedPlayers,
+
     fireWolfBurnedPlayers, fireWolfBurnedCards, fireWolfBurnRecords,
     bloodMoonSealedNight,
     setSheriff, setSheriffExplosionState, endDay, appendLog, setBishopHolder, setKnightUsed, setRoleMembers, setPlayerCardRole, rewindNightStep, resetGameProgress,
@@ -107,19 +117,21 @@ export default function DayScreen() {
     bloodMoonSealedNight === currentNight;
 
   // 血月：上一晚是否發動（延後夜晚資訊與夜晚死亡結算）
-  const bloodMoonActivated = nightActions.find(a => a.roleId === 'blood_moon')?.bloodMoonActivated ?? false;
+  const bloodMoonActivated = nightActions.some(a => a.roleId === 'blood_moon' && a.bloodMoonActivated);
   const bloodMoonInGame = selectedRoles.some(entry => entry.roleId === 'blood_moon');
   const bearTamerInGame = selectedRoles.some(entry => entry.roleId === 'bear_tamer');
   // 訓熊師真實結果（血月發動時延後公布）
-  const bearTamerResult = nightActions.find(a => a.roleId === 'bear_tamer')?.bearTamerResult;
+  const bearTamerReports = nightActions.filter(action => action.roleId === 'bear_tamer' && action.members.length > 0 && action.bearTamerResult);
+  const bearTamerResult = bearTamerReports.length > 0;
+  const bearTamerLabel = bearTamerReports.map(action => `${action.members.join('、')}號：熊${action.bearTamerResult === 'growl' ? '叫了（鄰座有狼人）' : '沒有叫'}`).join('；');
 
   const currentMagicSwap = getMagicSwap(nightActions);
 
   // 烏鴉環繞：次日不可被投票
-  const crowSurroundTarget = applyMagicSwapTarget(
-    nightActions.find(a => a.roleId === 'crow')?.surroundTarget,
-    currentMagicSwap,
-  );
+  const crowSurroundTargets = nightActions.filter(action => action.roleId === 'crow' && action.surroundTarget !== undefined)
+    .map(action => applyMagicSwapTarget(action.surroundTarget, currentMagicSwap)!)
+    .filter(player => !isDualMode || !computeNightDeaths(nightActions, roleMembersMap, playerCardMap, upperDeadPlayers, prevDreamwalkerTarget, cupidLovers, gameMode, true, slaveTraderSlaves, fireWolfBurnRecords).includes(player));
+  const crowSurroundLabel = [...new Set(crowSurroundTargets)].join('、');
   const resolvedNightDeathRounds = resolveAutomaticDeathRounds(
     directNightDeaths,
     'night',
@@ -603,16 +615,7 @@ export default function DayScreen() {
     ...dayChainDeaths,
     ...extraDirectDayDeathRounds.flat(),
   ])];
-  const resolvedDayDeaths = resolveDreamwalkerCarryDeaths(
-    directDayDeaths,
-    nightActions,
-    roleMembersMap,
-    playerCardMap,
-    upperDeadPlayers,
-    announcedNightChainDeaths,
-    gameMode,
-    fireWolfBurnRecords,
-  );
+  const resolvedDayDeaths = directDayDeaths;
   // ── 定序王子（sequence_prince）──────────────────────────────────────────
   // 找人時排除「白天發言階段就已死亡」的玩家（自爆、騎士決鬥、白狼王帶人等），
   // 但**不排除本次放逐投票才造成的死亡**：場上有定序王子時，放逐投票後、確定結果前
@@ -759,6 +762,7 @@ export default function DayScreen() {
     });
   };
 
+
   // 血月延後結算時，先排除白天已死亡者，再重新建立夜晚死訊。
   // 這可避免已在白天死亡的原始目標仍觸發殉情、夢遊者等夜晚連鎖。
   const delayedNightDeathRounds = delayedDeathAnnouncementRequired
@@ -886,11 +890,11 @@ export default function DayScreen() {
     ...settledNightDeaths,
     ...resolvedDayDeaths,
   ];
-  const previewDeathState = projectDeathState(
+  const previewDeathState = projectPhaseDeaths(
     gameMode,
     deadPlayers,
     upperDeadPlayers,
-    previewDeaths,
+    settledNightDeaths, resolvedDayDeaths,
   );
   const visualDeathState = step >= 1
     ? previewDeathState
@@ -898,7 +902,6 @@ export default function DayScreen() {
 
   // 公布死訊前（step 0 警長競選）：死亡尚未生效，所有非前一局確認死亡者皆可競選
   const sheriffCandidates = playerNums.filter(p => !deadPlayers.includes(p));
-  const wolfTeamRoleIds = new Set(ROLES.filter(role => role.team === 'wolf').map(role => role.id));
   const sheriffExplosionCandidates = sheriffCandidates.filter(player => {
     const roleId = getActiveRoleAtPhaseStart(
       player,
@@ -908,8 +911,8 @@ export default function DayScreen() {
       upperDeadPlayers,
       fireWolfBurnRecords,
     );
-    // 隱狼、機械狼、假面都不能自爆（含警上自爆）；大灰狼依進階規則
-    return roleId !== undefined && canRoleSelfDestruct(roleId, ruleOptions) && wolfTeamRoleIds.has(roleId);
+    return roleSelfDestructEndsDay(roleId);
+
   });
 
   // Alive players（死亡公布後使用）
@@ -930,9 +933,16 @@ export default function DayScreen() {
   };
 
   const isActiveWolf = (p: number): boolean => {
-    const wolfTeamIds = new Set(ROLES.filter(r => r.team === 'wolf').map(r => r.id));
+    const wolfTeamIds = new Set(ROLES.filter(r => getRoleTeam(r.id) === 'wolf').map(r => r.id));
     const active = getActiveDayRole(p);
     return active !== undefined && wolfTeamIds.has(active);
+  };
+
+  const canSelectRoleSkillTarget = (roleId: string, skillId: string, actor: number | null, player: number): boolean => {
+    const skill = getRoleSkill(roleId, skillId);
+    return !!skill && getSkillTargetError(skill, player, {
+      actors: actor === null ? [] : [actor], deadPlayers: playerNums.filter(p => !aliveNums.includes(p)), playerCount,
+    }) === null;
   };
 
   const appendDayDeathRounds = (initialDeaths: number[], cause: string) => {
@@ -966,6 +976,7 @@ export default function DayScreen() {
           cupidLovers,
           gameMode,
           fireWolfBurnRecords,
+          'day',
         );
         setDayDeathCauses(current => ({ ...current, ...addedCauses }));
       }
@@ -1020,7 +1031,13 @@ export default function DayScreen() {
   };
 
   // Bishop: detect current holder's death
-  const currentBishopHolder = bishopHolder;
+  const pendingBishopLineages = bishopLineages.filter(lineage =>
+    (nightChainDeaths.includes(lineage.player) && lineage.slot === (isDualMode ? upperDeadPlayers.includes(lineage.player) ? 'lower' : 'upper' : 'single')) ||
+    (resolvedDayDeaths.includes(lineage.player) && lineage.slot === (isDualMode ? dayPhaseUpperDeadPlayers.includes(lineage.player) ? 'lower' : 'upper' : 'single')) ||
+    (delayedDeathAnnouncementRequired && completeDelayedNightDeaths.includes(lineage.player) && lineage.slot === (isDualMode ? upperDeadPlayers.includes(lineage.player) ? 'lower' : 'upper' : 'single')));
+  const currentBishopLineage = pendingBishopLineages.find(lineage => lineage.player === lastWordsPlayer) ?? pendingBishopLineages[0];
+  const currentBishopHolder = currentBishopLineage?.player ?? null;
+  useEffect(() => { setBishopResolved(false); setBishopRevealTarget(null); }, [currentBishopLineage?.id]);
   const bishopInGame = selectedRoles.some(r => r.roleId === 'bishop');
   const bishopSealedByNightDreamwalker =
     ruleOptions.dreamwalkerDeathSealsSkills &&
@@ -1063,17 +1080,25 @@ export default function DayScreen() {
 
   // 主教持有者自動偵測：所有神職夜晚睜眼，系統已知誰持有主教活躍牌
   useEffect(() => {
-    if (!bishopInGame || currentBishopHolder !== null || bishopResolved) return;
-    let holder: number | undefined;
-    holder = [...aliveNums, ...nightChainDeaths].find(p => getActiveDayRole(p) === 'bishop');
-    if (holder !== undefined) setBishopHolder(holder);
-  }, [bishopInGame, currentBishopHolder, bishopResolved]);
+    if (!bishopInGame) return;
+    if (bishopLineages.length === 0 && bishopHolder !== null) {
+      setBishopHolder(bishopHolder, undefined, upperDeadPlayers);
+      return;
+    }
+    for (const phaseUpper of [upperDeadPlayers, dayPhaseUpperDeadPlayers]) {
+      for (const player of [...new Set([...aliveNums, ...nightChainDeaths])]) {
+        const activeRole = getActiveRoleAtPhaseStart(player, gameMode, roleMembersMap, playerCardMap, phaseUpper, fireWolfBurnRecords);
+        const id = getSkillCardKey('bishop.transfer', player, gameMode, phaseUpper);
+        if (activeRole === 'bishop' && !bishopLineages.some(lineage => lineage.id === id)) setBishopHolder(player, id, phaseUpper);
+      }
+    }
+  }, [bishopInGame, bishopLineages, playerCardMap, roleMembersMap, dayPhaseUpperDeadPlayers.join(',')]);
 
   // 白痴第一次被票逐自動翻牌存活（強制，非選填）
   useEffect(() => {
     if (step !== 4 || canUseSequencePrince || typeof resolvedExiledPlayer !== 'number') return;
     if (exileAbilityResolved || exileAbility !== 'none') return;
-    if (idiotFlippedPlayers.includes(resolvedExiledPlayer)) return;
+    if ((isDualMode ? usedDaySkillCards.includes(getSkillCardKey('idiot.flip', resolvedExiledPlayer, gameMode, dayPhaseUpperDeadPlayers)) : idiotFlippedPlayers.includes(resolvedExiledPlayer))) return;
     const isIdiot = getActiveDayRole(resolvedExiledPlayer) === 'idiot';
     if (isIdiot) {
       setExileAbility('idiot');
@@ -1171,11 +1196,11 @@ export default function DayScreen() {
     !(step === 2 && knightDuelActive);
   const computeCurrentDayWinResult = (extraDeaths: number[] = []) => {
     const deathState = extraDeaths.length > 0
-      ? projectDeathState(
+      ? projectPhaseDeaths(
           gameMode,
           deadPlayers,
           upperDeadPlayers,
-          [...settledNightDeaths, ...new Set([...resolvedDayDeaths, ...extraDeaths])],
+          settledNightDeaths, [...new Set([...resolvedDayDeaths, ...extraDeaths])],
         )
       : previewDeathState;
     const previewIdiotFlipped =
@@ -1186,6 +1211,7 @@ export default function DayScreen() {
       gameMode,
       singleWinRule,
       selectedRoles,
+        nightActions, nightHistory,
       roleMembersMap,
       deadPlayers: deathState.deadPlayers,
       upperDeadPlayers: deathState.upperDeadPlayers,
@@ -1272,11 +1298,11 @@ export default function DayScreen() {
 
   // 天狗角色牌一旦死亡，之後每次投票都改為閉眼投票。
   const tenguHasDied = (() => {
-    const projected = projectDeathState(
+    const projected = projectPhaseDeaths(
       gameMode,
       deadPlayers,
       upperDeadPlayers,
-      [...settledNightDeaths, ...resolvedDayDeaths],
+      settledNightDeaths, resolvedDayDeaths,
     );
     if (!isDualMode) {
       return (roleMembersMap['tengu'] ?? []).some(player => projected.deadPlayers.includes(player));
@@ -1316,7 +1342,7 @@ export default function DayScreen() {
 
   const selfDestructEndsDay = (n: number): boolean => {
     const role = getActiveDayRole(n);
-    return ROLES.find(r => r.id === role)?.team === 'wolf';
+    return roleSelfDestructEndsDay(role);
   };
 
   const getSpeechRole = (n: number): string | undefined => {
@@ -1360,8 +1386,8 @@ export default function DayScreen() {
     if (!id) return undefined;
     const r = ROLES.find(x => x.id === id);
     if (!r) return undefined;
-    const teamColor = r.team === 'wolf' ? Colors.wolf
-      : r.team === 'village' ? Colors.village
+    const teamColor = getRoleTeam(r.id) === 'wolf' ? Colors.wolf
+      : getRoleTeam(r.id) === 'village' ? Colors.village
       : Colors.neutral;
     return { name: r.name, teamColor };
   };
@@ -1492,7 +1518,7 @@ export default function DayScreen() {
         const finalBorder = isGoldenBaby && border === Colors.surfaceLight ? '#ffd54f' : border;
         const finalTextColor = isGoldenBaby ? '#ffd54f' : textColor;
         const { upper, lower } = (isDualMode && !opts?.hideRoles) ? getDualRoles(num) : {};
-        const isBishopHolder = bishopInGame && num === currentBishopHolder;
+        const isBishopHolder = bishopInGame && bishopLineages.some(lineage => lineage.player === num);
         const isSheriff = displayedSheriffPlayer !== null && num === displayedSheriffPlayer;
         const isSequencePrinceFlipped = sequencePrinceFlippedPlayers.includes(num);
         const statusIcons = `${isSheriff ? '⭐' : ''}${isBishopHolder ? '✝️' : ''}${isSequencePrinceFlipped ? '🤴' : ''}`;
@@ -1779,15 +1805,15 @@ export default function DayScreen() {
       {!bloodMoonActivated && bearTamerResult && (
         <View style={[styles.banner, { borderColor: Colors.warning }]}>
           <Text style={[styles.bannerText, { color: Colors.warning }]}>
-            🐻 訓熊師：熊{bearTamerResult === 'growl' ? '叫了！（鄰座有狼人陣營）' : '沒有叫（鄰座全為好人）'}
+            🐻 訓熊師：{bearTamerLabel}
           </Text>
           <Text style={styles.hint}>← 向玩家宣布此結果</Text>
         </View>
       )}
-      {!bloodMoonActivated && crowSurroundTarget !== undefined && (
+      {!bloodMoonActivated && crowSurroundTargets.length > 0 && (
         <View style={[styles.banner, { borderColor: Colors.textMuted }]}>
           <Text style={[styles.bannerText, { color: Colors.text }]}>
-            🐦‍⬛ 烏鴉環繞：{crowSurroundTarget}號，本日不可被投票
+            🐦‍⬛ 烏鴉環繞：{crowSurroundLabel}號，本日不可被投票
           </Text>
         </View>
       )}
@@ -1916,9 +1942,8 @@ export default function DayScreen() {
     if (!pendingDayDeathSkill) return null;
     const isHunter = pendingDayDeathSkill.roleId === 'hunter';
     const canSelectDayDeathSkillTarget = (player: number) =>
-      !deadPlayers.includes(player) &&
-      !dayChainDeaths.includes(player) &&
-      player !== pendingDayDeathSkill.player;
+      canSelectRoleSkillTarget(pendingDayDeathSkill.roleId, getDeathActionSkill(pendingDayDeathSkill.roleId)!.id, pendingDayDeathSkill.player, player) &&
+      !dayChainDeaths.includes(player);
     return (
       <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollPad, { flexGrow: 1 }]}>
         {showVoteHeader && (
@@ -2084,7 +2109,8 @@ export default function DayScreen() {
             disabled={!noticeCanProceed}
             onPress={() => {
               if (bishopDiedDayChain && bishopRevealTarget !== null) {
-                setBishopHolder(bishopRevealTarget);
+                setBishopHolder(bishopRevealTarget, currentBishopLineage?.id, dayPhaseUpperDeadPlayers);
+      if (pendingBishopLineages.length > 1) { setBishopResolved(false); setBishopRevealTarget(null); return; }
               }
               let finalSheriff = localSheriff;
               if (noticeSheriffDeathPlayer !== null) {
@@ -2267,15 +2293,15 @@ export default function DayScreen() {
               <Text style={[styles.hint, { marginTop: 4 }]}>🤍 白狼王帶走一名玩家</Text>
               {renderGrid(
                 playerNums,
-                n => aliveNums.includes(n)
+                n => canSelectRoleSkillTarget('white_wolf', 'white_wolf.carry', lastWordsPlayer, n)
                   ? defaultGridStyle(n, n === wwBringTarget)
                   : disabledGridStyle,
                 n => n === wwBringTarget ? '帶' : undefined,
                 n => {
-                  if (!aliveNums.includes(n)) return;
+                  if (!canSelectRoleSkillTarget('white_wolf', 'white_wolf.carry', lastWordsPlayer, n)) return;
                   setWwBringTarget(p => p === n ? null : n);
                 },
-                { isDisabled: n => !aliveNums.includes(n) },
+                { isDisabled: n => !canSelectRoleSkillTarget('white_wolf', 'white_wolf.carry', lastWordsPlayer, n) },
               )}
               <View style={styles.abilityRow}>
                 {wwBringTarget !== null && (
@@ -2351,7 +2377,8 @@ export default function DayScreen() {
                 setSpeechAbilityResolved(true);
               }
               if ((bishopLastWords || bishopDiedDayChain) && bishopRevealTarget !== null) {
-                setBishopHolder(bishopRevealTarget);
+                setBishopHolder(bishopRevealTarget, currentBishopLineage?.id, dayPhaseUpperDeadPlayers);
+      if (pendingBishopLineages.length > 1) { setBishopResolved(false); setBishopRevealTarget(null); return; }
               }
               let finalSheriff = localSheriff;
               if (speechSheriffDeathPlayer !== null) {
@@ -2447,10 +2474,10 @@ export default function DayScreen() {
       );
     }
 
-    // 定序王子額外發言期間：騎士不能使用技能
     const sequencePrinceExtraSpeaker = sequencePrinceExtraSpeech ? sequencePrincePlayer : undefined;
-    const knightActivePlayer = (knightInGame && !knightUsed && !knightDuelResolved && !sequencePrinceExtraSpeech)
-      ? aliveNums.find(p => hasActiveRole(p, 'knight'))
+    const knightActivePlayer = (knightInGame && !knightEndsDay && !sequencePrinceExtraSpeech)
+      ? aliveNums.find(p => hasActiveRole(p, 'knight') && !isSkillSpent(getRoleSkill('knight', 'knight.duel')!, { usedFlags: { knightUsed: isDualMode ? usedDaySkillCards.includes(getSkillCardKey('knight.duel', p, gameMode, dayPhaseUpperDeadPlayers)) : knightUsed } }))
+
       : undefined;
 
     const speechNums = playerNums;
@@ -2502,6 +2529,8 @@ export default function DayScreen() {
                 }
                 if (n === knightActivePlayer) {
                   setKnightPlayer(n);
+                  setKnightTarget(null);
+                  setKnightDuelResolved(false);
                   setKnightDuelActive(true);
                   return;
                 }
@@ -2517,17 +2546,17 @@ export default function DayScreen() {
             <Text style={styles.hint}>⚔️ 騎士（{knightPlayer} 號）發動決鬥 — 選擇決鬥對象</Text>
             {renderGrid(
               playerNums,
-              n => !aliveNums.includes(n) || n === knightPlayer
+              n => !canSelectRoleSkillTarget('knight', 'knight.duel', knightPlayer, n)
                 ? disabledGridStyle
                 : n === knightTarget
                 ? { bg: Colors.danger + '25', border: Colors.danger, textColor: Colors.danger }
                 : { bg: Colors.surface, border: Colors.surfaceLight, textColor: Colors.textDim },
               n => n === knightTarget ? '⚔' : undefined,
               n => {
-                if (!aliveNums.includes(n) || n === knightPlayer) return;
+                if (!canSelectRoleSkillTarget('knight', 'knight.duel', knightPlayer, n)) return;
                 setKnightTarget(p => p === n ? null : n);
               },
-              { isDisabled: n => !aliveNums.includes(n) || n === knightPlayer },
+              { isDisabled: n => !canSelectRoleSkillTarget('knight', 'knight.duel', knightPlayer, n) },
             )}
             {knightTarget !== null && (() => {
               const targetIsWolf = isActiveWolf(knightTarget);
@@ -2588,7 +2617,7 @@ export default function DayScreen() {
   };
 
   const renderVote = () => {
-    const canVoteTarget = (n: number) => aliveNums.includes(n) && n !== crowSurroundTarget;
+    const canVoteTarget = (n: number) => aliveNums.includes(n) && !crowSurroundTargets.includes(n);
     const monkActive = playerNums.some(n => {
       if (!aliveNums.includes(n)) return false;
       return getActiveDayRole(n) === 'monk';
@@ -2619,9 +2648,9 @@ export default function DayScreen() {
             <Text style={[styles.bannerText, { color: Colors.wolf }]}>⚡ 天狗已死亡，請所有玩家閉眼投票</Text>
           </View>
         )}
-        {crowSurroundTarget !== undefined && aliveNums.includes(crowSurroundTarget) && (
+        {crowSurroundTargets.some(player => aliveNums.includes(player)) && (
           <Text style={styles.hintWarn}>
-            🐦‍⬛ 烏鴉：{crowSurroundTarget} 號本回合不可被投票
+            🐦‍⬛ 烏鴉：{crowSurroundLabel} 號本回合不可被投票
           </Text>
         )}
         {lostVotePlayers.length > 0 && (
@@ -2631,7 +2660,7 @@ export default function DayScreen() {
         )}
         {renderGrid(
           playerNums,
-          n => !aliveNums.includes(n) || n === crowSurroundTarget
+          n => !aliveNums.includes(n) || crowSurroundTargets.includes(n)
             ? { bg: Colors.textMuted + '18', border: Colors.textMuted, textColor: Colors.textMuted }
             : monkVoteMode && n === monkVoteTarget
             ? { bg: Colors.warning + '25', border: Colors.warning, textColor: Colors.warning }
@@ -2689,11 +2718,14 @@ export default function DayScreen() {
     const targetNums   = aliveNums.filter(p =>
       !completeDelayedNightDeaths.includes(p) && (isIdiotFlip || p !== resolvedExiledPlayer)
     );
-    const canSelectExileAbilityTarget = (player: number) => targetNums.includes(player);
+    const canSelectExileAbilityTarget = (player: number) => {
+      const roleId = exileAbility === 'wolfking' ? 'wolf_king' : 'hunter';
+      return targetNums.includes(player) && canSelectRoleSkillTarget(roleId, getDeathActionSkill(roleId)!.id, typeof exiledPlayer === 'number' ? exiledPlayer : null, player);
+    };
 
     const exileAbilityModes: ExileAbility[] = (() => {
       if (noVote || typeof resolvedExiledPlayer !== 'number') return [];
-      const alreadyFlipped = idiotFlippedPlayers.includes(resolvedExiledPlayer);
+      const alreadyFlipped = (isDualMode ? usedDaySkillCards.includes(getSkillCardKey('idiot.flip', resolvedExiledPlayer, gameMode, dayPhaseUpperDeadPlayers)) : idiotFlippedPlayers.includes(resolvedExiledPlayer));
       if (dayChainDeaths.includes(resolvedExiledPlayer)) return [];
       const modes: ExileAbility[] = [];
       const role = getActiveDayRole(resolvedExiledPlayer);
@@ -2735,12 +2767,12 @@ export default function DayScreen() {
         )}
         {bearTamerResult && (
           <Text style={[styles.hint, { color: Colors.text, textAlign: 'center' }]}>
-            🐻 訓熊師真實結果：熊{bearTamerResult === 'growl' ? '叫了' : '沒有叫'}
+            🐻 訓熊師真實結果：{bearTamerLabel}
           </Text>
         )}
-        {crowSurroundTarget !== undefined && (
+        {crowSurroundTargets.length > 0 && (
           <Text style={[styles.hint, { color: Colors.text, textAlign: 'center' }]}>
-            🐦‍⬛ 烏鴉環繞：{crowSurroundTarget}號
+            🐦‍⬛ 烏鴉環繞：{crowSurroundLabel}號
           </Text>
         )}
         {renderDeathRoundDetails(
@@ -3121,13 +3153,13 @@ export default function DayScreen() {
       if (target === null) return Colors.village;
       const rid = getActiveDayRole(target);
       const def = ROLES.find(r => r.id === rid);
-      return def ? Colors[def.team] : Colors.village;
+      return Colors[getRoleTeam(def?.id) ?? 'village'];
     };
 
     if (bishopResolved) {
       const revealedRole = getActiveDayRole(bishopRevealTarget!);
       const revealedDef = ROLES.find(r => r.id === revealedRole);
-      const resolvedColor = revealedDef ? Colors[revealedDef.team] : Colors.village;
+      const resolvedColor = Colors[getRoleTeam(revealedDef?.id) ?? 'village'];
       return (
         <View style={[styles.banner, { borderColor: resolvedColor }]}>
           <Text style={[styles.bannerText, { color: resolvedColor }]}>
@@ -3137,7 +3169,7 @@ export default function DayScreen() {
       );
     }
 
-    const candidates = aliveNums.filter(n => n !== currentBishopHolder);
+    const candidates = aliveNums.filter(n => canSelectRoleSkillTarget('bishop', 'bishop.transfer', currentBishopHolder, n));
     const targetColor = getRevealColor(bishopRevealTarget, false);
     const targetRid = bishopRevealTarget !== null
       ? getActiveDayRole(bishopRevealTarget)
@@ -3196,7 +3228,8 @@ export default function DayScreen() {
     }
     setSheriff(finalSheriff);
     if ((bishopDiedExile || bishopDiedBloodMoon || bishopDiedDayChain) && bishopRevealTarget !== null) {
-      setBishopHolder(bishopRevealTarget);
+      setBishopHolder(bishopRevealTarget, currentBishopLineage?.id, dayPhaseUpperDeadPlayers);
+      if (pendingBishopLineages.length > 1) { setBishopResolved(false); setBishopRevealTarget(null); return; }
     }
     endDay({
       exiledPlayer: typeof exiledPlayer === 'number' ? exiledPlayer : undefined,
@@ -3232,7 +3265,7 @@ export default function DayScreen() {
     !exileAbilityResolved && (exileAbility === 'hunter' || exileAbility === 'wolfking');
   const resultIdiotPending =
     typeof resolvedExiledPlayer === 'number' &&
-    !idiotFlippedPlayers.includes(resolvedExiledPlayer) &&
+    !(isDualMode ? usedDaySkillCards.includes(getSkillCardKey('idiot.flip', resolvedExiledPlayer, gameMode, dayPhaseUpperDeadPlayers)) : idiotFlippedPlayers.includes(resolvedExiledPlayer)) &&
     !exileAbilityResolved &&
     getActiveDayRole(resolvedExiledPlayer) === 'idiot';
   const resultFlowComplete =
@@ -3241,7 +3274,7 @@ export default function DayScreen() {
     !canUseSequencePrince &&
     pendingDayDeathSkill === undefined &&
     !resultBadgePending &&
-    !resultBishopPending &&
+    !resultBishopPending && pendingBishopLineages.length === 0 &&
     !resultBloodMoonPending &&
     !resultAbilityPending &&
     !resultIdiotPending;
@@ -3263,6 +3296,10 @@ export default function DayScreen() {
     }
 
     if (pendingDayDeathSkill) {
+      const skill = getDeathActionSkill(pendingDayDeathSkill.roleId)!;
+      if (getSkillInputError(skill, dayDeathSkillTarget ?? undefined, {
+        actors: [pendingDayDeathSkill.player], deadPlayers: playerNums.filter(player => !aliveNums.includes(player)), playerCount,
+      })) return;
       if (dayDeathSkillTarget !== null) {
         appendDayDeathRounds(
           [dayDeathSkillTarget],
@@ -3370,7 +3407,8 @@ export default function DayScreen() {
       }
       if (newSheriff !== localSheriff) setLocalSheriff(newSheriff);
       if (bishopDiedNight && bishopRevealTarget !== null) {
-        setBishopHolder(bishopRevealTarget);
+        setBishopHolder(bishopRevealTarget, currentBishopLineage?.id, dayPhaseUpperDeadPlayers);
+      if (pendingBishopLineages.length > 1) { setBishopResolved(false); setBishopRevealTarget(null); return; }
       }
       if (sheriffExplosionPlayer !== null && sheriffExplosionChainAnnounced) {
         handleWolfSelfDestructEnd(newSheriff);
@@ -3387,7 +3425,7 @@ export default function DayScreen() {
         setKnightDuelKills(kills);
         setKnightEndsDay(targetIsWolf);
         setKnightDuelResolved(true);
-        setKnightUsed(true);
+        setKnightUsed(true, knightPlayer ?? undefined, dayPhaseUpperDeadPlayers);
         setKnightDuelActive(false);
         appendDayDeathRounds(kills, targetIsWolf ? '騎士決鬥' : '騎士決鬥失敗');
         setSpeechDeathNotice(targetIsWolf ? 'knight_wolf' : 'knight_good');
@@ -3416,7 +3454,8 @@ export default function DayScreen() {
       return;
     }
     if ((bishopDiedExile || bishopDiedDayChain) && !bishopResolved && bishopRevealTarget !== null) {
-      setBishopHolder(bishopRevealTarget);
+      setBishopHolder(bishopRevealTarget, currentBishopLineage?.id, dayPhaseUpperDeadPlayers);
+      if (pendingBishopLineages.length > 1) { setBishopResolved(false); setBishopRevealTarget(null); return; }
       setBishopResolved(true);
       return;
     }
@@ -3442,7 +3481,8 @@ export default function DayScreen() {
       return;
     }
     if (delayedDeathAnnouncementRequired && bishopDiedBloodMoon && bishopRevealTarget !== null) {
-      setBishopHolder(bishopRevealTarget);
+      setBishopHolder(bishopRevealTarget, currentBishopLineage?.id, dayPhaseUpperDeadPlayers);
+      if (pendingBishopLineages.length > 1) { setBishopResolved(false); setBishopRevealTarget(null); return; }
       setBishopResolved(true);
       return;
     }

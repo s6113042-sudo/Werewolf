@@ -43,10 +43,10 @@ const role = ROLES.find(r => r.id === 'fortune_teller');
 const anubis = ROLES.find(r => r.id === 'anubis');
 expectEqual('fortune_teller exists: village / god / order 10 / hasNightAction',
   [role?.name, role?.team, role?.category, role?.defaultOrder, role?.hasNightAction],
-  ['占卜師', 'village', 'god', 10, true]);
+  ['占卜師', 'village', 'god', 95, true]);
 expectEqual('fortune_teller appears before anubis in ROLES',
   ROLES.indexOf(role) < ROLES.indexOf(anubis), true);
-expectEqual('50 roles total', ROLES.length, 50);
+expectEqual('63 visible roles total', ROLES.filter(r=>!r.hiddenFromSetup).length, 63);
 expectEqual('all defaultOrder are integers', ROLES.every(r => Number.isInteger(r.defaultOrder)), true);
 
 // ── computeFortuneTellerLock ──
@@ -209,7 +209,7 @@ expectEqual('mech_wolf learning fortune_teller gets none',
 const setupSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'screens', 'SetupScreen.tsx'), 'utf8');
 const modalSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'RoleInfoModal.tsx'), 'utf8');
 expectEqual('SetupScreen SINGLE_ONLY_ROLE_IDS includes fortune_teller',
-  /SINGLE_ONLY_ROLE_IDS\s*=\s*new Set\(\[[^\]]*'fortune_teller'/.test(setupSrc), true);
+  ROLES.find(r=>r.id==='fortune_teller').dualIdentity === 'single_only' && setupSrc.includes('isRoleAvailableInMode'), true);
 expectEqual('RoleInfoModal SINGLE_ONLY_ROLE_IDS includes fortune_teller',
   /SINGLE_ONLY_ROLE_IDS\s*=\s*new Set\(\[[^\]]*'fortune_teller'/.test(modalSrc), true);
 

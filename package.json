@@ -1,6 +1,6 @@
 {
   "name": "werewolf-host",
-  "version": "0.1.25",
+  "version": "0.1.26",
   "main": "index.ts",
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -33,7 +33,9 @@
     "web": "expo start --web",
     "predeploy": "expo export -p web",
     "deploy": "gh-pages --nojekyll -d dist",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node tests/run-all.cjs",
+    "test:ui:integration": "node tests/main-integration-ui.cjs"
   },
   "private": true
 }

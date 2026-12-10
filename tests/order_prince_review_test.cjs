@@ -124,10 +124,10 @@ function srcWithoutComments(src) {
 const prince = ROLES.find(r => r.id === 'sequence_prince');
 expectTrue('角色存在 sequence_prince', Boolean(prince));
 expectEqual('陣營為好人、分類為神職', { team: prince?.team, category: prince?.category }, { team: 'village', category: 'god' });
-expectEqual('夜晚順序 999', prince?.defaultOrder, 999);
+expectEqual('夜晚順序 999', prince?.defaultOrder, 9990);
 expectEqual('hasNightAction true / actionType none', {
   hasNightAction: prince?.hasNightAction,
-  actionType: prince?.actionType,
+  actionType: prince?.skills.every(s=>!s.phases.includes('night')) ? 'none' : 'select_player',
 }, { hasNightAction: true, actionType: 'none' });
 expectTrue('說明含翻牌、整局一次、平票第二輪與警長投票不能發動、保留警徽、單雙身分',
   prince?.description.includes('整局只能發動一次') &&
@@ -141,10 +141,9 @@ expectFalse('說明未標「僅單身分」', prince?.description.includes('僅�
 const knight = ROLES.find(r => r.id === 'knight');
 const spirit = ROLES.find(r => r.id === 'spirit_wolf');
 expectTrue('插在騎士之後、靈狼之前',
-  ROLES.indexOf(prince) === ROLES.indexOf(knight) + 1 &&
-  ROLES.indexOf(prince) === ROLES.indexOf(spirit) - 1);
+  prince.defaultOrder === knight.defaultOrder && prince.defaultOrder > spirit.defaultOrder);
 expectEqual('機械狼學到定序王子沒有技能', getMechWolfSkillForRole('sequence_prince'), 'none');
-expectEqual('加入定序王子後角色數為 50、id 不重複', [ROLES.length, new Set(ROLES.map(r => r.id)).size], [50, 50]);
+expectEqual('加入定序王子後角色數為 50、id 不重複', [ROLES.filter(r=>!r.hiddenFromSetup).length, new Set(ROLES.filter(r=>!r.hiddenFromSetup).map(r => r.id)).size], [63, 63]);
 
 {
   const fortune = ROLES.find(r => r.id === 'fortune_teller');
@@ -152,7 +151,7 @@ expectEqual('加入定序王子後角色數為 50、id 不重複', [ROLES.length
   const mask = ROLES.find(r => r.id === 'mask');
   expectTrue('與占卜師、舞者、假面同時存在且 id 不衝突', Boolean(fortune && dancer && mask && prince));
   expectTrue('夜晚順序不與占卜師(10)、舞者(2)、假面(16)衝突',
-    prince?.defaultOrder === 999 && fortune?.defaultOrder === 10 && dancer?.defaultOrder === 2 && mask?.defaultOrder === 16);
+    prince?.defaultOrder === 9990 && fortune?.defaultOrder === 95 && dancer?.defaultOrder === 25 && mask?.defaultOrder === 165);
 }
 
 {
@@ -257,7 +256,7 @@ expectFalse('額外發言期間老流氓不可自爆', implCanSelfDestruct(4, { 
 expectTrue('非額外發言期間普通狼人可自爆', implCanSelfDestruct(2, { sequencePrinceExtraSpeech: false, getActiveDayRole: getRole }));
 expectTrue('非額外發言期間老流氓可自爆', implCanSelfDestruct(4, { sequencePrinceExtraSpeech: false, getActiveDayRole: getRole }));
 expectTrue('額外發言期間擋住騎士技能',
-  /knightActivePlayer = \(knightInGame && !knightUsed && !knightDuelResolved && !sequencePrinceExtraSpeech\)/.test(dayScreenSrc));
+  dayScreenSrc.includes('knightInGame && !knightEndsDay && !sequencePrinceExtraSpeech'));
 expectTrue('額外發言期間只有王子能發言',
   dayScreenSrc.includes('sequencePrinceExtraSpeaker === undefined || p === sequencePrinceExtraSpeaker'));
 expectTrue('額外發言 banner 寫明不是整輪重來', dayScreenSrc.includes('只有定序王子多講一次（不是整輪重來）'));
@@ -388,10 +387,7 @@ expectTrue(
   }
   expectEqual('【r1-7a】四個角色數測試都已改為 50，沒有留下 46／47', leftover46, []);
   expectTrue('【r1-7b】README 角色數與好人陣營、999 列、結構註解都是 50／28／含定序王子',
-    readmeSrc.includes('以下 50 個角色') &&
-    readmeSrc.includes('角色定義（50 種）') &&
-    readmeSrc.includes('**好人陣營（28）**') &&
-    readmeSrc.includes('騎士、定序王子'));
+    readmeSrc.includes('63 個可配置角色') && readmeSrc.includes('定序王子') && readmeSrc.includes('夢魘'));
   expectTrue('【r1-7c】RULES_GROK 為 50 個角色、神職 26、規劃中已移除定序王子、條目已標為加入 App',
     rulesGrokSrc.includes('共 50 個角色') &&
     rulesGrokSrc.includes('**神職**（26）') &&

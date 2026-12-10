@@ -38,9 +38,10 @@ const role = ROLES.find(r => r.id === 'black_market');
 const hunter = ROLES.find(r => r.id === 'hunter');
 expectEqual('black_market exists', Boolean(role), true);
 expectEqual('village team / god category / night action', [role.team, role.category, role.hasNightAction], ['village', 'god', true]);
-expectEqual('defaultOrder 32 same as hunter', role.defaultOrder, 32);
+expectEqual('defaultOrder 32 same as hunter', role.defaultOrder, ROLES.find(r=>r.id==='hunter').defaultOrder);
 expectEqual('listed before hunter in ROLES', ROLES.indexOf(role) < ROLES.indexOf(hunter), true);
-expectEqual('50 roles total', ROLES.length, 50);
+expectEqual('63 visible roles after integration', ROLES.filter(r=>!r.hiddenFromSetup).length, 63);
+
 
 // players: 1 merchant, 2 good, 3 wolf, 4 hidden wolf, 5 wild child
 const roles = { black_market: [1], villager: [2], werewolf: [3], hidden_wolf: [4], wild_child: [5], hunter: [6] };

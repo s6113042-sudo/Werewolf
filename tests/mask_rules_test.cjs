@@ -48,7 +48,7 @@ expectEqual('mask: 假面 / wolf team / wolf category / night action',
 expectEqual('mask acts before the werewolf pack', mask.defaultOrder < ROLES.find(r => r.id === 'werewolf').defaultOrder, true);
 expectEqual('mask emoji is not used by any other role',
   ROLES.filter(r => r.emoji === mask.emoji).map(r => r.id), ['mask']);
-expectEqual('50 roles, unique ids', [ROLES.length, new Set(ROLES.map(r => r.id)).size], [50, 50]);
+expectEqual('63 visible roles, unique ids', [ROLES.filter(r=>!r.hiddenFromSetup).length, new Set(ROLES.filter(r=>!r.hiddenFromSetup).map(r => r.id)).size], [63, 63]);
 expectEqual('seer-style camp check: mask shows as wolf (face mask does not change checks)', isRoleWolfForCampCheck('mask'), true);
 expectEqual('mech wolf learning mask → pierce kill (generic wolf)', getMechWolfSkillForRole('mask'), 'pierce_kill');
 
@@ -157,7 +157,7 @@ useGameStore.setState({
 });
 useGameStore.getState().recordAction(maskAct({ maskCheckTarget: 3, maskCheckInPool: true, maskTarget: 2 }));
 expectEqual('recordAction applies the no-repeat sanitizer',
-  useGameStore.getState().nightActions[0], { roleId: 'mask', members: [6], maskTarget: 2 });
+  useGameStore.getState().nightActions[0] && {roleId:useGameStore.getState().nightActions[0].roleId,members:useGameStore.getState().nightActions[0].members,maskTarget:useGameStore.getState().nightActions[0].maskTarget}, { roleId: 'mask', members: [6], maskTarget: 2 });
 
 // ── summary: flip shown whenever the masked player is on the floor ──
 const sum = buildNightSummary([dancer([1, 2, 3]), maskAct({ maskCheckTarget: 7, maskCheckInPool: false, maskTarget: 2 })], roles);

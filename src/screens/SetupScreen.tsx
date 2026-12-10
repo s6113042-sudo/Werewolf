@@ -1,3 +1,4 @@
+import { configurationError } from '../game/newRoles';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Dimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -5,7 +6,7 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
 import { Colors } from '../theme/colors';
-import { ROLES } from '../data/roles';
+import { ROLES, getRoleTeam, hasNightStep, isRoleAvailableInMode } from '../data/roles';
 import { useGameStore } from '../store/gameStore';
 import RoleInfoModal from '../components/RoleInfoModal';
 import { getRoleRuleGroups } from '../utils/roleInfoNotes';
@@ -22,14 +23,10 @@ const TAB_CONFIG: { key: Tab; label: string; color: string }[] = [
   { key: 'villager', label: '平民', color: Colors.village },
 ];
 
-const VILLAGER_IDS = new Set(['villager', 'wild_child']);
-const EXTRA_OPTION_IDS = new Set(['golden_baby']);
-const SINGLE_ONLY_ROLE_IDS = new Set(['spirit_wolf', 'shaman', 'slave_trader', 'mech_wolf', 'fortune_teller', 'mask', 'dancer', 'wolf_elder', 'wolf_younger']);
-
 const TAB_ROLES: Record<Tab, typeof ROLES> = {
-  wolf: ROLES.filter(r => r.team === 'wolf'),
-  special: ROLES.filter(r => r.team !== 'wolf' && !VILLAGER_IDS.has(r.id) && !EXTRA_OPTION_IDS.has(r.id)),
-  villager: ROLES.filter(r => VILLAGER_IDS.has(r.id)),
+  wolf: ROLES.filter(r => getRoleTeam(r.id) === 'wolf'),
+  special: ROLES.filter(r => r.team !== 'wolf' && r.sideCategory !== 'villager' && !r.isExtraOption),
+  villager: ROLES.filter(r => r.sideCategory === 'villager' && !r.isExtraOption),
 };
 
 const clampCount = (value: string, fallback: number) => {
@@ -42,6 +39,7 @@ export default function SetupScreen() {
   const {
     gameMode,
     playerCount,
+
     selectedRoles,
     goldenBabyConfig,
     singleWinRule,
@@ -76,10 +74,10 @@ export default function SetupScreen() {
   const roleCardCount = selectedRoles.reduce((sum, r) => sum + r.count, 0);
   const thiefExtraCards = getCount('thief') > 0 ? 2 : 0;
   const baseRequiredCards = playerCount * (gameMode === 'dual' ? 2 : 1);
-  const requiredCards = baseRequiredCards + thiefExtraCards;
+  const requiredCards = baseRequiredCards + thiefExtraCards + getCount('nurarihyon');
   const missingCards = Math.max(0, requiredCards - roleCardCount);
   const goldenRangeValid = gameMode === 'single' || goldenBabyConfig.min <= goldenBabyConfig.max;
-  const canNext = playerCount >= 4 && roleCardCount === requiredCards && goldenRangeValid;
+  const canNext = playerCount >= 4 && roleCardCount === requiredCards && goldenRangeValid && !configurationError(selectedRoles, playerCount, gameMode);
 
 
   const setGoldenMin = (text: string) => {
@@ -98,7 +96,7 @@ export default function SetupScreen() {
     navigation.navigate('Order');
   };
 
-  const roles = TAB_ROLES[activeTab].filter(role => gameMode === 'single' || !SINGLE_ONLY_ROLE_IDS.has(role.id));
+  const roles = TAB_ROLES[activeTab].filter(role => isRoleAvailableInMode(role.id, gameMode) && !role.hiddenFromSetup);
   const activeColor = TAB_CONFIG.find(t => t.key === activeTab)!.color;
   const pickedRoles = selectedRoles
     .filter(r => r.count > 0)
@@ -155,6 +153,7 @@ export default function SetupScreen() {
                 </Text>
               </View>
             </View>
+
 
             {gameMode === 'single' && (
               <View style={styles.winRuleBox}>
@@ -483,7 +482,7 @@ export default function SetupScreen() {
       <View style={styles.tabBar}>
         {TAB_CONFIG.map(tab => {
           const isActive = activeTab === tab.key;
-          const tabRoles = TAB_ROLES[tab.key].filter(role => gameMode === 'single' || !SINGLE_ONLY_ROLE_IDS.has(role.id));
+          const tabRoles = TAB_ROLES[tab.key].filter(role => isRoleAvailableInMode(role.id, gameMode));
           const tabCount = tabRoles.reduce((sum, r) => sum + getCount(r.id), 0);
           return (
             <TouchableOpacity
@@ -553,8 +552,8 @@ export default function SetupScreen() {
         {pickedRoles.length > 0 && (
           <View style={styles.summaryWrap}>
             {pickedRoles.map(({ def, count }) => {
-              const c = def.team === 'wolf' ? Colors.wolf
-                : def.team === 'village' ? Colors.village
+              const c = getRoleTeam(def.id) === 'wolf' ? Colors.wolf
+                : getRoleTeam(def.id) === 'village' ? Colors.village
                 : Colors.neutral;
               return (
                 <View key={def.id} style={[styles.chip, { borderColor: c }]}>
@@ -575,6 +574,7 @@ export default function SetupScreen() {
             onPress={handleNext}
             disabled={!canNext}
           >
+
             <Text style={styles.nextBtnText}>（{roleCardCount}/{requiredCards}，繼續）</Text>
           </TouchableOpacity>
         </View>

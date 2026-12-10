@@ -62,8 +62,8 @@ expectEqual('takes over wolf kill when all small wolves dead',
   getWolfNightParticipants('single', { werewolf: [1, 2], big_gray_wolf: [3] }, {}, [], [1, 2]), [3]);
 expectEqual('dual: excluded while small wolf alive',
   getWolfNightParticipants('dual', { werewolf: [1], big_gray_wolf: [3] }, { 1: { upper: 'werewolf' }, 3: { upper: 'seer', lower: 'big_gray_wolf' } }, [], []), [1]);
-expectEqual('dual: takes over when small wolf dead',
-  getWolfNightParticipants('dual', { werewolf: [1], big_gray_wolf: [3] }, { 1: { upper: 'werewolf' }, 3: { upper: 'seer', lower: 'big_gray_wolf' } }, [], [1]), [3]);
+expectEqual('dual: dormant lower big gray wolf still cannot act',
+  getWolfNightParticipants('dual', { werewolf: [1], big_gray_wolf: [3] }, { 1: { upper: 'werewolf' }, 3: { upper: 'seer', lower: 'big_gray_wolf' } }, [], [1]), []);
 expectEqual('official gargoyle + big gray wolf both wait for small wolves',
   getWolfNightParticipants('single', { werewolf: [1], gargoyle: [2], big_gray_wolf: [3] }, {}, [], [1], 'official'), [2, 3]);
 expectEqual('official gargoyle alone with big gray wolf, werewolf alive → neither joins',

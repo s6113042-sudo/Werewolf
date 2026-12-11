@@ -1,3 +1,4 @@
+import {prepareGameFlow} from '../game/unifiedFlow';
 import { useHostHeader } from '../components/useHostHeader';
 import NightPage from '../components/NightPage';
 import { nightStyles as styles } from '../theme/nightStyles';
@@ -16,7 +17,7 @@ import {
   getRoleTeam, isWolfCheckRole, isGodRoleId, getForcedCardSlot, hasNightStep, isRoleAvailableInMode,
 } from '../data/roles';
 import {
-  useGameStore,
+  useGameStore, actionCard, historyForCard, identityAt, getSpiritWolfState,
   NightAction,
   computeNightDeaths,
   getMagicSwap,
@@ -48,17 +49,17 @@ import {
   isFortuneTellerUsed,
   canFortuneTellerUse,
   isFortuneTellerLockTargetAllowed,
-  getBlackMarketState,
+  getBlackMarketState, getBlackMarketStepCards,
   getLuckyNightSkill,
   isBlackMarketTradeFailed,
   BLACK_MARKET_GIFT_LABELS,
   BlackMarketGift,
   isBigGrayWolfPierceUsed,
   getTenguKillAllowance,
-  getNightmareTarget,
+  getNightmareTargets,
   getPreviousNightmareTarget,
   isNightmareCancelingWolfKnife,
-  isWolfElderAlive,
+  hasWolfElderDied,
   isWolfYoungerJoinedWolf,
   isWolfYoungerSoloKnifeNight,
   getWolfYoungerCampCheckOverrides,
@@ -177,11 +178,11 @@ function NightSkillScreen() {
   const navigation = useNavigation<Nav>();
   const {
     gameMode, playerCount, nightOrder, currentStep, currentNight, selectedRoles, singleWinRule,
-    nightActions, nightHistory, saveUsed, poisonUsed, checkedPlayers,
+    nightActions, nightHistory: allNightHistory, checkedPlayers,
     roleMembersMap, deadPlayers, upperDeadPlayers, playerCardMap,
     winResult, idiotFlippedPlayers, ruleOptions, bloodMoonSealedNight,
-    lastDayExileInfo, lastDayExiledRoleId, sharpshooterUsed, anubisScaledPlayers, anubisScaledCards, cupidLovers,
-    goldenBabyConfig, goldenBabyPlayers, spiritWolfMimic, spiritWolfSaveUsed, spiritWolfPoisonUsed, mummySealedRoles, monkVoteTarget, monkVoteCard, fireWolfBurnedPlayers, fireWolfBurnedCards, fireWolfBurnRecords, fireWolfUsed, slaveTraderSlaves, deathRecords,
+    lastDayExileInfo, lastDayExiledRoleId, anubisScaledPlayers, anubisScaledCards, cupidLovers,
+    goldenBabyConfig, goldenBabyPlayers, monkVoteTarget, monkVoteCard, fireWolfBurnedPlayers, fireWolfBurnedCards, fireWolfBurnRecords, slaveTraderSlaves, deathRecords,
     dancerUsedPlayers,
 
     recordAction, captureNightStepSnapshot, nextStep, prevStep, rewindNightStep, restoreDayCommitSnapshot, finishNight, resetNight, resetGameProgress, setRoleMembers, transformThief, setGoldenBabyPlayers,
@@ -190,7 +191,7 @@ function NightSkillScreen() {
   const requestLeaveRef = useRef<() => void>(() => {});
   const leavingRef = useRef(false);
   const [leavePrompt, setLeavePrompt] = useState(false);
-  const inPlayRoles = getInPlayRoleEntries(selectedRoles, nightActions, nightHistory);
+  const inPlayRoles = getInPlayRoleEntries(selectedRoles, nightActions, allNightHistory);
   const [skipConfirm, setSkipConfirm] = useState<SkipConfirm | null>(null);
 
   const isDualMode = gameMode === 'dual';
@@ -199,7 +200,7 @@ function NightSkillScreen() {
   const totalPlayers = playerCount;
   const playerNums = Array.from({ length: totalPlayers }, (_, i) => i + 1);
   const isAnubisScaledTargetLocked = (num: number): boolean => {
-    if (!isDualMode && roleId !== 'magician') return anubisScaledPlayers.includes(num);
+
     return !deadPlayers.includes(num) && cardSkillLocks.targets.includes(num);
   };
   const COLS = totalPlayers > 12 ? 5 : 4;
@@ -242,6 +243,18 @@ function NightSkillScreen() {
   const isDone = currentStep >= nightOrder.length;
   const roleId = nightOrder[currentStep];
   const role = ROLES.find(r => r.id === roleId);
+  const roleOccurrence=nightOrder.slice(0,currentStep).filter(id=>id===roleId).length;
+  const positionCandidates=[...new Set([...(roleMembersMap[roleId]??[]),...members])].sort((a,b)=>a-b);
+  const previewMembers=getActiveNightRoleMembers(roleId,positionCandidates,gameMode,roleMembersMap,playerCardMap,upperDeadPlayers,deadPlayers);
+  const blackOwner=roleId==='black_market'?getBlackMarketStepCards(roleId,previewMembers,allNightHistory,currentNight,gameMode,upperDeadPlayers,deadPlayers)[roleOccurrence]:undefined;
+  const previewPlayer=blackOwner?.player??(roleId==='black_market'?undefined:getNightStepActors(roleId,gameMode,previewMembers,nightActions.slice(0,currentStep))[0]);
+  const previewCard=blackOwner??(previewPlayer===undefined?undefined:identityAt(roleId,previewPlayer,gameMode,upperDeadPlayers));
+  const nightHistory=historyForCard(allNightHistory,previewCard);
+  const previewAction=withActorCards({roleId,members:previewPlayer===undefined?[]:[previewPlayer],ownerCard:previewCard},gameMode,upperDeadPlayers);
+  const cardFlags=getCardSkillFlags(previewAction,[...allNightHistory.filter(r=>r.nightNumber<currentNight).flatMap(r=>r.actions),...nightActions.slice(0,currentStep)]);
+  const {saveUsed=false,poisonUsed=false,sharpshooterUsed=false,fireWolfUsed=false,spiritWolfSaveUsed=false,spiritWolfPoisonUsed=false}=cardFlags;
+  const spiritWolfMimic=getSpiritWolfState(allNightHistory,currentNight,previewCard);
+  const mummySealedRoles=getCardSkillLocks(previewAction,allNightHistory.filter(r=>r.nightNumber<currentNight),nightActions.slice(0,currentStep),upperDeadPlayers).roleKinds;
   const mummyInGame = selectedRoles.some(entry => entry.roleId === 'mummy' && entry.count > 0);
   const effectiveNightActions = mummyInGame
     ? nightActions
@@ -283,7 +296,7 @@ function NightSkillScreen() {
     return new Set<string>();
   })();
   // 機械狼：依歷史夜晚推算學習狀態；學習當晚只能學習，下一晚起才能用學到的技能
-  const mechState = getMechWolfState(nightHistory, currentNight);
+  const mechState = getMechWolfState(allNightHistory,currentNight,previewCard);
   const mechAllowedActionKeys = (() => {
     if (roleId !== 'mech_wolf') return null;
     if (mechState.learnNight === undefined) return new Set(['mechlearn']);
@@ -308,10 +321,10 @@ function NightSkillScreen() {
     currentNight <= 1;
   const magicianLockedPlayers =
     roleId === 'magician' && ruleOptions.magicianSwapOncePerPlayer
-      ? getMagicianSwappedPlayers(nightHistory, currentNight)
+      ? getCardSkillLocks(previewAction,allNightHistory.filter(r=>r.nightNumber<currentNight),[],upperDeadPlayers).targets
       : [];
   // 詭術師：已換過的號碼整局不可再換（只算詭術師自己的交換）
-  const tricksterLockedPlayers = roleId === 'trickster' ? getTricksterSwappedPlayers(nightHistory, currentNight) : [];
+  const tricksterLockedPlayers = roleId === 'trickster' ? getCardSkillLocks(previewAction,allNightHistory.filter(r=>r.nightNumber<currentNight),[],upperDeadPlayers).targets : [];
   // 舞者：每名玩家整局只能進一次舞池；不能空舞（可選目標 ≥3 時必須選滿 3 人）
   const dancerLockedPlayers = roleId === 'dancer' ? dancerUsedPlayers : [];
   const dancerEligiblePlayers = roleId === 'dancer'
@@ -416,23 +429,23 @@ function NightSkillScreen() {
     pendingRolePlayers.length > 0 ||
     currentActiveMembers.length === 0;
   const wolfYoungerJoined = isWolfYoungerJoinedWolf(nightHistory, roleMembersMap, deadPlayers);
-  const wolfYoungerElderAlive = isWolfElderAlive(roleMembersMap, deadPlayers);
+  const wolfYoungerDormant = !hasWolfElderDied(roleMembersMap, deadPlayers);
   const wolfYoungerSoloKnife =
     roleId === 'wolf_younger' &&
     isWolfYoungerSoloKnifeNight(nightHistory, roleMembersMap, deadPlayers);
   const previousNightmareTarget = getPreviousNightmareTarget(nightHistory, currentNight);
-  const currentNightmareTarget = getNightmareTarget(effectiveNightActions);
+  const currentNightmareTargets = getNightmareTargets(effectiveNightActions);
   // 夢魘恐懼神職 → 該神職本晚技能失效（夢魘順序 -1，一定先於所有神職記錄）
   const sealedByNightmare =
     role?.sideCategory === 'god' &&
-    currentNightmareTarget !== undefined &&
-    activeMembers.includes(currentNightmareTarget);
+    previewPlayer !== undefined &&
+    currentNightmareTargets.includes(previewPlayer);
   // 被夢魘恐懼的靈狼／機械狼 → 學到的神技能本晚失效（查驗、守護、毒藥、解藥）；
   // 自己的刀（靈狼刀、穿盾刀）與學習／模仿不受影響（Leo 2026-12-10）
   const sealedLearnedSkillByNightmare =
     (roleId === 'spirit_wolf' || roleId === 'mech_wolf') &&
-    currentNightmareTarget !== undefined &&
-    activeMembers.includes(currentNightmareTarget);
+    previewPlayer !== undefined &&
+    currentNightmareTargets.includes(previewPlayer);
 
   const knownWolfNightParticipants = roleId === 'werewolf'
     ? getWolfNightParticipants(
@@ -457,19 +470,16 @@ function NightSkillScreen() {
     const slot = upperDeadPlayers.includes(player) ? 'lower' : 'upper';
     return fireWolfBurnedCards.some(card => card.player === player && card.slot === slot);
   };
-  const roleOccurrence = nightOrder.slice(0, currentStep).filter(id => id === roleId).length;
-  const independentCardStep = gameMode === 'dual' && roleId !== 'werewolf' && roleId !== 'golden_baby';
-  const actingMembers = getNightStepActors(roleId, gameMode, activeMembers, nightActions.slice(0, currentStep));
+
+  const independentCardStep = roleId !== 'werewolf' && roleId !== 'golden_baby';
+  const actingMembers = roleId==='black_market' ? (blackOwner && activeMembers.includes(blackOwner.player) && blackOwner.slot===identityAt(roleId,blackOwner.player,gameMode,upperDeadPlayers).slot ? [blackOwner.player] : []) : getNightStepActors(roleId, gameMode, activeMembers, nightActions.slice(0, currentStep));
   const skillMembersRaw = roleId === 'werewolf' ? wolfNightParticipants : actingMembers;
   const burnedByFireWolf = skillMembersRaw.some(isBurnedByFireWolf);
   const skillMembers = skillMembersRaw.filter(player => !isBurnedByFireWolf(player));
-  const currentSkillCard = withActorCards({ roleId, members: skillMembers }, gameMode, upperDeadPlayers);
+  const currentSkillCard = withActorCards({ roleId, members: skillMembers, ownerCard:previewCard }, gameMode, upperDeadPlayers);
   const cardSkillLocks = getCardSkillLocks(currentSkillCard, nightHistory.filter(record => record.nightNumber < currentNight), nightActions.slice(0, currentStep), upperDeadPlayers);
-  const lockedMummyKinds = isDualMode ? cardSkillLocks.roleKinds : mummySealedRoles;
-  const skillUsedFlags = gameMode === 'dual' ? getCardSkillFlags(currentSkillCard, [
-    ...nightHistory.filter(record => record.nightNumber < currentNight).flatMap(record => record.actions),
-    ...nightActions.slice(0, currentStep),
-  ]) : { saveUsed, poisonUsed, sharpshooterUsed, fireWolfUsed, spiritWolfSaveUsed, spiritWolfPoisonUsed };
+  const lockedMummyKinds = cardSkillLocks.roleKinds;
+  const skillUsedFlags=getCardSkillFlags(currentSkillCard,[...allNightHistory.filter(r=>r.nightNumber<currentNight).flatMap(r=>r.actions),...nightActions.slice(0,currentStep)]);
   let availableRoleActions = getNightControls(roleId, {
     night: currentNight, mimic: spiritWolfMimic, usedFlags: skillUsedFlags,
   }).map(control => roleId === 'gargoyle' && ruleOptions.gargoyleMode === 'official' ? { ...control, key: 'gargoylecheck', label: '查驗具體身分', skill: { ...control.skill, targets: { ...control.skill.targets, selectable: 'other_players' as const } } } : control).concat(roleId === 'black_market' ? roleConfig.actions.map(control => ({ ...control, skill: { ...getRoleSkill('seer', 'seer.check')!, binding: undefined, input: { type: 'players' as const, min: 1, max: control.maxTargets }, targets: { life: 'living' as const, selectable: 'players' as const, repeat: 'allowed' as const } } })) : []).filter(action => (!mechAllowedActionKeys || mechAllowedActionKeys.has(action.key)) && (!witchHunterNight1Blocked || action.key !== 'hunt') && (roleId !== 'big_gray_wolf' || bigGrayCanPierce));
@@ -492,10 +502,10 @@ function NightSkillScreen() {
 
 
   // ── 黑市商人／幸運兒 ──
-  const blackMarketState = getBlackMarketState(nightHistory, currentNight, false);
+  const blackMarketState = getBlackMarketState(allNightHistory,currentNight,false,previewCard);
   const blackMarketGiftGiven = blackMarketState.giftNight !== undefined;
   const luckyNightSkill = roleId === 'black_market'
-    ? getLuckyNightSkill(blackMarketState, currentNight, deadPlayers)
+    ? getLuckyNightSkill(blackMarketState,currentNight,deadPlayers,gameMode,upperDeadPlayers)
     : null;
   // 商人還能送禮物：本人存活可行動、整局還沒送過
   const blackMarketCanGive = roleId === 'black_market' && canUseRoleSkill && !blackMarketGiftGiven;
@@ -519,17 +529,17 @@ function NightSkillScreen() {
     } else {
       for (const [rid, ms] of Object.entries(roleMembersMap)) {
         // 狼兄仍在 → 狼弟陣營查驗顯示好人（金水）
-        if (rid === 'wolf_younger' && isWolfElderAlive(roleMembersMap, deadPlayers)) continue;
+        if (rid === 'wolf_younger' && !hasWolfElderDied(roleMembersMap, deadPlayers)) continue;
         if (isRoleWolfForCampCheck(rid)) {
           for (const m of (ms ?? [])) result.add(m);
         }
       }
       // 狼弟覺醒後（狼兄已死）才顯示為狼：補回
-      if (!isWolfElderAlive(roleMembersMap, deadPlayers)) {
+      if (hasWolfElderDied(roleMembersMap, deadPlayers)) {
         for (const m of (roleMembersMap['wolf_younger'] ?? [])) result.add(m);
       }
       // 機械狼學習生效後，被陣營查驗時顯示所學身分的陣營（學獵人 → 好人）
-      for (const [player, isWolf] of Object.entries(getMechWolfCampCheckOverrides(nightHistory, currentNight, roleMembersMap))) {
+      for (const [player, isWolf] of Object.entries(getMechWolfCampCheckOverrides(allNightHistory, currentNight, roleMembersMap))) {
         if (isWolf) result.add(Number(player)); else result.delete(Number(player));
       }
     }
@@ -610,7 +620,7 @@ function NightSkillScreen() {
   const lastGuardProtect = (() => {
     const prevNight = nightHistory[nightHistory.length - 1];
     if (!prevNight) return undefined;
-    return getConsecutiveInputTargets(getRoleSkill('guard', 'guard.protect')!, prevNight.actions.find(a => isSameSkillCard(a, currentSkillCard)), prevNight.actions, effectiveNightActions, playerCount, isDualMode ? upperDeadPlayers : undefined)[0];
+    return getConsecutiveInputTargets(getRoleSkill('guard', 'guard.protect')!, prevNight.actions.find(a => isSameSkillCard(a, currentSkillCard)), prevNight.actions, effectiveNightActions, playerCount, upperDeadPlayers)[0];
   })();
 
   // 今晚狼人的刀人目標（給女巫用）
@@ -861,8 +871,8 @@ function NightSkillScreen() {
       setActiveKey(null);
     }
     if (roleId === 'black_market') {
-      const bm = getBlackMarketState(nightHistory, currentNight, false);
-      const luckySkill = getLuckyNightSkill(bm, currentNight, deadPlayers);
+      const bm = getBlackMarketState(allNightHistory,currentNight,false,previewCard);
+      const luckySkill = getLuckyNightSkill(bm,currentNight,deadPlayers,gameMode,upperDeadPlayers);
       if (luckySkill === 'check') setActiveKey('luckycheck');
       else if (luckySkill === 'poison') setActiveKey('luckypoison');
       else if (bm.giftNight !== undefined) setActiveKey(null);
@@ -1025,7 +1035,7 @@ function NightSkillScreen() {
       const previousAction = [...nightHistory].reverse().find(record => record.nightNumber < currentNight)?.actions.find(action => isSameSkillCard(action, currentSkillCard));
       if (getSkillTargetError(def.skill, num, {
         actors: skillMembers, deadPlayers, playerCount,
-        previousTargets: def.skill.targets.repeat === 'not_consecutive' ? getConsecutiveInputTargets(def.skill, previousAction, [...nightHistory].reverse().find(r => r.nightNumber < currentNight)?.actions ?? [], effectiveNightActions, playerCount, isDualMode ? upperDeadPlayers : undefined) : getPreviousSkillTargets(def.skill, previousAction, isDualMode ? upperDeadPlayers : undefined),
+        previousTargets: def.skill.targets.repeat === 'not_consecutive' ? getConsecutiveInputTargets(def.skill, previousAction, [...nightHistory].reverse().find(r => r.nightNumber < currentNight)?.actions ?? [], effectiveNightActions, playerCount, upperDeadPlayers) : getPreviousSkillTargets(def.skill, previousAction, upperDeadPlayers),
         lockedTargets: def.skill.targets.repeat === 'once_per_card' ? playerNums.filter(isAnubisScaledTargetLocked) : undefined,
       })) return;
       // 占卜師神算鎖定圈：純刀人步驟只能選鎖定圈內的存活玩家
@@ -1079,7 +1089,7 @@ function NightSkillScreen() {
     }
     if (!canUseRoleSkill) {
       const skippedAction: NightAction = {
-        roleId,
+        roleId, ownerCard:previewCard,
         members: (sealedByMummy || sealedByBloodMoon) ? skillMembers : [],
         processedPlayers: actingMembers,
         invalidatedByFireWolf: burnedByFireWolf,
@@ -1092,7 +1102,7 @@ function NightSkillScreen() {
       return;
     }
 
-    const action: NightAction = { ...getNightSkillActionValues(roleId, actionTargets), roleId, members: skillMembers } as NightAction;
+    const action: NightAction = { ...getNightSkillActionValues(roleId, actionTargets), ownerCard:previewCard, roleId, members: skillMembers } as NightAction;
     switch (roleId) {
       case 'witch':
         action.witchChoice = witchChoice ?? undefined;
@@ -1115,7 +1125,7 @@ function NightSkillScreen() {
             const effectiveTarget = applyMagicSwapTarget(target, currentMagicSwap);
             action.gargoyleCheckTarget = target;
             action.gargoyleCheckRole = effectiveTarget !== undefined
-              ? getExactCheckDisplayedRole(effectiveTarget, getEffectiveRoleForPlayer(effectiveTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
+              ? getExactCheckDisplayedRole(effectiveTarget, getEffectiveRoleForPlayer(effectiveTarget), allNightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
               : undefined;
           }
         } else {
@@ -1128,7 +1138,7 @@ function NightSkillScreen() {
           const effectiveTarget = applyMagicSwapTarget(target, currentMagicSwap);
           action.mediumCheckTarget = target;
           action.mediumCheckRole = effectiveTarget !== undefined
-            ? getExactCheckDisplayedRole(effectiveTarget, getEffectiveRoleForPlayer(effectiveTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
+            ? getExactCheckDisplayedRole(effectiveTarget, getEffectiveRoleForPlayer(effectiveTarget), allNightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
             : undefined;
         }
         break;
@@ -1165,7 +1175,7 @@ function NightSkillScreen() {
           action.spiritWolfCheckRole = getExactCheckDisplayedRole(
             action.spiritWolfCheckTarget,
             getEffectiveRoleForPlayer(action.spiritWolfCheckTarget),
-            nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers,
+            allNightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers,
           );
         }
         action.spiritWolfMimicRole = spiritWolfMimic?.availableNight !== undefined && spiritWolfMimic.availableNight <= currentNight
@@ -1185,7 +1195,7 @@ function NightSkillScreen() {
           const effectiveCheckTarget = applyMagicSwapTarget(checkTarget, currentMagicSwap) ?? checkTarget;
           action.mechWolfCheckTarget = checkTarget;
           if (mechState.skill === 'check_exact') {
-            action.mechWolfCheckRole = getExactCheckDisplayedRole(effectiveCheckTarget, getEffectiveRoleForPlayer(effectiveCheckTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers);
+            action.mechWolfCheckRole = getExactCheckDisplayedRole(effectiveCheckTarget, getEffectiveRoleForPlayer(effectiveCheckTarget), allNightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers);
           } else {
             action.mechWolfCheckResult = wolfCheckPlayers.includes(effectiveCheckTarget) ? 'wolf' : 'good';
           }
@@ -1481,7 +1491,7 @@ function NightSkillScreen() {
       return currentNight <= 1 ? '🐺 首夜：與狼弟互相確認身分' : '🐺 入狼隊（與狼隊一起刀人）';
     }
     if (roleId === 'wolf_younger') {
-      if (wolfYoungerElderAlive) return '🐺 狼兄仍在：不參加狼隊討論與刀人';
+      if (wolfYoungerDormant) return '🐺 尚無狼兄死亡：不參加狼隊討論與刀人';
       return wolfYoungerSoloKnife ? '🐺 覺醒：可使用一次覺醒刀（可空過）' : '🐺 已入隊，與狼隊一起刀人';
     }
 
@@ -1561,24 +1571,7 @@ function NightSkillScreen() {
     upperDeadPlayers,
     previewNightDeaths,
   );
-  const previewNightWinResult = isDone && gameMode !== 'dual' && !selectedRoles.some(r => isNewRole(r.roleId))
-    ? computeWinResult({
-        gameMode,
-        singleWinRule,
-        selectedRoles,
-        nightActions, nightHistory,
-        roleMembersMap,
-        deadPlayers: previewNightDeathState.deadPlayers,
-        upperDeadPlayers: previewNightDeathState.upperDeadPlayers,
-        playerCardMap,
-        goldenBabyPlayers,
-        fireWolfBurnedPlayers,
-        resolutionPhase: 'night',
-        idiotFlippedPlayers,
-        idiotFlippedCountsAsGod: ruleOptions.idiotFlippedCountsAsGod,
-      })
-    : null;
-  const displayedWinResult = previewNightWinResult ?? winResult;
+  const displayedWinResult = winResult;
   leaveRef.current = { win: displayedWinResult, isDone };
 
   const goHome = () => navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'Home' }] }));
@@ -1670,6 +1663,8 @@ function NightSkillScreen() {
               return;
             }
             finishNight();
+            const state=useGameStore.getState();
+            state.setDualFlow(prepareGameFlow(state),false);
             navigation.navigate('Day');
           }}
         >
@@ -1689,7 +1684,7 @@ function NightSkillScreen() {
   const gargoyleCheckTarget = actionTargets['gargoylecheck']?.[0];
   const effectiveGargoyleCheckTarget = applyMagicSwapTarget(gargoyleCheckTarget, currentMagicSwap);
   const gargoyleCheckRoleId = effectiveGargoyleCheckTarget !== undefined
-    ? getExactCheckDisplayedRole(effectiveGargoyleCheckTarget, getEffectiveRoleForPlayer(effectiveGargoyleCheckTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
+    ? getExactCheckDisplayedRole(effectiveGargoyleCheckTarget, getEffectiveRoleForPlayer(effectiveGargoyleCheckTarget), allNightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
     : undefined;
   const gargoyleCheckRoleDef = gargoyleCheckRoleId
     ? ROLES.find(r => r.id === gargoyleCheckRoleId)
@@ -1697,7 +1692,7 @@ function NightSkillScreen() {
   const mediumCheckTarget = actionTargets['mediumcheck']?.[0];
   const effectiveMediumCheckTarget = applyMagicSwapTarget(mediumCheckTarget, currentMagicSwap);
   const mediumCheckRoleId = effectiveMediumCheckTarget !== undefined
-    ? getExactCheckDisplayedRole(effectiveMediumCheckTarget, getEffectiveRoleForPlayer(effectiveMediumCheckTarget), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
+    ? getExactCheckDisplayedRole(effectiveMediumCheckTarget, getEffectiveRoleForPlayer(effectiveMediumCheckTarget), allNightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
     : undefined;
   const mediumCheckRoleDef = mediumCheckRoleId
     ? ROLES.find(r => r.id === mediumCheckRoleId)
@@ -1712,7 +1707,7 @@ function NightSkillScreen() {
     ...getNightSkillActionValues(roleId, actionTargets),
     roleId,
     members: skillMembers,
-    actorCards: currentSkillCard.actorCards,
+    actorCards: currentSkillCard.actorCards, ownerCard:previewCard,
     thiefRole: thiefChosenRole ?? undefined,
     thiefUnusedRole: thiefUnusedRole ?? undefined,
     magicianSwap: actionTargets['swap'],
@@ -2097,10 +2092,10 @@ function NightSkillScreen() {
               🐺 狼弟{wolfYoungerSoloKnife ? '（覺醒）' : ''}
             </Text>
             <Text style={styles.infoCardBody}>
-              {wolfYoungerElderAlive
+              {wolfYoungerDormant
                 ? '狼兄仍在場：不參加狼隊討論與集體刀；預言家查驗顯示好人（金水）。'
                 : wolfYoungerSoloKnife
-                ? '狼兄已出局，本晚覺醒：可使用一次單獨覺醒刀（可空過；女巫解藥可救，但會穿守衛的盾）。'
+                ? '已有狼兄出局，本晚所有存活狼弟各自覺醒：可使用一次單獨覺醒刀（可空過；女巫解藥可救，但會穿守衛的盾）。'
                 : '已入隊，與狼隊一起刀人；陣營查驗顯示狼人。'}
               可自刀、不能自爆。
             </Text>
@@ -2219,7 +2214,7 @@ function NightSkillScreen() {
             <Text style={styles.infoCardBody}>
               {actionTargets['spiritcheck'][0]}號：
               {ROLES.find(r => r.id === (
-                getExactCheckDisplayedRole(actionTargets['spiritcheck'][0], getEffectiveRoleForPlayer(actionTargets['spiritcheck'][0]), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
+                getExactCheckDisplayedRole(actionTargets['spiritcheck'][0], getEffectiveRoleForPlayer(actionTargets['spiritcheck'][0]), allNightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers)
               ))?.name ?? '未知'}
             </Text>
           </View>
@@ -2548,7 +2543,7 @@ function NightSkillScreen() {
                     <View style={[styles.checkResultCard, { borderColor: '#9c27b0' }]}>
                       <Text style={[styles.checkResultText, { color: Colors.text }]}>
                         查驗結果：{checkTarget}號 → {mechState.skill === 'check_exact'
-                          ? roleLabel(getExactCheckDisplayedRole(effectiveOf(checkTarget), getEffectiveRoleForPlayer(effectiveOf(checkTarget)), nightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers))
+                          ? roleLabel(getExactCheckDisplayedRole(effectiveOf(checkTarget), getEffectiveRoleForPlayer(effectiveOf(checkTarget)), allNightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers))
                           : (wolfCheckPlayers.includes(effectiveOf(checkTarget)) ? '狼人 🐺' : '好人 ✅')}
                       </Text>
                     </View>

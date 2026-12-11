@@ -1,10 +1,10 @@
-import { getBlackMarketState, getLuckyNightSkill } from '../store/gameStore';
+import { getBlackMarketState, getBlackMarketStepCards, getLuckyNightSkill, getDanceFloor, isNightmareFearedAction } from '../store/gameStore';
 import { useHostHeader } from '../components/useHostHeader';
 import React, { useState, useEffect } from 'react';
 import { Text, TouchableOpacity, View, StyleSheet, useWindowDimensions, BackHandler } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { getRole, isSkillSelected, isWolfCheckRole, getRoleSkills, getSkillValue, roleMechanic, FISH_ROLES } from '../data/roles';
-import { useGameStore, getActiveNightRoleMembers, withActorCards, getCardSkillFlags, getMagicSwap, applyMagicSwapTarget, type NightAction } from '../store/gameStore';
+import { useGameStore, getActiveNightRoleMembers, getNightStepActors, identityAt, isSameSkillCard, withActorCards, getCardSkillFlags, getMagicSwap, applyMagicSwapTarget, type NightAction } from '../store/gameStore';
 import { fishCanAct, evaluateBoard, vampireSequence, roleForPlayer, getIlluminated, nearestFisher } from '../game/newRoles';
 import { canConfirmActiveCard } from '../game/identityConfirmation';
 import { Colors } from '../theme/colors';
@@ -27,17 +27,21 @@ export default function NewRoleNightScreen() {
   const [candidate, setCandidate] = useState<number | null>(null);
   const members = getActiveNightRoleMembers(source, positions, state.gameMode, state.roleMembersMap, state.playerCardMap, state.upperDeadPlayers, state.deadPlayers);
   const occurrence = state.nightOrder.slice(0, state.currentStep).filter(id => id === source).length;
-  const actor = members[occurrence];
+  const blackOwner=base==='black_market'?getBlackMarketStepCards(source,members,state.nightHistory,state.currentNight,state.gameMode,state.upperDeadPlayers,state.deadPlayers)[occurrence]:undefined;
+  const actor=base==='black_market'?(blackOwner && members.includes(blackOwner.player) && blackOwner.slot===identityAt(source,blackOwner.player,state.gameMode,state.upperDeadPlayers).slot?blackOwner.player:undefined):getNightStepActors(source,state.gameMode,members,state.nightActions.slice(0,state.currentStep))[0];
+  const ownerCard=blackOwner??(actor===undefined?undefined:identityAt(source,actor,state.gameMode,state.upperDeadPlayers));
   const earlier = state.nightActions.slice(0, state.currentStep);
   const roleAt = (p: number) => roleForPlayer(p, state.playerCardMap, state.roleMembersMap, state.upperDeadPlayers);
   const currentBoard = earlier.length ? evaluateBoard(earlier, roleAt).state : state.boardState;
-  const sealed = earlier.some(a => a.members.length && a.mummySealedRole === base);
+  const sealed = earlier.some(a => a.members.length && a.mummySealedRole === base) || getRole(base)?.sideCategory==='god' && (isNightmareFearedAction({roleId:base,members:actor===undefined?[]:[actor]},earlier) || state.ruleOptions.bloodMoonMode==='day_explode'&&state.bloodMoonSealedNight===state.currentNight);
+  const danceUsed=[...state.nightHistory.filter(r=>r.nightNumber<state.currentNight).flatMap(r=>getDanceFloor(r.actions)),...getDanceFloor(earlier)];
+  const danceUnavailable=base==='dancer'&&(state.currentNight===1||Array.from({length:state.playerCount},(_,i)=>i+1).filter(p=>!state.deadPlayers.includes(p)&&!danceUsed.includes(p)).length<3);
   const blackHistory = state.nightHistory.map(record => ({ ...record, actions: record.actions.filter(a => a.sourceRoleId === source || (source === 'black_market' && !a.sourceRoleId && a.roleId === source)) }));
-  const blackState = getBlackMarketState(blackHistory, state.currentNight, false);
-  const luckySkill = getLuckyNightSkill(blackState, state.currentNight, state.deadPlayers);
-  const active = !sealed && fishCanAct(source, state.currentNight) && (actor !== undefined || base === 'black_market' && luckySkill !== null);
+  const blackState = getBlackMarketState(blackHistory,state.currentNight,false,ownerCard);
+  const luckySkill = getLuckyNightSkill(blackState,state.currentNight,state.deadPlayers,state.gameMode,state.upperDeadPlayers);
+  const active = !sealed && !danceUnavailable && fishCanAct(source, state.currentNight) && (actor !== undefined || base === 'black_market' && luckySkill !== null);
   const skills = getRoleSkills(source).filter(skill => skill.phases.includes('night') && skill.trigger === 'manual' && !skill.shared && (base !== 'black_market' || (skill.binding === 'blackMarketTarget' ? blackState.giftNight === undefined && actor !== undefined : skill.binding === 'luckyCheckTarget' ? luckySkill === 'check' : skill.binding === 'luckyPoisonTarget' && luckySkill === 'poison')));
-  const action = { roleId: source, members: actor === undefined ? [] : [actor], ...values } as NightAction;
+  const action = { ownerCard, roleId: source, members: actor === undefined ? [] : [actor], ...values } as NightAction;
   const card = withActorCards({ ...action, roleId: base }, state.gameMode, state.upperDeadPlayers);
   const flags = getCardSkillFlags(card, [...state.nightHistory.filter(r => r.nightNumber < state.currentNight).flatMap(r => r.actions), ...earlier]);
   const button = (label: string, click: () => void, disabled = false) => <TouchableOpacity key={label} accessibilityLabel={label} disabled={disabled} style={[styles.actionBtn, { borderColor: Colors.primary, minWidth: '42%', flexGrow: 1 }, disabled && extra.disabled]} onPress={click}><Text style={[styles.actionBtnText, { color: Colors.text }]}>{label}</Text></TouchableOpacity>;
@@ -49,6 +53,7 @@ export default function NewRoleNightScreen() {
       if (!positions.includes(p) && positions.length >= max) return;
       setPositions(positions.includes(p) ? positions.filter(n => n !== p) : [...positions, p]); return;
     }
+    if(field==='dancerTargets'&&danceUsed.includes(p))return;
     if (field === 'vampireTargets') { setCandidate(p); return; }
     const skill = skills.find(s => s.binding === field || s.extraBindings?.includes(field as any));
     if (!skill) { setValues({ ...values, [field]: p }); return; }
@@ -68,7 +73,7 @@ export default function NewRoleNightScreen() {
       if (values.blackMarketGift === undefined || values.blackMarketTarget === undefined) { setError('請選擇禮物種類與送禮目標。'); return; }
       action.blackMarketTradeFailed = getRole(roleAt(values.blackMarketTarget))?.team === 'wolf';
     }
-    if (base === 'black_market' && values.luckyCheckTarget !== undefined) action.luckyCheckResult = isWolfCheckRole(roleAt(swap(values.luckyCheckTarget))) ? 'wolf' : 'good';
+    if (base === 'black_market' && values.luckyCheckTarget !== undefined) action.luckyCheckResult = isWolfCheckRole(roleAt(values.luckyCheckTarget)) ? 'wolf' : 'good';
     if (base === 'black_market' && values.luckyPoisonTarget !== undefined) {
       action.luckyPoisonUser = blackState.luckyPlayer;
     }
@@ -80,7 +85,7 @@ export default function NewRoleNightScreen() {
       if (!roleAt(swap(action.checkTarget))) { setError('請先登記查驗目標的生效身分，不能將未知身分直接回報為好人。'); return; }
       action.checkResult = isWolfCheckRole(roleAt(swap(action.checkTarget))) ? 'wolf' : 'good';
     }
-    const next = { ...action, members: active ? live.slice(occurrence, occurrence + 1) : [], processedPlayers: actor === undefined ? [] : [actor] };
+    const next = { ...action, members: active && actor !== undefined && live.includes(actor) ? [actor] : [], processedPlayers: actor === undefined ? [] : [actor] };
     if (!state.recordAction(next)) { setError('輸入無效：請檢查目標、已用次數、重複選擇、照耀限制及角色位置。'); return; }
     state.nextStep();
   };
@@ -126,7 +131,7 @@ export default function NewRoleNightScreen() {
     {role.team === 'wolf' && state.selectedRoles.some(r => roleMechanic(r.roleId) === 'sun_knight') && <Text style={styles.noActionText}>當晚照耀的實際玩家：{getIlluminated(earlier).join('、') || '無'}</Text>}
     {!active && <Text style={styles.noActionText}>{sealed ? '被封印，本晚技能失效' : FISH_ROLES.includes(base) && !fishCanAct(source,state.currentNight) ? '尚未轉化為漁人，本晚不能出刀' : actor ? '此角色目前無法行動' : '請先選擇角色位置'}</Text>}
     {active && <View style={[styles.actionRow, { flexWrap: 'wrap' }]}>{skills.map(skill => {
-      const spent = skill.usage.scope === 'game' && (flags[skill.usage.stateFlag!] || state.nightHistory.some(record => record.actions.some(a => a.members.includes(actor!) && roleMechanic(a.sourceRoleId ?? a.roleId) === base && isSkillSelected(skill,a))));
+      const spent = skill.usage.scope === 'game' && (flags[skill.usage.stateFlag!] || state.nightHistory.some(record => record.actions.some(a => isSameSkillCard(a,card) && isSkillSelected(skill,a))));
       const selected = field === skill.binding || skill.input.type === 'decision' && !!values[skill.binding!];
       return <TouchableOpacity key={skill.id} accessibilityLabel={skill.name} disabled={!!spent}
         style={[styles.actionBtn, { minWidth: '42%', borderColor: selected ? Colors.primary : Colors.surfaceLight, backgroundColor: selected ? Colors.primary + '30' : Colors.surfaceLight }, spent && extra.disabled]}

@@ -1,3 +1,4 @@
+import {prepareGameFlow} from '../game/unifiedFlow';
 import {getPlayerStatusMarkers,getGuardedPlayers,getPoisonedPlayers} from '../utils/playerStatusMarkers';
 import { archiveCurrentGame } from '../store/gameHistory';
 import { useHostHeader } from '../components/useHostHeader';
@@ -11,9 +12,9 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
 import { Colors } from '../theme/colors';
 import { ROLES, roleMechanic, canRoleSelfDestruct, getRole, isRoleAvailableInMode } from '../data/roles';
-import { useGameStore, getNightDeathAbilityStatus, getBlackMarketState, canPlayerSelfDestruct, getPreviousDreamwalkerTarget } from '../store/gameStore';
+import { useGameStore, getNightDeathAbilityStatus, getBlackMarketState, canPlayerSelfDestruct } from '../store/gameStore';
 import {
-  answerSequencePrince, sequencePrinceCandidates, enterDualPkRound, createDualFlow, advanceDualStage, activeCard, cardRole, livingPlayers, isCardDead,
+  answerSequencePrince, sequencePrinceCandidates, enterDualPkRound, advanceDualStage, activeCard, cardRole, livingPlayers, isCardDead,
   answerChoice, choiceTargets, choiceTargetCard, electSheriff, useDaySkill, votePlayer, voteTargets,
   registerActiveRole, recordMonkVote, type DualFlow, type DualStage,
 } from '../game/dualFlow';
@@ -45,16 +46,7 @@ export default function DualDayScreen() {
 
   useEffect(() => {
     if (store.dualFlow || store.winResult) return;
-    store.setDualFlow(createDualFlow({ badgeEnabled:store.badgeEnabled, ruleOptions: store.ruleOptions, bloodMoonSealedNight: store.bloodMoonSealedNight, lovers: store.cupidLovers, slaves: store.slaveTraderSlaves, mode: store.gameMode, singleWinRule: store.singleWinRule, boardBefore: store.boardState, night: store.currentNight, playerCount: store.playerCount,
-      selectedRoles: store.selectedRoles, cards: store.playerCardMap, members: store.roleMembersMap,
-      upperDead: store.upperDeadPlayers, dead: store.deadPlayers, actions: store.nightActions,
-      history: store.nightHistory, goldenBabies: store.goldenBabyPlayers, burns: store.fireWolfBurnRecords,
-      previousDreamTarget: getPreviousDreamwalkerTarget(store.nightHistory, store.currentNight),
-      sheriff: store.sheriffPlayer, usedSkills: store.usedDaySkillCards, bishops: store.bishopLineages,
-      sheriffExplosionRule: store.sheriffExplosionRule, sheriffExplosionCount: store.sheriffExplosionCount,
-      sheriffBadgeDestroyed: store.sheriffBadgeDestroyed,
-      prepared: store.nightHistory.find(record => record.nightNumber === store.currentNight)?.settlement,
-    }), false);
+    store.setDualFlow(prepareGameFlow(store),false);
   }, [store.dualFlow, store.winResult]);
 
   useEffect(() => { setVoters([]); setVoteReview(false); setExecutioner(undefined); setTarget(null); setActor(null); }, [store.currentNight]);

@@ -360,7 +360,7 @@ export const ROLES: RoleDefinition[] = [
     emoji: '👹',
     defaultOrder: 16,
     actionPrompt: '假面請睜眼（單獨行動，不入狼隊；第二晚起才有技能）。你可以詢問一名玩家是否在舞池，再選擇一名玩家給予面具（可空過、可給自己）。不能連續兩晚查驗同一人，也不能連續兩晚給同一人面具。',
-    description: '狼人陣營（僅單身分）。第二晚起，在舞者之後、狼隊之前單獨睜眼：可詢問一名玩家是否在舞池，再給一名玩家面具（兩者可不同人、可空過、面具可給自己；不能連續兩晚查驗或給面具同一人）。面具只翻轉目標在舞池裡的陣營判定，只對當晚舞池有效，不改變預言家、通靈師等夜晚查驗結果。不入狼隊、不可自爆；其他能刀的狼人死光後接手狼刀。免疫女巫毒藥。',
+    description: '狼人陣營（僅單身分）。第二晚起，在舞者之後、狼隊之前單獨睜眼：可詢問一名玩家是否在舞池，再給一名玩家面具（兩者可不同人、可空過、面具可給自己；不能連續兩晚查驗或給面具同一人）。面具只翻轉目標在舞池裡的陣營判定；同一人收到多個面具時，兩個抵銷，奇數個翻轉、偶數個維持原陣營；只對當晚各舞池有效，不改變預言家、通靈師等夜晚查驗結果。不入狼隊、不可自爆；其他能刀的狼人死光後接手狼刀。免疫女巫毒藥。',
     team: 'wolf',
     sideCategory: 'wolf', seerResult: 'wolf',
     selfDestruct: 'none', wolfMeeting: 'separate', nightStep: 'every_night', victoryAffiliation: 'wolf',
@@ -372,7 +372,7 @@ export const ROLES: RoleDefinition[] = [
     emoji: '🐺',
     defaultOrder: 17,
     actionPrompt: '狼兄請睜眼。第一晚與狼弟互相確認身分（不可討論）；之後入狼隊，與狼兄以外能刀的狼人一起確認狼刀目標。狼兄可自刀、不能自爆。',
-    description: '狼人陣營。與狼弟成對出現（僅單身分）。第一晚與狼弟互認，之後入狼隊與狼隊一起刀人；可自刀、不能自爆；預言家查驗顯示狼人。',
+    description: '狼人陣營。與狼弟共同出現（僅單身分，不分組配對）。第一晚與狼弟互認，之後入狼隊與狼隊一起刀人；可自刀、不能自爆；預言家查驗顯示狼人。',
     team: 'wolf',
     sideCategory: 'wolf', seerResult: 'wolf',
     selfDestruct: 'none', wolfMeeting: 'meets', nightStep: 'every_night', victoryAffiliation: 'wolf',
@@ -383,8 +383,8 @@ export const ROLES: RoleDefinition[] = [
     name: '狼弟',
     emoji: '🐺',
     defaultOrder: 18,
-    actionPrompt: '狼弟請睜眼。狼兄還在時不參加狼隊討論與集體刀；狼兄確認出局後的下一晚覺醒，獲得一次單獨的覺醒刀（可空過，女巫本人的解藥可救、但會穿守衛的盾；舞池守得住覺醒刀），之後的夜晚入隊與狼隊一起刀人。',
-    description: '狼人陣營。與狼兄成對出現（僅單身分）。狼兄在世時不參與狼刀；狼兄出局後覺醒，獲得一次單獨覺醒刀（可空過；解藥可救、穿守衛盾），之後入隊與狼隊一起刀人；可自刀、不能自爆。狼兄死亡前陣營查驗顯示好人，覺醒後顯示狼人（騎士、獵魔人、守墓人仍依真實身分視為狼人）。',
+    actionPrompt: '狼弟請睜眼。尚無狼兄死亡時不參加狼隊討論與集體刀；任一狼兄確認出局後的下一晚，所有存活狼弟覺醒，獲得一次單獨的覺醒刀（可空過，女巫本人的解藥可救、但會穿守衛的盾；舞池守得住覺醒刀），之後的夜晚入隊與狼隊一起刀人。',
+    description: '狼人陣營。與狼兄共同出現（僅單身分，不分組配對）。尚無狼兄死亡時不參與狼刀；任一狼兄死亡後的下一晚，所有存活狼弟覺醒，獲得一次單獨覺醒刀（可空過；解藥可救、穿守衛盾），之後入隊與狼隊一起刀人；可自刀、不能自爆。第一名狼兄死亡前陣營查驗顯示好人，覺醒後顯示狼人（騎士、獵魔人、守墓人仍依真實身分視為狼人）。',
     team: 'wolf',
     sideCategory: 'wolf', seerResult: 'conditional',
     selfDestruct: 'none', wolfMeeting: 'separate', nightStep: 'every_night', victoryAffiliation: 'wolf',
@@ -1053,7 +1053,7 @@ ROLES.push({
         actionPrompt: '機械狼請睜眼（單獨行動，不與狼隊見面）。整局限一次，可選擇一名其他存活玩家學習並得知其身分，學到的技能下一晚起生效。',
         description: '單身分限定。不與狼隊見面、不能自爆；整局限一次，任一夜可學習一名其他存活玩家並得知其身分，技能下一晚起生效（預言家：查陣營；通靈師：查具體身分；女巫：一瓶毒藥；獵人：死亡時帶人；守衛：每晚守護、擋狼刀並擋毒或反彈毒；狼人陣營：一次穿盾刀；其他：無技能）。普通狼人全部出局後接手狼刀。',
     team: 'wolf',
-    sideCategory: 'wolf',seerResult:'wolf',selfDestruct:'none',wolfMeeting:'separate',nightStep:'every_night',victoryAffiliation:'wolf',dualIdentity:'single_only',isExtraOption:false,skills:[playerSkill('mech_wolf.learn','學習','mechWolfLearnTarget',{targets:OTHER_LIVING,nightControl:{key:'mechlearn',label:'學習身分',color:'#e94560'}}),playerSkill('mech_wolf.check','查驗','mechWolfCheckTarget',{targets:OTHER_LIVING,nightControl:{key:'mechcheck',label:'機械查驗',color:'#9c27b0'}}),playerSkill('mech_wolf.protect','守護','mechWolfProtectTarget',{nightControl:{key:'mechprotect',label:'機械守護',color:'#2196f3'}}),playerSkill('mech_wolf.poison','毒藥','mechWolfPoisonTarget',{damageType:'skill_knife',nightControl:{key:'mechpoison',label:'機械毒藥',color:'#e94560'}}),playerSkill('mech_wolf.knife','穿盾刀','mechWolfKillTarget',{damageType:'wolf_knife',nightControl:{key:'mechkill',label:'穿盾刀',color:'#e94560'}})],wolfMeetingTransition:'all_teammates_dead'});
+    sideCategory: 'wolf',seerResult:'wolf',selfDestruct:'none',wolfMeeting:'separate',nightStep:'every_night',victoryAffiliation:'wolf',dualIdentity:'single_only',isExtraOption:false,skills:[playerSkill('mech_wolf.learn','學習','mechWolfLearnTarget',{usage:ONCE,targets:OTHER_LIVING,nightControl:{key:'mechlearn',label:'學習身分',color:'#e94560'}}),playerSkill('mech_wolf.check','查驗','mechWolfCheckTarget',{targets:OTHER_LIVING,nightControl:{key:'mechcheck',label:'機械查驗',color:'#9c27b0'}}),playerSkill('mech_wolf.protect','守護','mechWolfProtectTarget',{targets:{life:'living',selectable:'players',repeat:'not_consecutive'},nightControl:{key:'mechprotect',label:'機械守護',color:'#2196f3'}}),playerSkill('mech_wolf.poison','毒藥','mechWolfPoisonTarget',{usage:ONCE,damageType:'skill_knife',nightControl:{key:'mechpoison',label:'機械毒藥',color:'#e94560'}}),playerSkill('mech_wolf.knife','穿盾刀','mechWolfKillTarget',{usage:ONCE,damageType:'wolf_knife',nightControl:{key:'mechkill',label:'穿盾刀',color:'#e94560'}})],wolfMeetingTransition:'all_teammates_dead'});
 ROLES.push({
     id: 'big_gray_wolf',
     name: '大灰狼',

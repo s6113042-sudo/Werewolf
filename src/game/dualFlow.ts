@@ -1,7 +1,7 @@
 import { cloneBoard, emptyBoardState, evaluateBoard, sunConditions, recordPressureVote, type BoardState } from './newRoles';
-import { getRole, roleMechanic, getNightTaskSpecifications, canRoleSelfDestruct, selfDestructEndsDay } from '../data/roles';
+import { getRole, roleMechanic, getNightTaskSpecifications, canRoleSelfDestruct, selfDestructEndsDay, isVillagerLikeRoleId } from '../data/roles';
 import {
-  getBlackMarketGunHolder, resolveTricksterExile, type RuleOptions, canPlayerSelfDestruct, computeNightDeaths, resolveAutomaticDeathRounds, resolveTimedDeathSkillTarget,
+  getBlackMarketStates, resolveTricksterExile, type RuleOptions, canPlayerSelfDestruct, computeNightDeaths, resolveAutomaticDeathRounds, resolveTimedDeathSkillTarget,
   getDeathSkillTriggers, getActiveRoleAtPhaseStart, computeWinResult, getSkillCardKey,
   getMagicSwap, applyMagicSwapTarget, getNightDeathCauseMap, getInPlayRoleEntries, buildDeathCauseMap,
   type NightAction, type NightRecord, type RoleEntry, type FireWolfBurnRecord, type WinResult,
@@ -34,6 +34,7 @@ export interface DeathChoice extends CardRef {
 }
 export interface NightTask { actionIndex: number; skillId: string; priority: number }
 export interface DualFlow {
+  nightSettlement?: { deaths: DualDeath[]; pending: DeathChoice[]; boardState?: BoardState; winner: WinResult | null; audit: string[]; batch: number; handled: string[]; queuedShots: DualFlow['queuedShots'] };
   boardState?: BoardState;
   version: 1; context: DualContext; stage: DualStage;
   activeSlots: Record<number, CardSlot>; deaths: DualDeath[];
@@ -128,12 +129,16 @@ export function createDualFlow(context: DualContext): DualFlow {
 }
 
 function checkVictory(flow: DualFlow, timing: 'night' | 'day'): void {
-  const projected = deathProjection(flow);
-  flow.winner = computeWinResult({ gameMode: flow.context.mode ?? 'dual', singleWinRule: flow.context.singleWinRule ?? 'edge', boardState: flow.boardState, selectedRoles: flow.context.selectedRoles,
+  const victoryState = timing === 'day' && !flow.nightResolved && !flow.bloodMoon ? resolveNight({...copy(flow), nightSettlement:undefined}) : flow;
+  const projected = deathProjection(victoryState);
+  flow.winner = computeWinResult({ gameMode: flow.context.mode ?? 'dual', singleWinRule: flow.context.singleWinRule ?? 'edge', boardState: victoryState.boardState, selectedRoles: flow.context.selectedRoles,
     nightActions: flow.context.actions, nightHistory: flow.context.history, roleMembersMap: flow.context.members,
     playerCardMap: flow.context.cards, ...projected, goldenBabyPlayers: flow.context.goldenBabies, resolutionPhase: timing, idiotFlippedPlayers: flow.usedSkills.filter(id => id.startsWith('idiot.flip:')).map(id => Number(id.split(':')[1])), idiotFlippedCountsAsGod: flow.context.ruleOptions?.idiotFlippedCountsAsGod });
   flow.audit.push(`第${flow.batch}批死亡：勝利判定${flow.winner ? ` → ${flow.winner.reason}` : ' → 無勝方'}`);
-  if (flow.winner) { flow.stage = 'ended'; flow.pending = []; flow.queuedShots = []; }
+  if (flow.winner) {
+    if(victoryState!==flow){flow.deaths=victoryState.deaths;flow.boardState=victoryState.boardState;delete flow.nightSettlement;}
+    flow.stage = 'ended'; flow.pending = []; flow.queuedShots = [];
+  }
 }
 function phaseCard(flow: DualFlow, player: number, timing: 'night' | 'day'): CardRef {
   return timing === 'night' ? { player, slot: flow.context.upperDead.includes(player) ? 'lower' : 'upper' } : activeCard(flow, player);
@@ -160,11 +165,11 @@ function enqueueChoices(flow: DualFlow, deaths: DualDeath[], selfDestruct: numbe
       if (!flow.handled.includes(id) && !flow.pending.some(choice => choice.id === id)) flow.pending.push({ ...death, id, kind, lineageId });
     };
     if (!sealed(flow, role, death.timing)) {
-      const trigger = getDeathSkillTriggers([[death.player]], death.timing, actions, flow.context.members,
+      const triggers = getDeathSkillTriggers([[death.player]], death.timing, actions, flow.context.members,
         flow.context.cards, death.slot === 'lower' ? [...flow.context.upperDead, death.player] : flow.context.upperDead.filter(p => p !== death.player), flow.context.mode ?? 'dual', flow.context.burns, flow.context.previousDreamTarget, flow.context.ruleOptions?.dreamwalkerDeathSealsSkills ?? true,
         flow.context.ruleOptions?.bloodMoonMode === 'day_explode' && flow.context.bloodMoonSealedNight === flow.context.night,
-        getBlackMarketGunHolder([...flow.context.history.filter(h => h.nightNumber !== flow.context.night), {nightNumber:flow.context.night,actions,summary:[]}],flow.context.night))[0];
-      if (trigger && !(trigger.roleId === 'wolf_king' && selfDestruct.includes(death.player))) add(trigger.roleId);
+        getBlackMarketStates([...flow.context.history.filter(h => h.nightNumber !== flow.context.night), {nightNumber:flow.context.night,actions,summary:[]}],flow.context.night,true));
+      for (const trigger of triggers) if (!(trigger.roleId === 'wolf_king' && selfDestruct.includes(death.player))) add(trigger.roleId, trigger.giftId);
       if (role === 'white_wolf' && death.timing === 'day' && selfDestruct.includes(death.player)) add('white_wolf');
       if (role === 'sharpshooter' && death.timing === 'night') {
         const shot = actions.find(action => action.roleId === 'sharpshooter' && action.members.includes(death.player) && action.sharpshooterDeclared && action.sharpshooterTarget !== undefined);
@@ -182,6 +187,35 @@ function enqueueChoices(flow: DualFlow, deaths: DualDeath[], selfDestruct: numbe
   }
 }
 
+function loverPairsAt(flow:DualFlow,timing:'night'|'day'):[number,number][]{
+  const records=[...flow.context.history.filter(r=>r.nightNumber!==flow.context.night),{nightNumber:flow.context.night,actions:flow.context.actions,summary:[]}];
+  const pairs:[number,number][]=[];
+  for(const record of records)for(const action of record.actions){
+    if(action.roleId!=='cupid'||action.linkTargets?.length!==2)continue;
+    const pair=action.linkTargets.map(p=>applyMagicSwapTarget(p,getMagicSwap(record.actions))!) as [number,number];
+    if(pair.every(p=>flow.context.mode==='single'||phaseCard(flow,p,timing).slot===(action.phaseUpperDeadPlayers?.includes(p)?'lower':'upper')))pairs.push(pair);
+  }
+  return pairs.length ? pairs : flow.context.mode==='single' && flow.context.lovers ? [flow.context.lovers] : [];
+}
+
+function substituteSlaves(flow:DualFlow,round:number[],seen:Set<number>):number[]{
+  const deaths=new Set(round);
+  const records=[...flow.context.history.filter(r=>r.nightNumber!==flow.context.night),{nightNumber:flow.context.night,actions:flow.context.actions,summary:[]}];
+  for(const player of round){
+    if(roleMechanic(cardRole(flow,phaseCard(flow,player,'night')))!=='slave_trader')continue;
+    for(const record of records){
+      const action=record.actions.find(a=>a.roleId==='slave_trader'&&a.members.includes(player)&&a.slaveTarget!==undefined&&
+        (flow.context.mode==='single'||(a.actorCards?.[player]??(a.phaseUpperDeadPlayers?.includes(player)?'lower':'upper'))===phaseCard(flow,player,'night').slot));
+      if(!action)continue;
+      const target=applyMagicSwapTarget(action.slaveTarget,getMagicSwap(record.actions))!;
+      const sameCard=flow.context.mode==='single'||phaseCard(flow,target,'night').slot===(action.phaseUpperDeadPlayers?.includes(target)?'lower':'upper');
+      if(target===player||!sameCard||seen.has(target)||deaths.has(target)||isCardDead(flow,phaseCard(flow,target,'night'))||!isVillagerLikeRoleId(cardRole(flow,phaseCard(flow,target,'night'))))continue;
+      deaths.delete(player);deaths.add(target);break;
+    }
+  }
+  return [...deaths];
+}
+
 function resolveBatch(flow: DualFlow, initial: number[], timing: 'night' | 'day', cause: string, selfDestruct: number[] = []): void {
   if (flow.winner) return;
   const excluded = timing === 'night' ? nightSuppressedPlayers(flow) : [];
@@ -191,7 +225,7 @@ function resolveBatch(flow: DualFlow, initial: number[], timing: 'night' | 'day'
   const alreadyDead = Array.from({ length: flow.context.playerCount }, (_, i) => i + 1)
     .filter(player => isCardDead(flow, phaseCard(flow, player, timing)));
   const rounds = resolveAutomaticDeathRounds(initialLiving, timing, flow.context.actions, flow.context.members,
-    flow.context.cards, upper, alreadyDead, flow.context.previousDreamTarget, flow.context.lovers ?? null, flow.context.mode ?? 'dual', excluded, flow.context.burns);
+    flow.context.cards, upper, alreadyDead, flow.context.previousDreamTarget, flow.context.lovers ?? null, flow.context.mode ?? 'dual', excluded, flow.context.burns, loverPairsAt(flow,timing),timing==='night'?(round,seen)=>substituteSlaves(flow,round,seen):undefined);
   const newDeaths: DualDeath[] = [];
   const causes = timing === 'night' && cause === '夜間技能' ? getNightDeathCauseMap(rounds, flow.context.actions, flow.context.members,
     flow.context.cards, upper, flow.context.lovers ?? null, flow.context.mode ?? 'dual', flow.context.slaves ?? [], flow.context.burns, flow.context.previousDreamTarget)
@@ -230,20 +264,40 @@ function flushShots(flow: DualFlow): void {
   }
 }
 
+/** Settle hidden night deaths before campaigning; reveal after-win choices at announcement. */
+export function prepareNightSettlement(flow: DualFlow): DualFlow {
+  if (flow.bloodMoon || flow.nightSettlement || flow.nightResolved || flow.winner) return flow;
+  const settled = resolveNight(flow);
+  if (!settled.nightResolved) return flow;
+  if (settled.winner) return settled;
+  const next = copy(flow);
+  next.nightSettlement = { deaths:settled.deaths, pending:settled.pending, boardState:settled.boardState,
+    winner:settled.winner, audit:settled.audit, batch:settled.batch, handled:settled.handled, queuedShots:settled.queuedShots };
+  next.audit.push('夜間結算完成；死訊與結算後技能留待公布。');
+  return next;
+}
+
 export function resolveNight(flow: DualFlow): DualFlow {
   if (flow.nightResolved || flow.winner) return flow;
   if (livingPlayers(flow).some(player => cardRole(flow, phaseCard(flow, player, 'night')) === undefined)) return flow;
   const next = copy(flow);
+  if (next.nightSettlement && !next.deaths.length) {
+    const settled=next.nightSettlement;
+    Object.assign(next,{deaths:settled.deaths,pending:settled.pending,boardState:settled.boardState,
+      winner:settled.winner,batch:settled.batch,handled:settled.handled,queuedShots:settled.queuedShots,nightResolved:true});
+    next.audit.push(...settled.audit.slice(flow.audit.length));
+    delete next.nightSettlement;
+    return next;
+  }
+  delete next.nightSettlement;
   // Build the deferred agenda in priority order; gather every role action once.
   const indices = [...new Set(next.agenda.map(task => task.actionIndex))];
   const prepared = [...indices.map(index => next.context.actions[index]), ...next.context.actions.filter((_, index) => !indices.includes(index))];
   // Declared death-trigger abilities are resolved after the first victory check.
   const primary = prepared.map(action => action.roleId === 'sharpshooter' ? { ...action, sharpshooterDeclared: false } : action);
   const boardOutput: { state?: BoardState } = {};
-  const initial = next.context.prepared?.cardsSignature === JSON.stringify(next.context.cards)
-    ? next.context.prepared.primaryDeaths
-    : computeNightDeaths(primary, next.context.members, next.context.cards, next.context.upperDead,
-      next.context.previousDreamTarget, next.context.lovers ?? null, next.context.mode ?? 'dual', false, next.context.slaves ?? [], next.context.burns, boardOutput);
+  const initial = computeNightDeaths(primary, next.context.members, next.context.cards, next.context.upperDead,
+      next.context.previousDreamTarget, next.context.lovers ?? null, next.context.mode ?? 'dual', false, [], next.context.burns, boardOutput);
   if (boardOutput.state) next.boardState = boardOutput.state;
   next.nightResolved = true;
   next.audit.push('依夜間優先級處理交換、保護、傷害；現在執行夜間死亡結算。');

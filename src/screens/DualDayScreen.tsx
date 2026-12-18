@@ -69,6 +69,7 @@ export default function DualDayScreen() {
 
   const pending = flow.pending[0];
   const living = livingPlayers(flow);
+  const hasExecutioner = flow.context.mode === 'single' && living.some(p => roleMechanic(cardRole(flow, activeCard(flow, p))) === 'executioner');
   const players = Array.from({ length: flow.context.playerCount }, (_, i) => i + 1);
   const roleName = (player: number) => getRole(cardRole(flow, activeCard(flow, player)))?.name ?? '尚未登記';
   const label = (player: number) => `${player}號${isDual ? ' ' + (activeCard(flow,player).slot === 'upper' ? '上牌' : '下牌') : ''}・${roleName(player)}`;
@@ -166,7 +167,7 @@ export default function DualDayScreen() {
           {button(selectingVoters ? '票型登記完成' : '登記投票者', () => { setSelectingVoters(!selectingVoters); setDayActionOpen(false); })}
           {selectingVoters && grid(living,p => setVoters(voters.includes(p) ? voters.filter(n => n !== p) : [...voters,p]),null,voters)}
         </>}
-        {living.some(p => roleMechanic(cardRole(flow, activeCard(flow, p))) === 'executioner') && <>
+        {hasExecutioner && <>
           {button('公布票型，確認劊子手是否發動', () => setVoteReview(true))}
           {voteReview && <>
             <Text style={styles.text}>請上帝確認劊子手是否發動；若發動，重新選擇放逐目標，全部存活玩家的票改投該目標。</Text>
@@ -208,7 +209,7 @@ export default function DualDayScreen() {
     </View>}
     </ScrollView>
     {!pending && !flow.winner && flow.stage !== 'prince_review' && !dayActionOpen && !selectingVoters && <View style={shared.footer}>
-      {flow.stage === 'vote' ? button('確認放逐並執行死亡結算', () => update(votePlayer(flow,target,voters,executioner)),target === null || cardRole(flow,activeCard(flow,target)) === undefined || (living.some(p => roleMechanic(cardRole(flow,activeCard(flow,p))) === 'executioner') && !voteReview))
+      {flow.stage === 'vote' ? button('確認放逐並執行死亡結算', () => update(votePlayer(flow,target,voters,flow.context.mode === 'single' ? executioner : undefined)),target === null || cardRole(flow,activeCard(flow,target)) === undefined || (hasExecutioner && !voteReview))
         : button(nextLabel,next)}
     </View>}
   </View>;

@@ -175,6 +175,22 @@ test('executioner redirects all living votes before exile and pressure follows t
   assert.equal(next.lastExiled.player,4);assert.ok(next.audit.some(x=>x.includes('劊子手')));
   assert.equal(votePlayer(start,4,[3],3),start);
 });
+test('executioner vote redirect is active only in single mode and ignored in dual mode', () => {
+  const f = fixture(['guilt', 'executioner', 'seer', 'villager', 'villager'], 1, emptyBoardState());
+  const singleStart = flow(f);
+  singleStart.stage = 'vote';
+  // 主持人選定的放逐目標為 4 號，2 號劊子手發動改票
+  const singleNext = votePlayer(singleStart, 4, [3], 2);
+  assert.equal(singleNext.lastExiled.player, 4);
+  assert.ok(singleNext.audit.some(x => x.includes('劊子手')));
+  for (const mode of ['dual', undefined]) {
+    const dualStart = createDualFlow({ ...singleStart.context, mode });
+    dualStart.stage = 'vote';
+    const dualNext = votePlayer(dualStart, 4, [3], 2);
+    assert.equal(dualNext.lastExiled.player, 4);
+    assert.ok(!dualNext.audit.some(x => x.includes('劊子手')));
+  }
+});
 test('all replacements retain exactly their original god skills plus one shared knife', () => {
   for(const god of ROLES.filter(r=>r.sideCategory==='god'&&!r.hiddenFromSetup)) {
     const copy=getRole('nurarihyon_'+god.id);

@@ -210,8 +210,8 @@ const setupSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'screens', 'S
 const modalSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'RoleInfoModal.tsx'), 'utf8');
 expectEqual('SetupScreen SINGLE_ONLY_ROLE_IDS includes fortune_teller',
   ROLES.find(r=>r.id==='fortune_teller').dualIdentity === 'single_only' && setupSrc.includes('isRoleAvailableInMode'), true);
-expectEqual('RoleInfoModal SINGLE_ONLY_ROLE_IDS includes fortune_teller',
-  /SINGLE_ONLY_ROLE_IDS\s*=\s*new Set\(\[[^\]]*'fortune_teller'/.test(modalSrc), true);
+expectEqual('RoleInfoModal uses isRoleAvailableInMode for fortune_teller',
+  ROLES.find(r=>r.id==='fortune_teller').dualIdentity === 'single_only' && modalSrc.includes('isRoleAvailableInMode'), true);
 
 const summaryLocked = buildNightSummary([ftAction(5)], rolesMap, {});
 const summarySkipped = buildNightSummary([ftSkip()], rolesMap, {});

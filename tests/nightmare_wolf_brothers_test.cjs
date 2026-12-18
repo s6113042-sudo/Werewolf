@@ -203,11 +203,11 @@ expectTrue('摘要：恐懼神職寫技能失效',
 expectTrue('摘要：狼弟覺醒夜空過寫作廢',
   summary([{ roleId: 'wolf_younger', members: [7], wolfYoungerAwakeningNight: true }], { ...roles, wolf_elder: [6] }).some(l => l.includes('覺醒刀空過')));
 
-// ── 文件計數：狼 21＋好人 28＋第三方 1＝50（好人標題舊寫 27 是筆誤） ──
+// ── 文件計數：狼 24＋好人 28＋第三方 1＝53（好人標題舊寫 27 是筆誤） ──
 {
   const rulesGrok = fs.readFileSync(path.join(__dirname, '..', 'RULES_GROK.md'), 'utf8');
-  expectTrue('RULES_GROK 索引：狼人陣營（21）、好人陣營（28）、第三方（1）',
-    rulesGrok.includes('### 狼人陣營（21）') &&
+  expectTrue('RULES_GROK 索引：狼人陣營（24）、好人陣營（28）、第三方（1）',
+    rulesGrok.includes('### 狼人陣營（24）') &&
     rulesGrok.includes('### 好人陣營（28）') &&
     rulesGrok.includes('### 第三方（1）'));
 }

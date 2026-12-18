@@ -29,7 +29,7 @@ export interface DualContext {
   prepared?: NightRecord['settlement'];
 }
 export interface DeathChoice extends CardRef {
-  id: string; kind: 'hunter' | 'wolf_king' | 'white_wolf' | 'bishop' | 'badge';
+  id: string; kind: 'hunter' | 'wolf_king' | 'black_wolf_king' | 'white_wolf' | 'bishop' | 'badge';
   timing: 'night' | 'day'; lineageId?: string;
 }
 export interface NightTask { actionIndex: number; skillId: string; priority: number }
@@ -169,7 +169,7 @@ function enqueueChoices(flow: DualFlow, deaths: DualDeath[], selfDestruct: numbe
         flow.context.cards, death.slot === 'lower' ? [...flow.context.upperDead, death.player] : flow.context.upperDead.filter(p => p !== death.player), flow.context.mode ?? 'dual', flow.context.burns, flow.context.previousDreamTarget, flow.context.ruleOptions?.dreamwalkerDeathSealsSkills ?? true,
         flow.context.ruleOptions?.bloodMoonMode === 'day_explode' && flow.context.bloodMoonSealedNight === flow.context.night,
         getBlackMarketStates([...flow.context.history.filter(h => h.nightNumber !== flow.context.night), {nightNumber:flow.context.night,actions,summary:[]}],flow.context.night,true));
-      for (const trigger of triggers) if (!(trigger.roleId === 'wolf_king' && selfDestruct.includes(death.player))) add(trigger.roleId, trigger.giftId);
+      for (const trigger of triggers) if (!((trigger.roleId === 'wolf_king' || trigger.roleId === 'black_wolf_king') && selfDestruct.includes(death.player))) add(trigger.roleId, trigger.giftId);
       if (role === 'white_wolf' && death.timing === 'day' && selfDestruct.includes(death.player)) add('white_wolf');
       if (role === 'sharpshooter' && death.timing === 'night') {
         const shot = actions.find(action => action.roleId === 'sharpshooter' && action.members.includes(death.player) && action.sharpshooterDeclared && action.sharpshooterTarget !== undefined);
@@ -225,7 +225,7 @@ function resolveBatch(flow: DualFlow, initial: number[], timing: 'night' | 'day'
   const alreadyDead = Array.from({ length: flow.context.playerCount }, (_, i) => i + 1)
     .filter(player => isCardDead(flow, phaseCard(flow, player, timing)));
   const rounds = resolveAutomaticDeathRounds(initialLiving, timing, flow.context.actions, flow.context.members,
-    flow.context.cards, upper, alreadyDead, flow.context.previousDreamTarget, flow.context.lovers ?? null, flow.context.mode ?? 'dual', excluded, flow.context.burns, loverPairsAt(flow,timing),timing==='night'?(round,seen)=>substituteSlaves(flow,round,seen):undefined);
+    flow.context.cards, upper, alreadyDead, flow.context.previousDreamTarget, flow.context.lovers ?? null, flow.context.mode ?? 'dual', excluded, flow.context.burns, loverPairsAt(flow,timing),timing==='night'?(round,seen)=>substituteSlaves(flow,round,seen):undefined, { ignoreWolfBeautyMartyr: cause === '騎士決鬥' });
   const newDeaths: DualDeath[] = [];
   const causes = timing === 'night' && cause === '夜間技能' ? getNightDeathCauseMap(rounds, flow.context.actions, flow.context.members,
     flow.context.cards, upper, flow.context.lovers ?? null, flow.context.mode ?? 'dual', flow.context.slaves ?? [], flow.context.burns, flow.context.previousDreamTarget)

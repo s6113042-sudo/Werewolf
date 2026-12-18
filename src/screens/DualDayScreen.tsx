@@ -26,7 +26,7 @@ const titles: Record<DualStage, string> = {
   blood_switch: '血月後白天身分切換', night_switch: '進入夜晚・身分切換',
   next_night: '夜間技能操作', ended: '遊戲結束',
 };
-const choiceNames = { hunter: '獵人開槍', wolf_king: '狼王帶人', white_wolf: '白狼王帶人', bishop: '主教查驗與傳承', badge: '警徽移交' };
+const choiceNames = { hunter: '獵人開槍', wolf_king: '狼王帶人', black_wolf_king: '黑狼王開槍', white_wolf: '白狼王帶人', bishop: '主教查驗與傳承', badge: '警徽移交' };
 
 export default function DualDayScreen() {
   const navigation = useNavigation<Nav>();
@@ -86,7 +86,7 @@ export default function DualDayScreen() {
         guardedPlayers:flow.nightAnnounced && flow.nightResolved ? getGuardedPlayers(flow.context.actions):[],
         poisonedPlayers:flow.nightAnnounced && flow.nightResolved ? getPoisonedPlayers(flow.context.actions):[],
         blackMarket:getBlackMarketState([...flow.context.history.filter(r=>r.nightNumber!==flow.context.night),{nightNumber:flow.context.night,actions:flow.context.actions,summary:[]}],flow.context.night,true),
-        cannotShoot:flow.nightAnnounced && flow.nightResolved && ['hunter','wolf_king'].includes(roleMechanic(cardRole(flow,card))??'') && getNightDeathAbilityStatus(player,flow.context.actions,flow.context.members,flow.context.cards,flow.context.upperDead,flow.context.previousDreamTarget,flow.context.lovers,flow.context.mode,flow.context.burns)!=='can_trigger',
+        cannotShoot:flow.nightAnnounced && flow.nightResolved && ['hunter','wolf_king','black_wolf_king'].includes(roleMechanic(cardRole(flow,card))??'') && getNightDeathAbilityStatus(player,flow.context.actions,flow.context.members,flow.context.cards,flow.context.upperDead,flow.context.previousDreamTarget,flow.context.lovers,flow.context.mode,flow.context.burns)!=='can_trigger',
         lostVote:store.ruleOptions.idiotFlippedCanVote===false && flow.usedSkills.includes('idiot.flip:'+player+':'+card.slot),
         idiotFlipped:flow.usedSkills.includes('idiot.flip:'+player+':'+card.slot)}).map(m=>m.text).concat(flow.usedSkills.includes('sequence_prince.rewind:'+player+':'+card.slot)?['🤴翻牌']:[])}
       label={chosen ? '✓' : undefined} sublabel={flow.sheriff === player ? '⭐' : undefined} isDead={dead} disabled={!allowed.includes(player)}

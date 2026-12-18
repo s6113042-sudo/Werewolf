@@ -22,7 +22,7 @@ export type SkillField =
   | 'blackMarketTarget' | 'luckyCheckTarget' | 'luckyPoisonTarget'
   | 'tricksterSwap' | 'mediumCheckTarget' | 'bigGrayWolfKillTarget' | 'mechWolfLearnTarget' | 'mechWolfCheckTarget' | 'mechWolfProtectTarget' | 'mechWolfPoisonTarget' | 'mechWolfKillTarget'
   | 'nightmareTarget' | 'wolfYoungerKillTarget' | 'fortuneTellerTarget' | 'dancerTargets' | 'maskCheckTarget' | 'maskTarget'
-  | 'circusTargets' | 'fisherTarget' | 'healTarget' | 'toxicTarget';
+  | 'circusTargets' | 'fisherTarget' | 'healTarget' | 'toxicTarget' | 'wolfBeautyCharmTarget';
 export type SkillResourceFlag = 'saveUsed' | 'poisonUsed' | 'sharpshooterUsed' | 'knightUsed'
   | 'fireWolfUsed' | 'spiritWolfSaveUsed' | 'spiritWolfPoisonUsed';
 export type SkillInput =
@@ -411,6 +411,27 @@ export const ROLES: RoleDefinition[] = [
     ],
   },
   {
+    id: 'evil_knight',
+    name: '惡靈騎士',
+    emoji: '💀',
+    defaultOrder: 17,
+    actionPrompt: '惡靈騎士隨狼隊睜眼、共同選出今晚狼刀目標即可；沒有其他主動技能輪。你今晚不會被狼刀或毒藥殺死。若有好人對你用技能，我會用手勢告知是否反傷。',
+    description: '入狼隊並參與狼刀。夜間不會被狼刀或毒藥殺死（毒藥被浪費）。神職對他使用技能時（女巫毒藥、預言家／通靈師查驗、守衛守護、獵魔人狩獵、奴隸販子奴役、靈狼／機械狼學到的神職技能）會被反傷死亡，反傷在同一晚結算；守衛守護他不會壓住反傷。黑市商人送禮不觸發（但仍算交易失敗）。反傷被擋下（攝夢／科學怪人）也算已發動。同一晚多人觸發時只反傷夜晚順序較早的一人。預設反傷整局一次。不能自刀、不能自爆。',
+    team: 'wolf',
+    sideCategory: 'wolf',
+    seerResult: 'wolf',
+    selfDestruct: 'none',
+    wolfMeeting: 'meets',
+    nightStep: 'every_night',
+    victoryAffiliation: 'wolf',
+    dualIdentity: 'none',
+    isExtraOption: false,
+    skills: [
+      passiveSkill('evil_knight.reflect', '惡靈反傷', { report: ['night_resolution'] }),
+      SHARED_WOLF_KNIFE,
+    ],
+  },
+  {
     id: 'shapeshifter',
     name: '變形怪',
     emoji: '👾',
@@ -427,6 +448,27 @@ export const ROLES: RoleDefinition[] = [
     dualIdentity: 'lower_only',
     isExtraOption: false,
     skills: [
+      SHARED_WOLF_KNIFE,
+    ],
+  },
+  {
+    id: 'wolf_beauty',
+    name: '狼美人',
+    emoji: '💋',
+    defaultOrder: 21,
+    actionPrompt: '狼美人已隨狼隊選完今晚刀口。現在單獨睜眼，請選擇今晚要魅惑的玩家（不能選自己，也不能連續兩晚魅惑同一人）。你出局時，被魅惑的玩家會殉情，而且殉情時不能發動技能。',
+    description: '入狼隊並參與狼刀。自己出局時，被魅惑的玩家殉情死亡（守衛的盾與女巫解藥都擋不住），殉情者不能發動任何死亡技能。可自刀、不能自爆；不能魅惑自己，也不能連續兩晚魅惑同一人。被女巫毒殺時魅惑仍然生效；被騎士決鬥出局時不觸發殉情。',
+    team: 'wolf',
+    sideCategory: 'wolf',
+    seerResult: 'wolf',
+    selfDestruct: 'none',
+    wolfMeeting: 'meets',
+    nightStep: 'every_night',
+    victoryAffiliation: 'wolf',
+    dualIdentity: 'none',
+    isExtraOption: false,
+    skills: [
+      playerSkill('wolf_beauty.charm', '魅惑', 'wolfBeautyCharmTarget', { targets: { ...OTHER_LIVING, repeat: 'not_consecutive' }, nightControl: { key: 'charm', label: '💋 魅惑', color: '#e91e63' } }),
       SHARED_WOLF_KNIFE,
     ],
   },
@@ -449,6 +491,28 @@ export const ROLES: RoleDefinition[] = [
     skills: [
       passiveSkill('wolf_king.death', '死亡觸發', { phases: ['day', 'night'], trigger: 'death', report: ['night_resolution', 'day_resolution'] }),
       playerSkill('wolf_king.carry', '狼王帶人', undefined, { phases: ['day', 'night'], trigger: 'death', report: ['night_resolution', 'day_resolution'], damageType: 'skill_knife', usage: ONCE, targets: OTHER_LIVING }),
+      SHARED_WOLF_KNIFE,
+    ],
+  },
+  {
+    id: 'black_wolf_king',
+    name: '黑狼王',
+    emoji: '🖤',
+    defaultOrder: 33,
+    actionPrompt: '黑狼王已隨狼隊選完今晚刀口。此輪確認「死亡時是否可開槍」的狀態，並告知黑狼王。開槍不能選自己；被女巫毒死不能開槍；因攝夢人死亡預設不能開槍；因狼美人殉情死亡不能開槍。',
+    description: '入狼隊並參與狼刀。死亡時可開槍帶走一名玩家（技能比照獵人：被女巫毒死不能開槍、因攝夢人死亡預設不能開槍、因狼美人殉情死亡不能開槍）；開槍不能選自己。可以自刀、不能自爆。與狼王是兩張獨立角色。',
+    team: 'wolf',
+    sideCategory: 'wolf',
+    seerResult: 'wolf',
+    selfDestruct: 'none',
+    wolfMeeting: 'meets',
+    nightStep: 'every_night',
+    victoryAffiliation: 'wolf',
+    dualIdentity: 'none',
+    isExtraOption: false,
+    skills: [
+      passiveSkill('black_wolf_king.death', '死亡觸發', { phases: ['day', 'night'], trigger: 'death', report: ['night_resolution', 'day_resolution'] }),
+      playerSkill('black_wolf_king.shoot', '黑狼王開槍', undefined, { phases: ['day', 'night'], trigger: 'death', report: ['night_resolution', 'day_resolution'], damageType: 'skill_knife', usage: ONCE, targets: OTHER_LIVING }),
       SHARED_WOLF_KNIFE,
     ],
   },
@@ -1130,7 +1194,7 @@ export const isNewRole = (id: string) => ['vampire', 'sun_knight', 'guilt', 'clo
 // Compatibility views derive from the canonical common fields.
 for (const role of ROLES) {
   Object.defineProperties(role, { category: { get: () => role.sideCategory === 'conditional' ? 'god' : role.sideCategory }, hasNightAction: { get: () => role.nightStep !== 'none' } });
-  const legacyOrder: Record<string, number> = {"thief":0,"nightmare":5,"dancer":25,"mask":165,"wolf_elder":170,"wolf_younger":180,"fortune_teller":95,"sequence_prince":9990,"cupid":10,"gravedigger":220,"magician":30,"trickster":40,"dreamwalker":50,"guard":60,"bear_tamer":230,"blood_moon":70,"crow":80,"hidden_wolf":160,"werewolf":170,"mech_wolf":180,"shapeshifter":90,"big_gray_wolf":190,"wolf_king":310,"white_wolf":110,"tengu":120,"gargoyle":130,"anubis":100,"seer":240,"medium":240,"witch_hunter":260,"witch":200,"sharpshooter":300,"black_market":320,"hunter":320,"bishop":9990,"old_rogue":9990,"frankenstein":140,"idiot":9990,"wild_child":210,"golden_baby":20,"knight":9990,"spirit_wolf":150,"shaman":50,"slave_trader":250,"fire_wolf":150,"blind_swordsman":280,"monk":270,"explorer":290,"mummy":20,"villager":9990,"sun_knight":35,"vampire":145,"clown":65,"guilt":175,"fisher_heavy":181,"fisher_medium":182,"fisher_light":183,"fisher_healthy":184,"old_fisherman":185,"plague_doctor":191,"poisoner":255};
+  const legacyOrder: Record<string, number> = {"thief":0,"nightmare":5,"dancer":25,"mask":165,"wolf_elder":170,"evil_knight":172,"wolf_younger":180,"wolf_beauty":205,"fortune_teller":95,"sequence_prince":9990,"cupid":10,"gravedigger":220,"magician":30,"trickster":40,"dreamwalker":50,"guard":60,"bear_tamer":230,"blood_moon":70,"crow":80,"hidden_wolf":160,"werewolf":170,"mech_wolf":180,"shapeshifter":90,"big_gray_wolf":190,"wolf_king":310,"black_wolf_king":330,"white_wolf":110,"tengu":120,"gargoyle":130,"anubis":100,"seer":240,"medium":240,"witch_hunter":260,"witch":200,"sharpshooter":300,"black_market":320,"hunter":320,"bishop":9990,"old_rogue":9990,"frankenstein":140,"idiot":9990,"wild_child":210,"golden_baby":20,"knight":9990,"spirit_wolf":150,"shaman":50,"slave_trader":250,"fire_wolf":150,"blind_swordsman":280,"monk":270,"explorer":290,"mummy":20,"villager":9990,"sun_knight":35,"vampire":145,"clown":65,"guilt":175,"fisher_heavy":181,"fisher_medium":182,"fisher_light":183,"fisher_healthy":184,"old_fisherman":185,"plague_doctor":191,"poisoner":255};
   if (legacyOrder[roleMechanic(role.id)!] !== undefined) role.defaultOrder = legacyOrder[roleMechanic(role.id)!];
 }
 ROLES.sort((a,b) => a.defaultOrder - b.defaultOrder || Number(b.id === 'black_market') - Number(a.id === 'black_market'));
@@ -1320,7 +1384,7 @@ export function isWolfCheckRole(roleId: string | undefined): boolean {
 }
 
 export function canRoleSelfDestruct(roleId: string | undefined, options?: {bigGrayWolfCanSelfDestruct?: boolean}): boolean {
-  if (['nightmare','wolf_elder','wolf_younger','hidden_wolf','mech_wolf','mask'].includes(roleId ?? '')) return false;
+  if (['nightmare','wolf_elder','wolf_younger','hidden_wolf','mech_wolf','mask','evil_knight','wolf_beauty','black_wolf_king'].includes(roleId ?? '')) return false;
   if (roleId === 'big_gray_wolf' && options?.bigGrayWolfCanSelfDestruct === false) return false;
   const role = getRole(roleId);
   if (role?.team === 'wolf') return role.wolfMeeting === 'meets' || FISH_ROLES.includes(roleId ?? '');

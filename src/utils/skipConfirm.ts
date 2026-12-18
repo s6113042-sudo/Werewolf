@@ -66,6 +66,9 @@ const ROLE_NAMES: Record<string, string> = {
   nightmare: '夢魘',
   wolf_elder: '狼兄',
   wolf_younger: '狼弟',
+  wolf_beauty: '狼美人',
+  evil_knight: '惡靈騎士',
+  black_wolf_king: '黑狼王',
 };
 
 export function nightRoleName(roleId: string): string {
@@ -118,6 +121,9 @@ export function getNightSkipConfirm(input: NightSkipInput): SkipConfirm | null {
       return hasTarget('youngerkill') ? null : confirm('狼弟本晚沒有使用覺醒刀，確定是否空過？');
     case 'mummy':
       return input.mummySelected ? null : confirm('木乃伊沒有選擇要封印的神職，確定要空過嗎？');
+    case 'wolf_beauty':
+      if (!input.availableActionKeys.includes('charm')) return null;
+      return hasTarget('charm') ? null : confirm('狼美人本晚沒有魅惑任何人，確定要空過嗎？');
     default:
       break;
   }

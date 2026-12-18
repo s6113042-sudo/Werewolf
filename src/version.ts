@@ -1,5 +1,5 @@
 /** Semver stored in app.json (`expo.version`) and package.json. Semver cannot keep leading zeros. */
-export const APP_VERSION_SEMVER = '0.1.28';
+export const APP_VERSION_SEMVER = '0.1.29';
 
 /**
  * Display version shown in the app UI.
@@ -9,4 +9,4 @@ export const APP_VERSION_SEMVER = '0.1.28';
  * (V0.1.999 → V0.1.1000). Mapping: V0.1.000 → 0.1.0, V0.1.001 → 0.1.1,
  * V0.1.1000 → 0.1.1000.
  */
-export const APP_VERSION_DISPLAY = 'V0.1.028';
+export const APP_VERSION_DISPLAY = 'V0.1.029';

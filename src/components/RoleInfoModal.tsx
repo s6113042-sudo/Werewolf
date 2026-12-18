@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../theme/colors';
-import { ROLE_CATEGORY_LABELS, RoleDefinition, Team } from '../data/roles';
+import { ROLE_CATEGORY_LABELS, RoleDefinition, Team, isRoleAvailableInMode } from '../data/roles';
 import { RoleRuleGroup } from '../utils/roleInfoNotes';
 
 const TEAM_LABELS: Record<Team | 'conditional', string> = {
@@ -26,8 +26,6 @@ const CATEGORY_COLORS = {
   god: Colors.warning,
   villager: Colors.village,
 } as const;
-
-const SINGLE_ONLY_ROLE_IDS = new Set(['spirit_wolf', 'shaman', 'slave_trader', 'mech_wolf', 'fortune_teller', 'mask', 'dancer', 'wolf_elder', 'wolf_younger']);
 
 interface RoleInfoModalProps {
   role: RoleDefinition | null;
@@ -86,7 +84,7 @@ export default function RoleInfoModal({
                         </Text>
                       </View>
                     )}
-                    {SINGLE_ONLY_ROLE_IDS.has(role.id) && (
+                    {!isRoleAvailableInMode(role.copiedFrom ?? role.id, 'dual') && (
                       <View style={styles.limitChip}>
                         <Text style={styles.limitChipText}>單身分限定</Text>
                       </View>

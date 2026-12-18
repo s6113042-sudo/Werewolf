@@ -412,13 +412,14 @@ export function useDaySkill(flow: DualFlow, actor: number, kind: 'self_destruct'
 export function votePlayer(flow: DualFlow, target: number | null, voters: number[] = [], executioner?: number): DualFlow {
   if (flow.stage !== 'vote' || flow.pending.length || flow.winner || (target !== null && !voteTargets(flow).includes(target))) return flow;
   const next = copy(flow);
+  const activeExecutioner = flow.context.mode === 'single' ? executioner : undefined;
   if (!flow.princeReviewed && !flow.princeRepeat && flow.voteRound !== 2 && sequencePrinceCandidates(flow).length) {
-    next.stage = 'prince_review'; next.princeVote = {target,voters,executioner}; return next;
+    next.stage = 'prince_review'; next.princeVote = {target,voters,executioner: activeExecutioner}; return next;
   }
-  if (executioner !== undefined) {
-    if (!livingPlayers(flow).includes(executioner) || roleMechanic(cardRole(flow, activeCard(flow, executioner))) !== 'executioner' || target === null) return flow;
+  if (activeExecutioner !== undefined) {
+    if (!livingPlayers(flow).includes(activeExecutioner) || roleMechanic(cardRole(flow, activeCard(flow, activeExecutioner))) !== 'executioner' || target === null) return flow;
     voters = livingPlayers(flow);
-    next.audit.push(`${executioner}號劊子手發動：全部選票改投${target}號。`);
+    next.audit.push(`${activeExecutioner}號劊子手發動：全部選票改投${target}號。`);
   }
   if (target !== null) {
     target = resolveTricksterExile(target, next.context.actions);

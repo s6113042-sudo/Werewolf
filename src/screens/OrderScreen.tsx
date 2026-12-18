@@ -1,3 +1,4 @@
+import { boardOrderError } from '../game/newRoles';
 import React, { useState, useRef, useCallback } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
@@ -62,6 +63,7 @@ export default function OrderScreen() {
   const navigation = useNavigation<Nav>();
   const { nightOrder, reorderNightOrder } = useGameStore();
   const [order, setOrder] = useState([...nightOrder]);
+  const orderError = boardOrderError(order);
   const [dragState, setDragState] = useState<DragState | null>(null);
 
   const orderRef = useRef(order);
@@ -150,7 +152,7 @@ export default function OrderScreen() {
             const shift = getShift(index);
             return (
               <View
-                key={roleId}
+                key={`${roleId}:${index}`}
                 style={[
                   styles.row,
                   isDragging && styles.rowGhosted,
@@ -206,10 +208,12 @@ export default function OrderScreen() {
 
       <View style={styles.footer}>
         <TouchableOpacity
-          style={styles.startBtn}
+          disabled={!!orderError}
+          style={[styles.startBtn, orderError && { opacity: 0.4 }]}
           onPress={() => navigation.navigate('Night')}
         >
           <Text style={styles.startBtnText}>🌙 開始夜晚</Text>
+          {!!orderError && <Text style={{ color: Colors.warning }}>{orderError}</Text>}
         </TouchableOpacity>
       </View>
     </View>

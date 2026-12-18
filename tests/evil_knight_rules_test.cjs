@@ -48,10 +48,10 @@ const roles = {
 const role = ROLES.find(r => r.id === 'evil_knight');
 expectEqual('evil_knight exists: 惡靈騎士 / wolf team / wolf category / night action',
   [role?.name, role?.team, role?.category, role?.hasNightAction], ['惡靈騎士', 'wolf', 'wolf', true]);
-expectEqual('evil_knight defaultOrder is 17, same as werewolf', role.defaultOrder, 17);
-expectEqual('evil_knight acts with the wolf team (same order as werewolf)',
-  role.defaultOrder === ROLES.find(r => r.id === 'werewolf').defaultOrder, true);
-expectEqual('53 roles total', ROLES.length, 53);
+expectEqual('evil_knight defaultOrder is 172 (just after werewolf 170)', role.defaultOrder, 172);
+expectEqual('evil_knight acts with the wolf team (meets)',
+  role.wolfMeeting, 'meets');
+expectEqual('66 visible roles total', ROLES.filter(r => !r.hiddenFromSetup).length, 66);
 
 // ── night immunity: wolf knife and poison cannot kill him ──
 expectEqual('wolf knife on evil knight kills nobody', deaths([

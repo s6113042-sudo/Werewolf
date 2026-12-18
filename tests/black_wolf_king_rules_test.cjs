@@ -44,11 +44,11 @@ const roles = {
 const role = ROLES.find(r => r.id === 'black_wolf_king');
 expectEqual('black_wolf_king exists: 黑狼王 / wolf team / wolf category / night action',
   [role?.name, role?.team, role?.category, role?.hasNightAction], ['黑狼王', 'wolf', 'wolf', true]);
-expectEqual('black_wolf_king defaultOrder is 33', role.defaultOrder, 33);
+expectEqual('black_wolf_king defaultOrder is 330', role.defaultOrder, 330);
 expectEqual('black_wolf_king acts after wolf king and black market (last night step)',
   role.defaultOrder > ROLES.find(r => r.id === 'wolf_king').defaultOrder &&
   role.defaultOrder > ROLES.find(r => r.id === 'black_market').defaultOrder, true);
-expectEqual('53 roles total', ROLES.length, 53);
+expectEqual('66 visible roles total', ROLES.filter(r => !r.hiddenFromSetup).length, 66);
 
 // ── joins the wolf night kill like the wolf king ──
 expectEqual('black wolf king joins the wolf night kill', getWolfNightParticipants(

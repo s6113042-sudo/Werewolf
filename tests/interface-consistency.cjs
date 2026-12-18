@@ -1,0 +1,77 @@
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const out='outputs/interface-consistency';fs.mkdirSync(out,{recursive:true});
+(async()=>{
+  const browser=await chromium.launch({headless:true,channel:'chrome'});
+  try {
+    const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
+    page.on('pageerror',e=>errors.push(e.stack));
+    await page.goto('http://localhost:8089',{waitUntil:'networkidle',timeout:60000});
+    await page.getByText('單身分',{exact:true}).click();await page.getByText('愧疚小丑',{exact:true}).first().click();await page.getByText('（12/12，繼續）',{exact:true}).click();
+    await page.evaluate(()=>{
+      for(const [,m] of globalThis.__r.getModules())if(m.publicModule?.exports?.useGameStore)globalThis.__interfaceStore=m.publicModule.exports.useGameStore;
+      const s=globalThis.__interfaceStore.getState(),cards={},members={};let p=1;
+      for(const entry of s.selectedRoles)for(let i=0;i<entry.count;i++,p++){cards[p]={upper:entry.roleId};(members[entry.roleId]??=[]).push(p);}
+      const step=s.nightOrder.indexOf('guilt');globalThis.__interfaceStore.setState({playerCardMap:cards,roleMembersMap:members,currentStep:step,nightActions:s.nightOrder.slice(0,step).map(roleId=>({roleId,members:[]}))});
+    });
+    await page.getByText('🌙 開始夜晚',{exact:true}).click();
+    assert.equal(await page.getByText('登記／修改角色位置',{exact:true}).count(),0);
+    assert.equal(await page.getByText('角色說明',{exact:true}).count(),0);
+    await page.getByLabel('無辜之人',{exact:true}).click();await page.getByLabel('9號',{exact:true}).click();
+    assert.equal(await page.getByText('清空本步輸入／不發動',{exact:true}).count(),0);
+    assert.equal(await page.getByTestId('night-player-grid').count(),1);
+    assert.equal(await page.getByTestId('player-1').count(),1);
+    const newSize=await page.getByTestId('player-1').boundingBox();
+    const newFooter=await page.getByLabel('完成此步，繼續',{exact:true}).boundingBox();
+    assert.ok(newFooter.y+newFooter.height<=844,'new role footer must stay visible');
+    const all=await Promise.all([1,2,3,4,5].map(p=>page.getByTestId('player-'+p).boundingBox()));
+    assert.equal(all[0].y,all[3].y);assert.ok(all[4].y>all[0].y);
+    await page.screenshot({path:out+'/night-new-guilt.png',fullPage:true});
+    await page.evaluate(()=>{const s=globalThis.__interfaceStore.getState(),step=s.nightOrder.indexOf('werewolf');globalThis.__interfaceStore.setState({currentStep:step,nightActions:s.nightOrder.slice(0,step).map(roleId=>({roleId,members:[]}))});});
+    await page.getByTestId('night-player-grid').waitFor();
+    await page.getByText('狼人',{exact:true}).last().waitFor();
+    await page.evaluate(()=>{const s=globalThis.__interfaceStore.getState();globalThis.__interfaceStore.setState({nightActions:s.nightActions.map(a=>a.roleId==='clown'?{...a,members:s.roleMembersMap.clown,circusTargets:[10,9,5]}:a)});});
+    const knife=page.getByRole('checkbox',{name:'刀人',exact:true});
+    await knife.waitFor(); assert.equal(await knife.getAttribute('aria-checked'),'false');
+    assert.equal(await page.getByText('登記狼人位置',{exact:true}).count(),0);
+    assert.equal(await page.getByText('登記愧疚位置',{exact:true}).count(),0);
+    const wolf=await page.evaluate(()=>globalThis.__interfaceStore.getState().roleMembersMap.werewolf[0]);
+    await page.getByTestId('player-'+wolf).click();
+    assert.equal(await page.evaluate(p=>globalThis.__interfaceStore.getState().roleMembersMap.werewolf.includes(p),wolf),false);
+    await page.getByTestId('player-'+wolf).click();
+    assert.equal(await page.evaluate(p=>globalThis.__interfaceStore.getState().roleMembersMap.werewolf.includes(p),wolf),true);
+    await knife.click(); assert.equal(await knife.getAttribute('aria-checked'),'true');
+    await page.getByTestId('player-12').click();
+    await page.getByText('狼刀只能選擇馬戲團成員：10號、9號、5號',{exact:true}).waitFor();
+    await page.getByTestId('player-9').click();
+    assert.equal(await page.evaluate(()=>globalThis.__interfaceStore.getState().roleMembersMap.werewolf.includes(9)),false);
+    await knife.click(); assert.equal(await knife.getAttribute('aria-checked'),'false');
+
+    assert.equal((await page.getByTestId('player-1').boundingBox()).width,newSize.width);
+    const originalFooter=await page.getByText('完成 → 下一位',{exact:true}).boundingBox();
+    assert.ok(originalFooter.y+originalFooter.height<=844,'existing role footer must stay visible');
+    await page.screenshot({path:out+'/night-existing-wolf.png',fullPage:true});
+    await knife.click();await page.getByTestId('player-9').click();
+    await page.getByText('完成 → 下一位',{exact:true}).click();
+    assert.equal(await page.evaluate(()=>globalThis.__interfaceStore.getState().nightActions.find(a=>a.roleId==='werewolf').killTarget),9);
+    await page.evaluate(()=>{const s=globalThis.__interfaceStore.getState();globalThis.__interfaceStore.setState({currentStep:s.nightOrder.length,nightActions:s.nightOrder.map(roleId=>({roleId,members:[]}))});});
+    await page.getByText('☀️ 進入白天 →',{exact:true}).click();
+    await page.getByTestId('host-player-grid').waitFor();
+    assert.equal(await page.getByText('補登玩家身分',{exact:true}).count(),0);
+    assert.equal(await page.getByText('查看結算紀錄',{exact:true}).count(),0);
+    assert.equal(await page.getByTestId('host-player-grid').count(),1);
+    assert.doesNotMatch(await page.locator('body').innerText(),/上牌|下牌|\? \/ \?/);
+    assert.equal((await page.getByTestId('player-1').boundingBox()).width,newSize.width);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.screenshot({path:out+'/day-single-sheriff.png',fullPage:true});
+    await page.getByLabel('日間技能',{exact:true}).click();
+    assert.equal(await page.getByTestId('host-player-grid').count(),1);
+    await page.screenshot({path:out+'/day-single-actions.png',fullPage:true});
+    await page.getByLabel('主持工具',{exact:true}).click();await page.getByLabel('上一步',{exact:true}).click();
+    assert.equal(await page.getByTestId('host-player-grid').count(),1);
+    await page.getByText('競選完成，進入公布夜間結果',{exact:true}).waitFor();
+    assert.deepEqual(errors,[]);
+    console.log('PASS shared player sizes, four-column layout, no dual-card text in single mode, one grid per action and menu back');
+  }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

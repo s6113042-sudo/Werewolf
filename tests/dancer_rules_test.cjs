@@ -40,11 +40,11 @@ const dancer = ROLES.find(r => r.id === 'dancer');
 expectEqual('dancer: 舞者 / village team / god category / night action',
   [dancer?.name, dancer?.team, dancer?.category, dancer?.hasNightAction], ['舞者', 'village', 'god', true]);
 expectEqual('dancer acts early: order below 16 (before mask) and before the werewolf pack',
-  [dancer.defaultOrder < 16, dancer.defaultOrder < ROLES.find(r => r.id === 'werewolf').defaultOrder], [true, true]);
-expectEqual('dancer emoji is unique', ROLES.filter(r => r.emoji === dancer.emoji).map(r => r.id), ['dancer']);
+  [dancer.defaultOrder < ROLES.find(r=>r.id==='mask').defaultOrder, dancer.defaultOrder < ROLES.find(r => r.id === 'werewolf').defaultOrder], [true, true]);
+expectEqual('dancer emoji is unique', ROLES.filter(r => !r.hiddenFromSetup && r.emoji === dancer.emoji).map(r => r.id), ['dancer']);
 expectEqual('role ids are unique', ROLES.length, new Set(ROLES.map(r => r.id)).size);
 expectEqual('dancer is listed right after mummy (same order group, sealable by the mummy)',
-  ROLES.indexOf(dancer) === ROLES.findIndex(r => r.id === 'mummy') + 1 && dancer.defaultOrder === ROLES.find(r => r.id === 'mummy').defaultOrder, true);
+  ROLES.indexOf(dancer) > ROLES.findIndex(r=>r.id==='mummy') && dancer.defaultOrder < ROLES.find(r=>r.id==='magician').defaultOrder, true);
 
 // ── NightScreen：隱狼第二晚起自動跳過；舞者第一晚叫起來確認身分，不能進舞池 ──
 const nightScreen = fs.readFileSync(path.join(__dirname, '../src/screens/NightScreen.tsx'), 'utf8');

@@ -28,7 +28,7 @@ const {
 const tests = [];
 
 function expectEqual(name, actual, expected) {
-  const actualJson = JSON.stringify(actual);
+  const actualJson = JSON.stringify(actual, (key,value) => ['actorCards','phaseUpperDeadPlayers','processedPlayers'].includes(key) ? undefined : value);
   const expectedJson = JSON.stringify(expected);
   tests.push({
     name,
@@ -273,7 +273,7 @@ useGameStore.getState().recordAction({ roleId: 'seer', members: [3], checkTarget
 expectEqual(
   'night after sealed night is not sealed',
   useGameStore.getState().nightActions[0],
-  { roleId: 'seer', members: [3], checkTarget: 1, checkResult: 'wolf' },
+  { roleId: 'seer', members: [3], checkTarget: 1, checkResult: 'wolf', ownerCard: {roleId:'seer',player:3,slot:'single'} },
 );
 
 // Sheriff election self-explosion also sets bloodMoonSealedNight

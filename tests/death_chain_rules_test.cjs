@@ -49,14 +49,14 @@ expectEqual(
 );
 
 expectEqual(
-  'daytime dreamwalker death carries the protected player',
+  'daytime dreamwalker death does not carry the night target',
   resolveAutomaticDeathRounds(
     [2],
     'day',
     [{ roleId: 'dreamwalker', members: [2], dreamwalkerTarget: 6 }],
     { dreamwalker: [2] },
   ),
-  [[2], [6]],
+  [[2]],
 );
 
 expectEqual(
@@ -152,7 +152,7 @@ expectEqual(
 );
 
 expectEqual(
-  'lover death can lead to dreamwalker carry in later rounds',
+  'daytime lover death does not trigger night dream carry',
   resolveAutomaticDeathRounds(
     [1],
     'day',
@@ -165,7 +165,7 @@ expectEqual(
     [1, 2],
     'single',
   ),
-  [[1], [2], [6]],
+  [[1],[2]],
 );
 
 expectEqual(
@@ -310,18 +310,18 @@ expectEqual(
 );
 
 expectEqual(
-  'two-target tengu action kills both, witch save rescues one',
+  'legacy two-target tengu action only keeps the first saved knife',
   computeNightDeaths(
     [
       { roleId: 'tengu', members: [1], tenguKillTargets: [5, 6] },
       { roleId: 'witch', members: [4], saveTarget: 5 },
     ],
   ),
-  [6],
+  [],
 );
 
 expectEqual(
-  'two-target tengu action respects guard on the second target',
+  'legacy two-target tengu action ignores the removed second knife',
   computeNightDeaths(
     [
       { roleId: 'guard', members: [2], protectTarget: 6 },

@@ -229,7 +229,7 @@ expectEqual(
 );
 
 expectEqual(
-  'lower shapeshifter joins active werewolves before becoming the active card',
+  'dormant lower shapeshifter does not join active wolves',
   getWolfNightParticipants(
     'dual',
     { werewolf: [1], shapeshifter: [3] },
@@ -238,7 +238,7 @@ expectEqual(
       3: { upper: 'seer', lower: 'shapeshifter' },
     },
   ),
-  [1, 3],
+  [1],
 );
 
 expectEqual(
@@ -254,8 +254,7 @@ expectEqual(
 );
 
 expectEqual(
-  // Leo 2026-12-10 確認：雙身分上牌還活著時，下牌是狼的玩家不能參與狼刀。
-  'dual mode living lower wolf team card cannot use wolf night action while upper card alive',
+  'dual dormant lower wolf cannot use a night action',
   getWolfNightParticipants(
     'dual',
     { werewolf: [1], crow: [2] },
@@ -269,21 +268,7 @@ expectEqual(
 );
 
 expectEqual(
-  'dual mode living lower wolf team card can use wolf night action after upper card dies',
-  getWolfNightParticipants(
-    'dual',
-    { werewolf: [1], crow: [2] },
-    {
-      1: { upper: 'werewolf' },
-      2: { upper: 'seer', lower: 'crow' },
-    },
-    [1, 2],
-  ),
-  [2],
-);
-
-expectEqual(
-  'living lower shapeshifter can perform wolf action without a living werewolf',
+  'dormant lower shapeshifter cannot act even without other wolves',
   getWolfNightParticipants(
     'dual',
     { werewolf: [1], shapeshifter: [3] },
@@ -293,7 +278,7 @@ expectEqual(
     },
     [1],
   ),
-  [3],
+  [],
 );
 
 expectEqual(

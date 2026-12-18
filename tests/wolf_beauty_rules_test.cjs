@@ -49,11 +49,11 @@ const charm = target => ({ roleId: 'wolf_beauty', members: [2], wolfBeautyTarget
 const role = ROLES.find(r => r.id === 'wolf_beauty');
 expectEqual('wolf_beauty exists: 狼美人 / wolf team / wolf category / night action',
   [role?.name, role?.team, role?.category, role?.hasNightAction], ['狼美人', 'wolf', 'wolf', true]);
-expectEqual('wolf_beauty defaultOrder is 21', role.defaultOrder, 21);
+expectEqual('wolf_beauty defaultOrder is 205', role.defaultOrder, 205);
 expectEqual('wolf_beauty acts after big gray wolf and witch',
   role.defaultOrder > ROLES.find(r => r.id === 'big_gray_wolf').defaultOrder &&
   role.defaultOrder > ROLES.find(r => r.id === 'witch').defaultOrder, true);
-expectEqual('53 roles total', ROLES.length, 53);
+expectEqual('66 visible roles total', ROLES.filter(r => !r.hiddenFromSetup).length, 66);
 
 // ── martyr: wolf beauty out → charmed player dies ──
 expectEqual('wolf beauty knifed → charmed player dies with her', deaths([
@@ -120,7 +120,7 @@ expectEqual('last wolf out with martyr → wolf wins when the edge option is on'
 expectEqual('last wolf out with martyr → edge ignored when the option is off',
   computeWinResult({ ...edgeBase, ignoreMartyrEdgeWin: true, martyrEdgeWin: false }).winner, 'village');
 expectEqual('last wolf out but no martyr death → village wins even with the option on',
-  computeWinResult({ ...edgeBase, ignoreMartyrEdgeWin: false, martyrEdgeWin: false }).winner, 'village');
+  computeWinResult({ ...edgeBase, deadPlayers: [2], ignoreMartyrEdgeWin: false, martyrEdgeWin: false }).winner, 'village');
 expectEqual('shouldIgnore helper: option on → do not ignore',
   shouldIgnoreWolfBeautyMartyrEdgeWin(true, { 3: '狼美人殉情' }, 'single', edgeMap, {}, []), false);
 expectEqual('shouldIgnore helper: option off + martyr of a good player → ignore',

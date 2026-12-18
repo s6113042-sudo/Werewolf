@@ -65,6 +65,7 @@ export default function HeaderMenuButton({ onBack }: { onBack: () => void }) {
     <View style={styles.root}>
       <TouchableOpacity
         ref={buttonRef as any}
+        accessibilityLabel="主持工具"
         style={styles.menuButton}
         onPress={() => {
           buttonRef.current?.measureInWindow((x, y, width, height) => {
@@ -90,6 +91,7 @@ export default function HeaderMenuButton({ onBack }: { onBack: () => void }) {
               ]}
             >
           <TouchableOpacity
+            accessibilityLabel="上一步"
             style={styles.roundButton}
             onPress={() => {
               setOpen(false);

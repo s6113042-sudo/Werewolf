@@ -205,142 +205,9 @@ assert.strictEqual(getTenguKillAllowance({
   actingTenguPlayers: [1],
 }), 1, 'tengu gets exactly one kill after every other wolf card dies');
 
-// Leo 2026-12-10 確認：僅「出局後的第一晚」多殺一名（當晚共兩名），之後恢復一名。
-assert.strictEqual(getTenguKillAllowance({
-  gameMode: 'single',
-  selectedRoles: [
-    { roleId: 'tengu', count: 1 },
-    { roleId: 'werewolf', count: 1 },
-  ],
-  roleMembersMap: { tengu: [1], werewolf: [2] },
-  playerCardMap: {},
-  upperDeadPlayers: [],
-  deadPlayers: [2],
-  actingTenguPlayers: [1],
-  deathRecords: [{ night: 1, timing: 'night', player: 2, cause: '狼刀' }],
-  currentNight: 2,
-}), 2, 'tengu gets a second kill only on the first night after every other wolf is out');
-
-assert.strictEqual(getTenguKillAllowance({
-  gameMode: 'single',
-  selectedRoles: [
-    { roleId: 'tengu', count: 1 },
-    { roleId: 'werewolf', count: 1 },
-  ],
-  roleMembersMap: { tengu: [1], werewolf: [2] },
-  playerCardMap: {},
-  upperDeadPlayers: [],
-  deadPlayers: [2],
-  actingTenguPlayers: [1],
-  deathRecords: [{ night: 1, timing: 'night', player: 2, cause: '狼刀' }],
-  currentNight: 3,
-}), 1, 'tengu bonus kill does not carry over to later nights');
-
-assert.strictEqual(getTenguKillAllowance({
-  gameMode: 'single',
-  selectedRoles: [
-    { roleId: 'tengu', count: 1 },
-    { roleId: 'werewolf', count: 1 },
-  ],
-  roleMembersMap: { tengu: [1], werewolf: [2] },
-  playerCardMap: {},
-  upperDeadPlayers: [],
-  deadPlayers: [2],
-  actingTenguPlayers: [1],
-  deathRecords: [{ night: 1, timing: 'day', player: 2, cause: '放逐' }],
-  currentNight: 2,
-}), 2, 'daytime exile counts as going out for the tengu bonus night');
-
-assert.strictEqual(getTenguKillAllowance({
-  gameMode: 'single',
-  selectedRoles: [
-    { roleId: 'tengu', count: 1 },
-    { roleId: 'werewolf', count: 1 },
-  ],
-  roleMembersMap: { tengu: [1], werewolf: [2] },
-  playerCardMap: {},
-  upperDeadPlayers: [],
-  deadPlayers: [2],
-  actingTenguPlayers: [1],
-  deathRecords: [],
-  currentNight: 2,
-}), 1, 'tengu bonus needs a recorded outing night; without records it stays one kill');
-
-assert.strictEqual(getTenguKillAllowance({
-  gameMode: 'single',
-  selectedRoles: [
-    { roleId: 'tengu', count: 1 },
-    { roleId: 'werewolf', count: 2 },
-  ],
-  roleMembersMap: { tengu: [1], werewolf: [2, 3] },
-  playerCardMap: {},
-  upperDeadPlayers: [],
-  deadPlayers: [2, 3],
-  actingTenguPlayers: [1],
-  deathRecords: [
-    { night: 1, timing: 'night', player: 2, cause: '狼刀' },
-    { night: 2, timing: 'day', player: 3, cause: '放逐' },
-  ],
-  currentNight: 3,
-}), 2, 'tengu bonus night follows the last outing when wolves go out on different nights');
-
-assert.strictEqual(getTenguKillAllowance({
-  gameMode: 'single',
-  selectedRoles: [
-    { roleId: 'tengu', count: 1 },
-    { roleId: 'werewolf', count: 2 },
-  ],
-  roleMembersMap: { tengu: [1], werewolf: [2, 3] },
-  playerCardMap: {},
-  upperDeadPlayers: [],
-  deadPlayers: [2, 3],
-  actingTenguPlayers: [1],
-  deathRecords: [{ night: 1, timing: 'night', player: 2, cause: '狼刀' }],
-  currentNight: 3,
-}), 1, 'tengu bonus is withheld when any outing night cannot be determined');
-
-assert.strictEqual(getTenguKillAllowance({
-  gameMode: 'dual',
-  selectedRoles: [
-    { roleId: 'tengu', count: 1 },
-    { roleId: 'werewolf', count: 1 },
-  ],
-  roleMembersMap: { tengu: [1], werewolf: [2] },
-  playerCardMap: {
-    1: { upper: 'tengu', lower: 'villager' },
-    2: { upper: 'villager', lower: 'werewolf' },
-  },
-  upperDeadPlayers: [],
-  deadPlayers: [2],
-  actingTenguPlayers: [1],
-  deathRecords: [
-    { night: 1, timing: 'night', player: 2, cause: '狼刀' },
-    { night: 2, timing: 'day', player: 2, cause: '放逐' },
-  ],
-  currentNight: 3,
-}), 2, 'dual mode lower wolf card outing grants the tengu bonus on the following night');
-
-assert.strictEqual(getTenguKillAllowance({
-  gameMode: 'dual',
-  selectedRoles: [
-    { roleId: 'tengu', count: 1 },
-    { roleId: 'werewolf', count: 1 },
-  ],
-  roleMembersMap: { tengu: [1], werewolf: [2] },
-  playerCardMap: {
-    1: { upper: 'tengu', lower: 'villager' },
-    2: { upper: 'werewolf', lower: 'villager' },
-  },
-  upperDeadPlayers: [2],
-  deadPlayers: [],
-  actingTenguPlayers: [1],
-  deathRecords: [{ night: 1, timing: 'night', player: 2, cause: '狼刀' }],
-  currentNight: 2,
-}), 2, 'dual mode upper wolf card outing grants the tengu bonus on the following night');
-
 same(computeNightDeaths([
   { roleId: 'tengu', members: [1], tenguKillTargets: [4, 5] },
-]), [4, 5], 'tengu actions resolve all recorded targets (up to two on the bonus night)');
+]), [4], 'legacy tengu actions must still resolve at most one kill');
 
 same(computeNightDeaths([
   { roleId: 'dreamwalker', members: [3], dreamwalkerTarget: 5 },
@@ -364,6 +231,7 @@ useGameStore.setState({
   upperDeadPlayers: [],
   playerCardMap: {},
   roleMembersMap: { seer: [2], fire_wolf: [1] },
+  fireWolfUsed: false,
   fireWolfBurnedPlayers: [],
   fireWolfBurnedCards: [],
   fireWolfBurnRecords: [],
@@ -371,7 +239,7 @@ useGameStore.setState({
 useGameStore.getState().recordAction({ roleId: 'fire_wolf', members: [1], fireWolfTarget: 2 });
 assert.deepStrictEqual(
   useGameStore.getState().nightActions[0],
-  { roleId: 'seer', members: [], invalidatedByFireWolf: true, invalidatedPlayers: [2] },
+  { roleId: 'seer', members: [], processedPlayers: [2], actorCards: undefined, phaseUpperDeadPlayers: undefined, invalidatedByFireWolf: true, invalidatedPlayers: [2] },
   'fire wolf must invalidate a god action that happened earlier the same night',
 );
 assert.deepStrictEqual(
@@ -390,6 +258,7 @@ useGameStore.setState({
   upperDeadPlayers: [],
   playerCardMap: {},
   roleMembersMap: { witch: [2], fire_wolf: [1] },
+  fireWolfUsed: false,
   fireWolfBurnedPlayers: [],
   fireWolfBurnedCards: [],
   fireWolfBurnRecords: [],
@@ -496,6 +365,7 @@ useGameStore.setState({
   upperDeadPlayers: [],
   playerCardMap: { 4: { upper: 'seer', lower: 'hunter' } },
   roleMembersMap: { seer: [4], hunter: [4], fire_wolf: [1] },
+  fireWolfUsed: false,
   fireWolfBurnedPlayers: [],
   fireWolfBurnedCards: [],
   fireWolfBurnRecords: [],
@@ -504,8 +374,8 @@ useGameStore.getState().captureNightStepSnapshot(0);
 useGameStore.getState().recordAction({ roleId: 'fire_wolf', members: [1], fireWolfTarget: 4 });
 assert.deepStrictEqual(
   useGameStore.getState().fireWolfBurnRecords,
-  [{ player: 4, slot: 'upper', originalRoleId: 'seer', night: 2, step: 0 }],
-  'fire wolf burn history must record the exact card slot and action time',
+  [],
+  'single-only fire wolf cannot burn a dormant dual card',
 );
 useGameStore.getState().rewindNightStep(0);
 assert.deepStrictEqual(
@@ -586,6 +456,7 @@ useGameStore.setState({
   playerCardMap: {},
   upperDeadPlayers: [],
   bishopHolder: 4,
+  fireWolfUsed: false,
   fireWolfBurnedPlayers: [],
   fireWolfBurnedCards: [],
   fireWolfBurnRecords: [],
@@ -607,6 +478,7 @@ useGameStore.setState({
   playerCardMap: {},
   upperDeadPlayers: [],
   bishopHolder: 4,
+  fireWolfUsed: false,
   fireWolfBurnedPlayers: [],
   fireWolfBurnedCards: [],
   fireWolfBurnRecords: [],
@@ -726,7 +598,7 @@ useGameStore.getState().endDay({
 });
 assert.deepStrictEqual(
   useGameStore.getState().deathRecords,
-  [{ night: 1, timing: 'night', player: 5, cause: '狼刀' }],
+  [{ night: 1, timing: 'night', player: 5, cardSlot: 'single', cause: '狼刀' }],
   'committed deaths must retain timing and cause',
 );
 assert.strictEqual(

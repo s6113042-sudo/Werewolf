@@ -46,6 +46,7 @@ import {
   canBigGrayWolfPierce,
   getEvilKnightPlayers,
   isEvilKnightReflectConsumed,
+  isWolfTeamEvilKnightReflectExempt,
   getLastWolfBeautyCharmTarget,
   getNightDeathCauseMap,
   shouldIgnoreWolfBeautyMartyrEdgeWin,
@@ -525,7 +526,8 @@ function NightSkillScreen() {
   );
   // 本晚是否已記錄過反傷（夜晚順序較早者先記錄 → 天然實作「只反傷較早的一人」）
   const evilKnightReflectRecordedThisNight = effectiveNightActions.some(
-    a => a.evilKnightReflected === true && a.evilKnightReflectTarget !== undefined,
+    a => a.evilKnightReflected === true && a.evilKnightReflectTarget !== undefined
+      && !isWolfTeamEvilKnightReflectExempt(a.roleId),
   );
   // 守衛守護惡靈騎士不會壓住反傷（Leo 2026-12-10 確認：守衛是神職，對惡靈騎士
   // 用技能會被反傷；機械狼學守衛是狼隊，不會反傷也不壓制）。
@@ -553,6 +555,7 @@ function NightSkillScreen() {
    * 標記反傷。
    * rawTarget＝技能指向的原始位置（Leo 決定：判定身分時【不】套用魔術師交換）；
    * actor＝技能使用者位置。存入的 evilKnightReflectTarget 後續結算不可再套 magicSwap。
+   * 只有神職陣營角色會呼叫這裡；靈狼／機械狼屬狼隊，對惡靈騎士使用任何技能都不標記反傷（Leo 確認）。
    */
   const markEvilKnightReflect = (
     action: NightAction,
@@ -1269,12 +1272,6 @@ function NightSkillScreen() {
             getEffectiveRoleForPlayer(action.spiritWolfCheckTarget),
             allNightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers,
           );
-          // 靈狼模仿預言家查驗惡靈騎士 → 靈狼被反傷（Leo 2026-12-10 確認）
-          markEvilKnightReflect(action, action.spiritWolfCheckTarget, action.members[0]);
-        }
-        if (action.spiritWolfPoisonTarget !== undefined) {
-          // 靈狼模仿女巫毒惡靈騎士 → 靈狼被反傷
-          markEvilKnightReflect(action, action.spiritWolfPoisonTarget, action.members[0]);
         }
         action.spiritWolfMimicRole = spiritWolfMimic?.availableNight !== undefined && spiritWolfMimic.availableNight <= currentNight
           ? spiritWolfMimic.roleId
@@ -1292,10 +1289,6 @@ function NightSkillScreen() {
         if (checkTarget !== undefined) {
           const effectiveCheckTarget = applyMagicSwapTarget(checkTarget, currentMagicSwap) ?? checkTarget;
           action.mechWolfCheckTarget = checkTarget;
-          // 機械狼學預言家／通靈師查驗惡靈騎士 → 機械狼被反傷（Leo 2026-12-10 確認）
-          if (mechState.skill === 'check_camp' || mechState.skill === 'check_exact') {
-            markEvilKnightReflect(action, checkTarget, action.members[0]);
-          }
           if (mechState.skill === 'check_exact') {
             action.mechWolfCheckRole = getExactCheckDisplayedRole(effectiveCheckTarget, getEffectiveRoleForPlayer(effectiveCheckTarget), allNightHistory, currentNight, gameMode, roleMembersMap, playerCardMap, upperDeadPlayers);
           } else {
@@ -1307,10 +1300,6 @@ function NightSkillScreen() {
           action.mechWolfReflectPoison = ruleOptions.mechWolfGuardPoisonMode === 'reflect';
         }
         action.mechWolfPoisonTarget = actionTargets['mechpoison']?.[0];
-        if (action.mechWolfPoisonTarget !== undefined) {
-          // 機械狼（學女巫）毒惡靈騎士 → 該機械狼被反傷
-          markEvilKnightReflect(action, action.mechWolfPoisonTarget, action.members[0]);
-        }
         action.mechWolfKillTarget = actionTargets['mechkill']?.[0];
         break;
       }

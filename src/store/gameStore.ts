@@ -3702,6 +3702,13 @@ export function getActiveWolfBeautyPlayers(
 
 // ── 惡靈騎士 evil_knight ────────────────────────────────────────────────────
 export const EVIL_KNIGHT_REFLECT_CAUSE = '惡靈騎士反傷';
+/** 狼隊角色（靈狼、機械狼）對惡靈騎士使用任何技能都不觸發反傷；只有神職陣營角色會觸發反傷（Leo 確認）。 */
+export function isWolfTeamEvilKnightReflectExempt(roleId: string | undefined): boolean {
+  return roleId === 'spirit_wolf' || roleId === 'mech_wolf';
+}
+function isEvilKnightReflectMark(action: NightAction): boolean {
+  return action.evilKnightReflected === true && !isWolfTeamEvilKnightReflectExempt(action.roleId);
+}
 export const KNIGHT_DUEL_CAUSE = '騎士決鬥';
 
 /** 目前活躍牌為惡靈騎士的玩家（單／雙身分通用）。 */
@@ -3850,7 +3857,7 @@ export function computeSpecialDeathAdditions(
   const nightTiming = ctx.timing !== 'day';
   if (ctx.allowEvilKnightReflect !== false) {
     for (const action of actions) {
-      if (action.evilKnightReflected !== true) continue;
+      if (!isEvilKnightReflectMark(action)) continue;
       const target = action.evilKnightReflectTarget;
       if (target === undefined || deaths.has(target)) continue;
       if (nightTiming && isPassivelyImmuneTarget(target, actions, ctx)) continue;
@@ -3917,7 +3924,7 @@ export function isEvilKnightReflectConsumed(
   const sorted = [...nightHistory].sort((a, b) => a.nightNumber - b.nightNumber);
   for (const record of sorted) {
     if (record.nightNumber >= currentNight) continue;
-    if (record.actions.some(action => action.evilKnightReflected === true)) return true;
+    if (record.actions.some(action => isEvilKnightReflectMark(action))) return true;
   }
   return false;
 }
@@ -4194,7 +4201,7 @@ export function resolveAutomaticDeathRounds(
       // 連帶死亡照常（既有測試「dreamwalker dies at night and carries current
       // protected target」釘死的行為）。白天時段不適用（反傷只在夜晚結算）。
       const diedByReflect = timing === 'night' && actions.some(
-        action => action.evilKnightReflected === true && action.evilKnightReflectTarget === player,
+        action => isEvilKnightReflectMark(action) && action.evilKnightReflectTarget === player,
       );
       if (
         canSkillTriggerAt('dreamwalker', 'dreamwalker.chain', timing) && roleMechanic(activeRole) === 'dreamwalker' &&
@@ -4386,7 +4393,7 @@ export function getNightDeathCauseMap(
       addTarget(action.gargoyleTarget, '石像鬼偷襲');
     }
     // 反傷目標由 NightScreen 直接記錄「觸發者位置」，此處【不可】再套 magicSwap
-    if (action.evilKnightReflected === true && action.evilKnightReflectTarget !== undefined) {
+    if (isEvilKnightReflectMark(action) && action.evilKnightReflectTarget !== undefined) {
       if (firstRound.includes(action.evilKnightReflectTarget)) {
         appendDeathCause(causes, action.evilKnightReflectTarget, EVIL_KNIGHT_REFLECT_CAUSE);
       }
@@ -5126,7 +5133,7 @@ export function computeNightDeaths(
       // 攝夢人本身死亡 → 本晚實際保護對象一起死亡；此效果不受攝夢保護阻擋。
       for (const dream of dreams) {
         const actorDiedByReflect = dream.action.members.some(player =>
-          actions.some(action => action.evilKnightReflected === true && action.evilKnightReflectTarget === player),
+          actions.some(action => isEvilKnightReflectMark(action) && action.evilKnightReflectTarget === player),
         );
         if (!actorDiedByReflect && dream.action.members.some(player => deaths.has(player) && isActiveDreamwalker(player)) && !(roleMechanic(roleAtStart(dream.target)) === 'vampire' && vampireState.vampireThirsty[dream.target] === false)) deaths.add(dream.target);
       }
@@ -5666,7 +5673,7 @@ export function buildNightSummary(
         lines.push(`${role.emoji} ${role.name}${who} → ${a.wolfBeautyTarget !== undefined ? `魅惑 ${fmt(a.wolfBeautyTarget)}（完全出局時殉情）` : '未魅惑'}`);
         break;
       case 'evil_knight':
-        lines.push(`${role.emoji} ${role.name}${who} → 隨狼隊行動（夜間免疫狼刀與毒藥）${a.evilKnightReflected && a.evilKnightReflectTarget !== undefined ? `；💀 反傷 ${fmt(a.evilKnightReflectTarget)}` : ''}`);
+        lines.push(`${role.emoji} ${role.name}${who} → 隨狼隊行動（夜間免疫狼刀與毒藥）${isEvilKnightReflectMark(a) && a.evilKnightReflectTarget !== undefined ? `；💀 反傷 ${fmt(a.evilKnightReflectTarget)}` : ''}`);
         break;
       case 'black_wolf_king':
         lines.push(`${role.emoji} ${role.name}${who} → 隨狼隊行動；已確認死亡技能狀態`);

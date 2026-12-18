@@ -26,6 +26,7 @@ const {
   getWolfNightParticipants,
   isRoleWolfForCampCheck,
   EVIL_KNIGHT_REFLECT_CAUSE,
+  isWolfTeamEvilKnightReflectExempt,
 } = require('../src/store/gameStore.ts');
 
 const tests = [];
@@ -152,6 +153,42 @@ expectEqual('reflect is the only night death → it is still announced',
     'night', reflectOnlyActions, roles, {}, [], [], undefined, null, 'single',
   ),
   [[4]]);
+
+
+// ── wolf-team roles never trigger reflect (Leo: 狼隊的角色不會反傷，反之神會) ──
+// 靈狼模仿女巫／預言家、機械狼學神職技能，都屬狼隊；即使舊紀錄殘留反傷標記也不結算。
+const wolfTeamRoles = { ...roles, spirit_wolf: [12] };
+expectEqual('spirit wolf is exempt from reflect (wolf team)', isWolfTeamEvilKnightReflectExempt('spirit_wolf'), true);
+expectEqual('mech wolf is exempt from reflect (wolf team)', isWolfTeamEvilKnightReflectExempt('mech_wolf'), true);
+expectEqual('witch (god) is not exempt from reflect', isWolfTeamEvilKnightReflectExempt('witch'), false);
+expectEqual('spirit wolf checks evil knight with stale reflect mark → spirit wolf does not die', deaths([
+  { roleId: 'spirit_wolf', members: [12], spiritWolfCheckTarget: 2, evilKnightReflected: true, evilKnightReflectTarget: 12 },
+], wolfTeamRoles), []);
+expectEqual('spirit wolf poisons evil knight with stale reflect mark → nobody dies (poison wasted)', deaths([
+  { roleId: 'spirit_wolf', members: [12], spiritWolfPoisonTarget: 2, evilKnightReflected: true, evilKnightReflectTarget: 12 },
+], wolfTeamRoles), []);
+expectEqual('mech wolf checks evil knight with stale reflect mark → mech wolf does not die', deaths([
+  { roleId: 'mech_wolf', members: [10], mechWolfCheckTarget: 2, evilKnightReflected: true, evilKnightReflectTarget: 10 },
+], roles), []);
+expectEqual('mech wolf poisons evil knight with stale reflect mark → nobody dies (poison wasted)', deaths([
+  { roleId: 'mech_wolf', members: [10], mechWolfPoisonTarget: 2, evilKnightReflected: true, evilKnightReflectTarget: 10 },
+], roles), []);
+expectEqual('spirit/mech wolf reflect marks do not consume the reflect quota',
+  isEvilKnightReflectConsumed([{ nightNumber: 1, actions: [
+    { roleId: 'spirit_wolf', members: [12], spiritWolfCheckTarget: 2, evilKnightReflected: true, evilKnightReflectTarget: 12 },
+    { roleId: 'mech_wolf', members: [10], mechWolfPoisonTarget: 2, evilKnightReflected: true, evilKnightReflectTarget: 10 },
+  ] }], 2, { ...ctx, roleMembersMap: wolfTeamRoles }), false);
+expectEqual('witch reflect still kills the witch when spirit wolf also acted', deaths([
+  { roleId: 'spirit_wolf', members: [12], spiritWolfCheckTarget: 2 },
+  reflectAction,
+], wolfTeamRoles), [4]);
+const nightScreenSource = fs.readFileSync(require('path').join(__dirname, '../src/screens/NightScreen.tsx'), 'utf8');
+const spiritStart = nightScreenSource.indexOf("case 'spirit_wolf':");
+const mechStart = nightScreenSource.indexOf("case 'mech_wolf'", spiritStart);
+const mechEnd = nightScreenSource.indexOf('break;', nightScreenSource.indexOf("action.mechWolfKillTarget", mechStart));
+expectEqual('NightScreen spirit wolf step does not mark reflect', nightScreenSource.slice(spiritStart, mechStart).includes('markEvilKnightReflect'), false);
+expectEqual('NightScreen mech wolf step does not mark reflect', nightScreenSource.slice(mechStart, mechEnd).includes('markEvilKnightReflect'), false);
+expectEqual('NightScreen still marks reflect for the witch', nightScreenSource.includes('markEvilKnightReflect(action, poisonTarget, action.members[0])'), true);
 
 let failed = 0;
 for (const t of tests) {

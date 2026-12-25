@@ -22,7 +22,7 @@ function flow(f) { return createDualFlow({ mode: 'single', singleWinRule: 'edge'
   sheriff: null, usedSkills: [], bishops: [], sheriffExplosionRule: 'none', sheriffExplosionCount: 0, sheriffBadgeDestroyed: false }); }
 beforeEach(() => useGameStore.getState().resetGameProgress());
 test('three single presets contain twelve legal cards and four wolf cards', () => {
-  assert.equal(SINGLE_BOARDS.length, 3);
+  assert.equal(SINGLE_BOARDS.length, 5);
   for (const b of SINGLE_BOARDS) { assert.equal(configurationError(b.selectedRoles, b.playerCount, 'single'), null); assert.equal(b.selectedRoles.filter(r => getRole(r.roleId).team === 'wolf').reduce((n,r) => n+r.count,0), 4); }
 });
 test('vampire resets only on a fresh god, can stop or repeat after reset, and never gets four charges', () => {

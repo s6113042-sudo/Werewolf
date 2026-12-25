@@ -80,8 +80,8 @@ test('狼兄狼弟 preset configuration and applyConfig state', () => {
     villager: 4,
   });
   assert.equal(board.singleWinRule, 'edge');
-  assert.equal(board.sheriffExplosionRule, 'none');
-  assert.equal(board.badgeEnabled, undefined);
+  assert.equal(board.sheriffExplosionRule, 'double');
+  assert.equal(board.badgeEnabled, true);
   assert.equal(defaultBadgeEnabledForPlayerCount(board.playerCount), true);
   assert.equal(configurationError(board.selectedRoles, board.playerCount, 'single'), null);
 
@@ -90,7 +90,7 @@ test('狼兄狼弟 preset configuration and applyConfig state', () => {
   assert.equal(state.gameMode, 'single');
   assert.equal(state.playerCount, 12);
   assert.equal(state.singleWinRule, 'edge');
-  assert.equal(state.sheriffExplosionRule, 'none');
+  assert.equal(state.sheriffExplosionRule, 'double');
   assert.equal(state.badgeEnabled, true);
   assert.equal(state.configName, '狼兄狼弟');
   assert.deepEqual(

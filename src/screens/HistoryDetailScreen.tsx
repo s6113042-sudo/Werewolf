@@ -50,11 +50,23 @@ export default function HistoryDetailScreen() {
   const shareRecord = async () => {
     if (!record) return;
     const message = formatGameHistoryRecord(record);
+    if (Platform.OS === 'web') {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(message);
+          setShareText('已複製對局紀錄，可貼到其他地方分享。');
+          return;
+        }
+      } catch {
+        // 瀏覽器拒絕剪貼簿時改顯示文字。
+      }
+      setShareText(message);
+      return;
+    }
     try {
       await Share.share({ message, title: '狼人殺對局紀錄' });
     } catch (error) {
       if (isShareCancel(error)) return;
-      if (Platform.OS === 'web') setShareText(message);
     }
   };
 
@@ -163,7 +175,11 @@ export default function HistoryDetailScreen() {
         <View style={styles.shareBackdrop}>
           <View style={styles.sharePanel}>
             <Text style={styles.shareTitle}>分享對局紀錄</Text>
-            <Text style={styles.shareHint}>這個環境沒有系統分享功能，可以選取下面的文字複製。</Text>
+            <Text style={styles.shareHint}>
+              {shareText?.startsWith('已複製')
+                ? '已放到剪貼簿，也可以再選取下面的文字。'
+                : '這個環境沒有系統分享功能，可以選取下面的文字複製。'}
+            </Text>
             <ScrollView style={styles.shareScroll}>
               <Text selectable style={styles.shareBody}>{shareText}</Text>
             </ScrollView>

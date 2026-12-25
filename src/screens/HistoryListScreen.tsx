@@ -17,7 +17,7 @@ import {
 } from '../store/gameHistory';
 import { Colors } from '../theme/colors';
 
-type Nav = NativeStackNavigationProp<RootStackParamList, 'HistoryList'>;
+type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export default function HistoryListScreen() {
   const navigation = useNavigation<Nav>();
@@ -45,6 +45,7 @@ export default function HistoryListScreen() {
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.title}>紀錄</Text>
         <Text style={styles.subtitle}>
           分出勝負會自動儲存。紀錄只留在這台裝置，開新局不會刪除。最多保留最近 {MAX_GAME_HISTORY_RECORDS} 筆。
         </Text>
@@ -129,7 +130,8 @@ export default function HistoryListScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: 16, gap: 12 },
+  content: { padding: 18, gap: 12 },
+  title: { color: Colors.text, fontSize: 32, fontWeight: '800' },
   subtitle: { color: Colors.textDim, fontSize: 13, lineHeight: 20 },
   emptyCard: {
     borderWidth: 1,

@@ -6,9 +6,6 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "experiments": {
-      "baseUrl": "/werewolf-host"
-    },
     "ios": {
       "supportsTablet": true
     },
@@ -24,7 +21,17 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "name": "狼人殺主持",
+      "shortName": "狼人主持",
+      "lang": "zh-Hant",
+      "themeColor": "#16111f",
+      "backgroundColor": "#16111f",
+      "display": "standalone",
+      "orientation": "portrait",
+      "description": "純前端狼人殺主持工具，打開瀏覽器即可使用。",
+      "startUrl": ".",
+      "scope": "."
     }
   }
 }

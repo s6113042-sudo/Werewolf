@@ -61,7 +61,7 @@ export default function HistoryListScreen() {
             ? Colors.wolf
             : record.winner === 'village'
               ? Colors.village
-              : Colors.warning;
+              : Colors.neutral;
           const result = record.outcome === 'abandoned' ? '未完成' : winnerText(record.winner);
           return (
             <View key={record.id} style={styles.card}>

@@ -66,6 +66,7 @@ const ROLE_NAMES: Record<string, string> = {
   nightmare: '夢魘',
   wolf_elder: '狼兄',
   wolf_younger: '狼弟',
+  zombie: '殭屍',
 };
 
 export function nightRoleName(roleId: string): string {
@@ -134,6 +135,9 @@ export function getNightSkipConfirm(input: NightSkipInput): SkipConfirm | null {
   }
   if (input.roleId === 'fortune_teller') {
     return hasTarget('fortunelock') ? null : confirm('占卜師本晚沒有發動神算鎖定，確定要空過嗎？');
+  }
+  if (input.roleId === 'zombie') {
+    return hasTarget('infect') ? null : confirm('殭屍本晚沒有感染任何人（選 0 人），確定要空過嗎？');
   }
   const used = input.availableActionKeys.some(hasTarget) ||
     (input.roleId === 'blind_swordsman' && input.blindSwordsmanMonkStrike === true);

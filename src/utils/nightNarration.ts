@@ -146,6 +146,10 @@ function actionLinesFor(roleId: string, name: string, ctx: NarrationContext): st
         : ['請選擇要狩獵的玩家。', '（不能選自己；對方是狼人則他死亡，否則獵魔人自己死亡。）'];
     case 'cupid':
       return ['請選擇兩名玩家成為戀人。', '戀人請互相確認身分。'];
+    case 'zombie':
+      return ['請選擇 0 到 2 名其他存活玩家進行感染（不能選自己，也可以空過）。'];
+    case 'zombie_infected':
+      return ['已被感染的玩家請睜眼，互相確認彼此身分（含本晚剛被感染的玩家）。'];
     case 'thief':
       return ['請從這兩張牌中選一張。（有狼人牌必須選狼人。）'];
     case 'crow':

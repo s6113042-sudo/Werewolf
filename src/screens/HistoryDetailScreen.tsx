@@ -78,7 +78,7 @@ export default function HistoryDetailScreen() {
     ? Colors.wolf
     : record.winner === 'village'
       ? Colors.village
-      : Colors.warning;
+      : Colors.neutral;
 
   return (
     <View style={styles.container}>

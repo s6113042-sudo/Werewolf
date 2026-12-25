@@ -13,6 +13,7 @@ import { RootStackParamList } from '../../App';
 import { Colors } from '../theme/colors';
 import { ROLES, roleMechanic, canRoleSelfDestruct, getRole, isRoleAvailableInMode } from '../data/roles';
 import { useGameStore, getNightDeathAbilityStatus, getBlackMarketState, canPlayerSelfDestruct } from '../store/gameStore';
+import { winnerText } from '../store/gameHistory';
 import {
   answerSequencePrince, sequencePrinceCandidates, enterDualPkRound, advanceDualStage, activeCard, cardRole, livingPlayers, isCardDead,
   answerChoice, choiceTargets, choiceTargetCard, electSheriff, useDaySkill, votePlayer, voteTargets,
@@ -120,7 +121,7 @@ export default function DualDayScreen() {
     </View>
     <ScrollView style={shared.scroll} contentContainerStyle={shared.scrollPad}>
     {flow.winner ? <View style={styles.panel}>
-      <Text style={styles.title}>{flow.winner.winner === 'wolf' ? '狼人勝利' : '好人勝利'}</Text>
+      <Text style={styles.title}>{winnerText(flow.winner.winner)}</Text>
       <Text style={styles.text}>{flow.winner.reason}</Text>
       <Text style={styles.hint}>勝利已鎖定，後續死亡技能與階段停止。</Text>
       {button('儲存結果並回首頁', () => { store.commitDualFlow(); home(); })}

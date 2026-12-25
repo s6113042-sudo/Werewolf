@@ -500,9 +500,11 @@ test('victory uses god/villager categories and does not invent special wins', ()
     roleMembersMap: { werewolf: [1], seer: [2], wild_child: [3], golden_baby: [4], cupid: [5] },
     deadPlayers: [2], upperDeadPlayers: [], playerCardMap: {}, goldenBabyPlayers: [4],
   };
-  assert.equal(computeWinResult(game).winner, 'wolf');
+  // 預言家死亡、丘比特存活時，丘比特在屠邊計算中算神職，因此尚未狼人屠邊勝
+  assert.equal(computeWinResult(game), null);
+  assert.equal(computeWinResult({ ...game, deadPlayers: [2, 5] }).winner, 'wolf');
   assert.equal(computeWinResult({ ...game, deadPlayers: [4, 5] }), null);
-  const thiefGame = { ...game, selectedRoles: [...game.selectedRoles, { roleId: 'thief', count: 1 }], roleMembersMap: { ...game.roleMembersMap, thief: [6] } };
+  const thiefGame = { ...game, deadPlayers: [2, 5], selectedRoles: [...game.selectedRoles, { roleId: 'thief', count: 1 }], roleMembersMap: { ...game.roleMembersMap, thief: [6] } };
   assert.equal(computeWinResult(thiefGame), null);
 });
 
@@ -645,11 +647,11 @@ test('daytime lover chains remain, without being mislabeled as dreamwalker carry
   assert.doesNotMatch(causes[2], /攝夢人/);
 });
 
-test('cupid is restricted to single-identity mode and single_only visible count is 22', () => {
+test('cupid is restricted to single-identity mode and single_only visible count is 23', () => {
   assert.equal(getRole('cupid')?.dualIdentity, 'single_only');
   assert.equal(isRoleAvailableInMode('cupid', 'dual'), false);
   assert.equal(isRoleAvailableInMode('cupid', 'single'), true);
-  assert.equal(ROLES.filter(r => !r.hiddenFromSetup && r.dualIdentity === 'single_only').length, 22);
+  assert.equal(ROLES.filter(r => !r.hiddenFromSetup && r.dualIdentity === 'single_only').length, 23);
 });
 
 test('loading a dual config drops roles that are now single-only, such as cupid', () => {

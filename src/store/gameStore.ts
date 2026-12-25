@@ -114,6 +114,7 @@ export interface NightAction {
   // 占卜師（fortune_teller）：整局一次神算鎖定圈
   fortuneTellerTarget?: number;
   fortuneTellerLockedPlayers?: number[];
+  zombieTargets?: number[];
   invalidatedByFireWolf?: boolean;
   invalidatedPlayers?: number[];
 }
@@ -411,8 +412,10 @@ export function shouldShowSheriffStepForState(
   );
 }
 
+export type WinnerTeam = 'wolf' | 'village' | 'zombie' | 'third_party';
+
 export interface WinResult {
-  winner: 'wolf' | 'village';
+  winner: WinnerTeam;
   reason: string;
 }
 
@@ -490,6 +493,26 @@ function membersForRoleIds(roleIds: string[], roleMembersMap: Record<string, num
   return uniqueNums(roleIds.flatMap(roleId => roleMembersMap[roleId] ?? []));
 }
 
+export function getZombieInfectedPlayers(
+  nightHistory: NightRecord[] = [],
+  nightActions: NightAction[] = [],
+): number[] {
+  const infected = new Set<number>();
+  for (const record of nightHistory) {
+    for (const action of record.actions) {
+      if (action.roleId === 'zombie' && action.members.length > 0 && action.zombieTargets?.length) {
+        for (const target of action.zombieTargets) infected.add(target);
+      }
+    }
+  }
+  for (const action of nightActions) {
+    if (action.roleId === 'zombie' && action.members.length > 0 && action.zombieTargets?.length) {
+      for (const target of action.zombieTargets) infected.add(target);
+    }
+  }
+  return [...infected].sort((a, b) => a - b);
+}
+
 export function computeWinResult({
   gameMode,
   singleWinRule,
@@ -502,6 +525,7 @@ export function computeWinResult({
   playerCardMap,
   goldenBabyPlayers,
   fireWolfBurnedPlayers = [],
+  cupidLovers,
   resolutionPhase = 'day', boardState, idiotFlippedPlayers = [], idiotFlippedCountsAsGod = false,
 }: {
   gameMode: GameMode;
@@ -515,6 +539,7 @@ export function computeWinResult({
   playerCardMap: Record<number, { upper?: string; lower?: string }>;
   goldenBabyPlayers: number[];
   fireWolfBurnedPlayers?: number[];
+  cupidLovers?: [number, number] | null;
   resolutionPhase?: 'night' | 'day';
   idiotFlippedPlayers?: number[];
   idiotFlippedCountsAsGod?: boolean;
@@ -580,7 +605,7 @@ export function computeWinResult({
     .filter(role => wolfRoleIds.includes(role.roleId))
     .reduce((sum, role) => sum + role.count, 0);
   const godRoleIds = selectedRoleDefs
-    .filter(role => role.sideCategory === 'god')
+    .filter(role => role.sideCategory === 'god' || role.id === 'cupid')
     .map(role => role.id);
   const villagerRoleIds = selectedRoleDefs
     .filter(role => role.sideCategory === 'villager' && !role.isExtraOption)
@@ -605,8 +630,21 @@ export function computeWinResult({
     : godPlayers.filter(p => !flippedIdiotSet.has(p));
 
   const normalGoodWin = expectedWolfCount > 0 && wolfPlayers.length >= expectedWolfCount && allDead(wolfPlayers);
-  let wolfWin: WinResult | null = null;
   const allKnown = selectedRoles.every(entry => entry.roleId === 'thief' || (roleMembersMap[entry.roleId]?.length ?? 0) >= entry.count);
+  const roleAt = (p: number) => roleForPlayer(p, playerCardMap, roleMembersMap);
+  const living = uniqueNums(Object.values(roleMembersMap).flat()).filter(p => !deadPlayers.includes(p));
+
+  // 方案 A 優先順序：1. 殭屍勝利
+  const zombiePlayers = membersForRoleIds(['zombie'], roleMembersMap);
+  if (allKnown && zombiePlayers.some(z => !deadPlayers.includes(z))) {
+    const infectedSet = new Set(getZombieInfectedPlayers(nightHistory, nightActions));
+    if (living.length > 0 && living.every(p => zombiePlayers.includes(p) || infectedSet.has(p))) {
+      return { winner: 'zombie', reason: '殭屍勝利：所有存活玩家皆已被感染' };
+    }
+  }
+
+  // 2. 狼人勝利
+  let wolfWin: WinResult | null = null;
   if (allKnown) {
     if (singleWinRule === 'city') {
       if (allDead(goodPlayers)) wolfWin = { winner: 'wolf', reason: '所有好人陣營玩家死亡' };
@@ -616,8 +654,43 @@ export function computeWinResult({
     }
   }
   if (wolfWin) return wolfWin;
-  const roleAt = (p: number) => roleForPlayer(p, playerCardMap, roleMembersMap);
-  const living = uniqueNums(Object.values(roleMembersMap).flat()).filter(p => !deadPlayers.includes(p));
+
+  // 3. 人狼戀第三方勝利（僅單身分）
+  let resolvedLovers: [number, number] | null = cupidLovers ?? null;
+  if (!resolvedLovers) {
+    for (const group of [...nightHistory.map(r => r.actions), nightActions]) {
+      const cupidAction = group.find(a => a.roleId === 'cupid' && a.linkTargets?.length === 2);
+      if (cupidAction?.linkTargets) {
+        resolvedLovers = applyMagicSwapTargets(cupidAction.linkTargets, getMagicSwap(group)) as [number, number];
+      }
+    }
+  }
+  const cupidPlayers = membersForRoleIds(['cupid'], roleMembersMap);
+  if (allKnown && cupidPlayers.length > 0 && resolvedLovers && resolvedLovers.length === 2) {
+    const [l1, l2] = resolvedLovers;
+    const isWolfLover = (p: number) => getRoleTeam(roleAt(p)) === 'wolf';
+    const isGoodLover = (p: number) => {
+      const r = roleAt(p);
+      return r !== undefined && getRoleTeam(r) !== 'wolf';
+    };
+    if ((isWolfLover(l1) && isGoodLover(l2)) || (isWolfLover(l2) && isGoodLover(l1))) {
+      const thirdPartyGroup = uniqueNums([...cupidPlayers, l1, l2]);
+      if (living.length > 0 && living.every(p => thirdPartyGroup.includes(p))) {
+        const hasZombie = thirdPartyGroup.some(p => roleAt(p) === 'zombie');
+        // 勝者名單只列存活的第三方成員；殭屍在此組時排除在外
+        const winners = thirdPartyGroup.filter(p => !deadPlayers.includes(p) && !(hasZombie && roleAt(p) === 'zombie'));
+        const winnerList = winners.map(p => `${p}號`).join('、');
+        return {
+          winner: 'third_party',
+          reason: hasZombie
+            ? `人狼戀第三方勝利：場上僅剩人狼戀第三方，勝者為${winnerList}（殭屍排除在外）`
+            : `人狼戀第三方勝利：場上僅剩人狼戀第三方（${winnerList}獲勝）`,
+        };
+      }
+    }
+  }
+
+  // 4. 太陽騎士特殊勝利 -> 5. 好人一般勝利
   const board = boardState ?? evaluateBoard(nightActions, roleAt).state;
   if (allKnown && sunConditions(board, living, roleAt, selectedRoles.some(r => roleMechanic(r.roleId) === 'sun_knight')).specialWin)
     return { winner: 'village', reason: '太陽騎士特殊勝利：所有存活非狼隊玩家皆有耀斑' };
@@ -1436,6 +1509,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   addRole: (roleId) => {
     const { selectedRoles } = get();
     const existing = selectedRoles.find(r => r.roleId === roleId);
+    if (roleId === 'zombie' && existing && existing.count >= 1) return;
     if (existing) {
       set({ selectedRoles: selectedRoles.map(r => r.roleId === roleId ? { ...r, count: r.count + 1 } : r) });
     } else {
@@ -1464,6 +1538,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
     const roleIds = new Set(selectedRoles.map(r => r.roleId));
     if (selectedRoles.some(r => r.count > 0 && (getRole(r.roleId)?.wolfMeeting === 'meets' || getRole(r.roleId)?.wolfMeetingTransition) && isRoleAvailableInMode(r.roleId, gameMode))) roleIds.add('werewolf');
     if (gameMode === 'dual' && goldenBabyConfig.max > 0) roleIds.add('golden_baby');
+    if (roleIds.has('zombie')) roleIds.add('zombie_infected');
     const order = ROLES
       .filter(r => hasNightStep(r.id) && roleIds.has(r.id) && isRoleAvailableInMode(r.id, gameMode))
       .sort((a, b) => a.defaultOrder - b.defaultOrder)
@@ -2241,6 +2316,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
         playerCardMap,
         goldenBabyPlayers,
         fireWolfBurnedPlayers,
+        cupidLovers,
         resolutionPhase: 'night',
         idiotFlippedPlayers: get().idiotFlippedPlayers,
         idiotFlippedCountsAsGod: get().ruleOptions.idiotFlippedCountsAsGod,
@@ -2271,6 +2347,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
         playerCardMap,
         goldenBabyPlayers,
         fireWolfBurnedPlayers,
+        cupidLovers,
         resolutionPhase: 'night',
         idiotFlippedPlayers: get().idiotFlippedPlayers,
         idiotFlippedCountsAsGod: get().ruleOptions.idiotFlippedCountsAsGod,
@@ -2595,6 +2672,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
         playerCardMap,
         goldenBabyPlayers,
         fireWolfBurnedPlayers,
+        cupidLovers,
         resolutionPhase: 'day',
         idiotFlippedPlayers: newIdiotFlipped,
         idiotFlippedCountsAsGod: ruleOptions.idiotFlippedCountsAsGod,
@@ -2632,6 +2710,7 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
         playerCardMap,
         goldenBabyPlayers,
         fireWolfBurnedPlayers,
+        cupidLovers,
         resolutionPhase: 'day',
         idiotFlippedPlayers: newIdiotFlipped,
         idiotFlippedCountsAsGod: ruleOptions.idiotFlippedCountsAsGod,
@@ -4967,6 +5046,11 @@ export function buildNightSummary(
       case 'cupid':
         if (a.linkTargets?.length === 2)
           lines.push(`${role.emoji} ${role.name}${who} → 連結 ${fmt(a.linkTargets[0])} 和 ${fmt(a.linkTargets[1])} 為戀人`);
+        break;
+      case 'zombie':
+        lines.push(`${role.emoji} ${role.name}${who} → ${a.zombieTargets?.length ? `感染 ${a.zombieTargets.map(fmt).join('、')}` : '空過（未感染）'}`);
+        break;
+      case 'zombie_infected':
         break;
       case 'crow':
         lines.push(`${role.emoji} ${role.name}${who} → ${a.surroundTarget ? `環繞 ${fmt(a.surroundTarget)}（次日不可被投票）` : '未環繞'}`);

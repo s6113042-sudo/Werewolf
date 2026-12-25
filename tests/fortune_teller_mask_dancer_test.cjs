@@ -57,6 +57,15 @@ expectEqual('lock check helper: inside / outside',
 expectEqual('mask recorded after lock: outside takeover target is cleared',
   sanitizeFortuneTellerLockAction({ roleId: 'werewolf', members: [8], killTarget: 2 }, lock5.fortuneTellerLockedPlayers).killTarget, undefined);
 
+// ── 舞者舞池死亡不受占卜師鎖定限制（同時對照同晚鎖定圈外狼刀無效） ──
+const dancerRolesMap = { fortune_teller: [1], villager: [2, 4, 5, 6, 7], dancer: [3], mask: [8], seer: [9] };
+expectEqual('dance floor death outside fortune teller lock still kills while outside wolf kill is blocked',
+  computeNightDeaths([
+    lock5,
+    { roleId: 'werewolf', members: [8], killTarget: 7 },
+    { roleId: 'dancer', members: [3], dancerTargets: [8, 2, 9] },
+  ], dancerRolesMap), [8]);
+
 let failed = 0;
 for (const t of tests) {
   if (!t.pass) failed++;

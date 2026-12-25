@@ -1348,7 +1348,8 @@ export const useGameStore = create<GameState>()(persist((set, get) => ({
   applyConfig: (config) => set({
     gameMode: config.mode,
     playerCount: config.playerCount,
-    selectedRoles: config.selectedRoles.map(role => ({ ...role })),
+    // 舊的雙身分存檔配置可能含有後來改為僅單身分的角色（例如丘比特），載入時直接移除。
+    selectedRoles: config.selectedRoles.filter(role => isRoleAvailableInMode(role.roleId, config.mode)).map(role => ({ ...role })),
     goldenBabyConfig: config.mode === 'dual' ? { ...config.goldenBabyConfig } : { min: 0, max: 0 },
     goldenBabyPlayers: [],
     singleWinRule: config.singleWinRule ?? 'edge',

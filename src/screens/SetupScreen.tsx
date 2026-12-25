@@ -1,5 +1,5 @@
 import { configurationError } from '../game/newRoles';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Dimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -67,6 +67,14 @@ export default function SetupScreen() {
   // 安全區 padding 加在底欄本身，避免系統手勢條擋住按鈕。
   const footerBottomPad = Math.max(18, insets.bottom);
   const listBottomPad = 16;
+  // 目前模式不能使用的角色（例如雙身分下的丘比特）若留在已選清單，設定頁沒有地方可以移除，因此自動清掉。
+  useEffect(() => {
+    if (selectedRoles.some(entry => entry.count > 0 && !isRoleAvailableInMode(entry.roleId, gameMode))) {
+      useGameStore.setState(state => ({
+        selectedRoles: state.selectedRoles.filter(entry => isRoleAvailableInMode(entry.roleId, state.gameMode)),
+      }));
+    }
+  }, [gameMode, selectedRoles]);
 
   const getCount = (roleId: string) =>
     selectedRoles.find(r => r.roleId === roleId)?.count ?? 0;

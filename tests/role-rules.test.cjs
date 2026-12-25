@@ -644,3 +644,19 @@ test('daytime lover chains remain, without being mislabeled as dreamwalker carry
   assert.match(causes[2], /戀人殉情/);
   assert.doesNotMatch(causes[2], /攝夢人/);
 });
+
+test('cupid is restricted to single-identity mode and single_only visible count is 22', () => {
+  assert.equal(getRole('cupid')?.dualIdentity, 'single_only');
+  assert.equal(isRoleAvailableInMode('cupid', 'dual'), false);
+  assert.equal(isRoleAvailableInMode('cupid', 'single'), true);
+  assert.equal(ROLES.filter(r => !r.hiddenFromSetup && r.dualIdentity === 'single_only').length, 22);
+});
+
+test('loading a dual config drops roles that are now single-only, such as cupid', () => {
+  const base = { name: '舊雙身分配置', playerCount: 6, goldenBabyConfig: { min: 0, max: 0 }, singleWinRule: 'edge' };
+  useGameStore.getState().applyConfig({ ...base, mode: 'dual', selectedRoles: [{ roleId: 'cupid', count: 1 }, { roleId: 'werewolf', count: 3 }, { roleId: 'villager', count: 8 }] });
+  assert.equal(useGameStore.getState().selectedRoles.some(r => r.roleId === 'cupid'), false);
+  assert.equal(useGameStore.getState().selectedRoles.find(r => r.roleId === 'werewolf')?.count, 3);
+  useGameStore.getState().applyConfig({ ...base, mode: 'single', selectedRoles: [{ roleId: 'cupid', count: 1 }, { roleId: 'werewolf', count: 2 }, { roleId: 'villager', count: 6 }] });
+  assert.equal(useGameStore.getState().selectedRoles.find(r => r.roleId === 'cupid')?.count, 1);
+});

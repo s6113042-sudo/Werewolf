@@ -203,7 +203,7 @@ export const ROLES: RoleDefinition[] = [
     wolfMeeting: 'none',
     nightStep: 'every_night',
     victoryAffiliation: 'special',
-    dualIdentity: 'none',
+    dualIdentity: 'single_only',
     isExtraOption: false,
     skills: [
       playerSkill('cupid.link', '連結戀人', 'linkTargets', { input: { type: 'players', min: 2, max: 2 }, report: ['immediate'], damageType: 'none', usage: ONCE, canSkip: false, targets: OTHER_LIVING, nightControl: { key: 'link', label: '💘 連結戀人（選2人）', color: '#ff9800' } }),

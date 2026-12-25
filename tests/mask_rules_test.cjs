@@ -48,7 +48,7 @@ expectEqual('mask: 假面 / wolf team / wolf category / night action',
 expectEqual('mask acts before the werewolf pack', mask.defaultOrder < ROLES.find(r => r.id === 'werewolf').defaultOrder, true);
 expectEqual('mask emoji is not used by any other role',
   ROLES.filter(r => r.emoji === mask.emoji).map(r => r.id), ['mask']);
-expectEqual('63 visible roles, unique ids', [ROLES.filter(r=>!r.hiddenFromSetup).length, new Set(ROLES.filter(r=>!r.hiddenFromSetup).map(r => r.id)).size], [63, 63]);
+expectEqual('64 visible roles, unique ids', [ROLES.filter(r=>!r.hiddenFromSetup).length, new Set(ROLES.filter(r=>!r.hiddenFromSetup).map(r => r.id)).size], [64, 64]);
 expectEqual('seer-style camp check: mask shows as wolf (face mask does not change checks)', isRoleWolfForCampCheck('mask'), true);
 expectEqual('mech wolf learning mask → pierce kill (generic wolf)', getMechWolfSkillForRole('mask'), 'pierce_kill');
 

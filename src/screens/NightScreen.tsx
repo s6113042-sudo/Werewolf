@@ -66,13 +66,15 @@ import {
   computeWinResult,
   projectDeathState,
   WinResult,
+  WinnerTeam,
+  getZombieInfectedPlayers,
   withActorCards, isSameSkillCard, getCardSkillFlags, getCardSkillLocks, getNightStepActors, getPreviousSkillTargets, getConsecutiveInputTargets,
 } from '../store/gameStore';
 import PlayerButton, { RoleInfo } from '../components/PlayerButton';
 import HeaderMenuButton from '../components/HeaderMenuButton';
 import ConfirmModal from '../components/ConfirmModal';
 import { getNightSkipConfirm, SkipConfirm } from '../utils/skipConfirm';
-import { archiveCurrentGame } from '../store/gameHistory';
+import { archiveCurrentGame, winnerText } from '../store/gameHistory';
 import PhaseAmbience from '../components/PhaseAmbience';
 import PhaseTransition from '../components/PhaseTransition';
 import NarrationCard from '../components/NarrationCard';
@@ -82,10 +84,15 @@ import { getIdentityConfirmations } from '../game/identityConfirmation';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Night'>;
 
+const winnerColor = (winner: WinnerTeam) =>
+  winner === 'wolf' ? Colors.wolf : winner === 'village' ? Colors.village : Colors.neutral;
+
 // ── 行動按鈕設定（女巫/預言家/獵人/血月/白狼王/訓熊師/守墓人/神射手/盜賊 單獨處理） ──
 interface ActionDef { key: string; label: string; maxTargets: number; color: string; }
 const ROLE_CONFIG: Record<string, { memberHint: string; actions: ActionDef[] }> = {
   cupid:       { memberHint: '點選丘比特是誰',      actions: [{ key: 'link',         label: '💘 連結戀人（選2人）', maxTargets: 2, color: Colors.warning }] },
+  zombie:      { memberHint: '點選殭屍是誰',        actions: [{ key: 'infect',       label: '🧟‍♂️ 感染（0～2人）', maxTargets: 2, color: '#8bc34a' }] },
+  zombie_infected: { memberHint: '已被感染的玩家互相確認身分', actions: [] },
   dreamwalker: { memberHint: '點選攝夢人是誰',      actions: [{ key: 'dreamprotect', label: '💤 保護',             maxTargets: 1, color: '#2196f3' }] },
   guard:       { memberHint: '點選守衛是誰',        actions: [{ key: 'protect',      label: '🛡️ 守護',            maxTargets: 1, color: '#2196f3' }] },
   crow:        { memberHint: '點選烏鴉是誰',        actions: [{ key: 'surround',     label: '🐦‍⬛ 環繞（次日不可被投票）', maxTargets: 1, color: '#607d8b' }] },
@@ -359,6 +366,8 @@ function NightSkillScreen() {
 
   const maxMembers = roleId === 'golden_baby'
     ? goldenBabyConfig.max
+    : roleId === 'zombie_infected'
+    ? 0
     : inPlayRoles.find(r => r.roleId === roleId)?.count ?? (roleId === 'werewolf' ? 0 : 1);
   const currentMagicSwap = getMagicSwap(effectiveNightActions);
   // 本晚舞池（舞者在假面之前行動；舞者尚未加入 App 時永遠是空的）
@@ -424,10 +433,12 @@ function NightSkillScreen() {
     provisionalPlayerCardMap[player]?.lower !== roleId &&
     knownRoleCount < maxMembers;
   const canEditRolePosition =
-    !rolePositionKnown ||
-    needsMoreKnownRolePositions ||
-    pendingRolePlayers.length > 0 ||
-    currentActiveMembers.length === 0;
+    roleId !== 'zombie_infected' && (
+      !rolePositionKnown ||
+      needsMoreKnownRolePositions ||
+      pendingRolePlayers.length > 0 ||
+      currentActiveMembers.length === 0
+    );
   const wolfYoungerJoined = isWolfYoungerJoinedWolf(nightHistory, roleMembersMap, deadPlayers);
   const wolfYoungerDormant = !hasWolfElderDied(roleMembersMap, deadPlayers);
   const wolfYoungerSoloKnife =
@@ -492,7 +503,9 @@ function NightSkillScreen() {
     (!['fortune_teller','wolf_younger','mask','dancer','fire_wolf'].includes(roleId) || baseAvailableRoleActions.some(a=>a.key===action.key)) &&
     (!spiritAllowedActionKeys || spiritAllowedActionKeys.has(action.key)));
   const singleUseNightSkillUsed = hasUsedNightSkill(roleId, nightHistory, currentNight, currentSkillCard);
-  const canUseRoleSkill = skillMembers.length > 0 && !sealedByMummy && !sealedByBloodMoon && !singleUseNightSkillUsed && !sealedByNightmare;
+  const canUseRoleSkill = roleId !== 'zombie_infected' && skillMembers.length > 0 && !sealedByMummy && !sealedByBloodMoon && !singleUseNightSkillUsed && !sealedByNightmare;
+  const livingInfectedPlayers = getZombieInfectedPlayers(allNightHistory, nightActions.slice(0, currentStep + 1))
+    .filter(p => !deadPlayers.includes(p));
   const dancerNeedThree =
     roleId === 'dancer' && canUseRoleSkill && !dancerNight1Blocked && dancerEligiblePlayers.length >= 3;
   const dancerTargetCount = (actionTargets['dance'] ?? []).length;
@@ -831,8 +844,12 @@ function NightSkillScreen() {
     const savedRoleCanAct = savedSkillMembers.length > 0;
     const savedNeedsMoreKnownRolePositions = savedMembers.length < maxMembers;
 
-    const autoSkip = roleId === 'hidden_wolf' && currentNight > 1;
-    const roleStillInPlay = roleId === 'werewolf' || getInPlayRoleEntries(selectedRoles, nightActions, nightHistory).some(entry => entry.roleId === roleId);
+    const zombieMembers = roleMembersMap['zombie'] ?? [];
+    const zombieDead = zombieMembers.length > 0 && zombieMembers.every(p => deadPlayers.includes(p));
+    const autoSkip = (roleId === 'hidden_wolf' && currentNight > 1) || ((roleId === 'zombie' || roleId === 'zombie_infected') && zombieDead);
+    const roleStillInPlay = roleId === 'werewolf' || (roleId === 'zombie_infected'
+      ? getInPlayRoleEntries(selectedRoles, nightActions, nightHistory).some(entry => entry.roleId === 'zombie')
+      : getInPlayRoleEntries(selectedRoles, nightActions, nightHistory).some(entry => entry.roleId === roleId));
     if (!roleStillInPlay || autoSkip || shouldSkipNightConfirmation(roleId, currentNight, gameMode)) {
       captureNightStepSnapshot(currentStep);
       // Keep passive bear information in the nightly record without waking the role.
@@ -996,6 +1013,8 @@ function NightSkillScreen() {
       if (!def || def.maxTargets === 0) return;
       // 烏鴉不可環繞自己（members 是本步驟已點選的烏鴉玩家）
       if (roleId === 'crow' && activeKey === 'surround' && members.includes(num)) return;
+      // 殭屍不可感染自己
+      if (roleId === 'zombie' && activeKey === 'infect' && activeMembers.includes(num)) return;
       // 攝夢人不可保護自己
       if (roleId === 'dreamwalker' && activeKey === 'dreamprotect' && activeMembers.includes(num)) return;
       // 獵魔人不可狩獵自己
@@ -1081,6 +1100,11 @@ function NightSkillScreen() {
       if (selectedRoleMembers.length < goldenBabyConfig.min || selectedRoleMembers.length > goldenBabyConfig.max) return;
       setGoldenBabyPlayers(selectedRoleMembers);
       recordAction({ roleId, members: selectedRoleMembers });
+      nextStep();
+      return;
+    }
+    if (roleId === 'zombie_infected') {
+      recordAction({ roleId: 'zombie_infected', members: [] });
       nextStep();
       return;
     }
@@ -1340,6 +1364,9 @@ function NightSkillScreen() {
       if (seerWolfCheckPlayers.includes(num))
         return { bg: Colors.wolf + '18', border: Colors.wolf + '90', textColor: Colors.text };
     }
+    if (roleId === 'zombie_infected' && livingInfectedPlayers.includes(num)) {
+      return { bg: '#8bc34a30', border: '#8bc34a', textColor: Colors.text };
+    }
     // 女巫毒藥目標
     if (roleId === 'witch' && witchChoice === 'poison' && poisonTarget === num)
       return { bg: Colors.danger + '35', border: Colors.danger, textColor: Colors.text };
@@ -1427,6 +1454,7 @@ function NightSkillScreen() {
       if (skillMembers.includes(num)) return '本人';
       if (sharpshooterKillTarget === num) return '射';
     }
+    if (roleId === 'zombie_infected' && livingInfectedPlayers.includes(num)) return '☣️';
     if (roleId === 'witch' && witchChoice === 'poison' && poisonTarget === num) return '毒';
     if (roleId === 'witch' && witchChoice === 'save' && num === wolfKillTarget) return '救';
     if (roleId === 'anubis' && activeKey === 'scale' && isAnubisScaledTargetLocked(num)) return '⛔';
@@ -1480,6 +1508,7 @@ function NightSkillScreen() {
 
   // ── 模式說明 ──
   const getModeLabel = () => {
+    if (roleId === 'zombie_infected') return '已被感染的玩家請睜眼互相確認';
     if (roleId === 'werewolf') return activeKey === 'kill' ? '點選擊殺目標' : '點選號碼登記狼人，再點一次取消';
     if (sealedByNightmare) return '😱 被夢魘恐懼，本晚技能失效';
     if (sealedLearnedSkillByNightmare) return '😱 被夢魘恐懼，學到的神技能本晚失效（自己的刀仍可用）';
@@ -1774,13 +1803,13 @@ function NightSkillScreen() {
   return <NightPage overlay={<>{leaveModal}{showNightEntry && <PhaseTransition phase="night" />}<ConfirmModal visible={skipConfirm!==null} title={skipConfirm?.title??''} message={skipConfirm?.message??''} confirmLabel="確定空過" onCancel={()=>setSkipConfirm(null)} onConfirm={()=>{setSkipConfirm(null);handleNext();}} /></>} progress={progress} banner={<>      {displayedWinResult && (
         <View style={[
           styles.activeWinCard,
-          { borderColor: displayedWinResult.winner === 'wolf' ? Colors.wolf : Colors.village },
+          { borderColor: winnerColor(displayedWinResult.winner) },
         ]}>
           <Text style={[
             styles.activeWinTitle,
-            { color: displayedWinResult.winner === 'wolf' ? Colors.wolf : Colors.village },
+            { color: winnerColor(displayedWinResult.winner) },
           ]}>
-            {displayedWinResult.winner === 'wolf' ? '狼人勝利' : '好人勝利'}
+            {winnerText(displayedWinResult.winner)}
           </Text>
           <Text style={styles.activeWinReason}>{displayedWinResult.reason}</Text>
         </View>
@@ -1849,6 +1878,8 @@ function NightSkillScreen() {
               roleId === 'trickster' &&
               activeKey === 'trickswap' &&
               tricksterLockedPlayers.includes(num);
+            const zombieSelfDisabled =
+              roleId === 'zombie' && activeKey === 'infect' && activeMembers.includes(num);
             const blackMarketSelfDisabled =
               roleId === 'black_market' && activeKey === 'bmgift' && activeMembers.includes(num);
             const knownRoleMarker =
@@ -1874,7 +1905,7 @@ function NightSkillScreen() {
                 upperRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'upper') ? Colors.danger : undefined}
                 lowerRoleTextColor={fireWolfBurnedCards.some(card => card.player === num && card.slot === 'lower') ? Colors.danger : undefined}
                 upperDead={isDualMode && upperDeadPlayers.includes(num)}
-                disabled={isBlockedByFortuneTellerLock(num) || (roleId === 'dancer' && activeKey === 'dance' && dancerLockedPlayers.includes(num)) || positionUnavailable || dreamwalkerSelfDisabled || witchHunterSelfDisabled || gargoyleSelfDisabled || magicianSwappedDisabled || tricksterSwappedDisabled || blackMarketSelfDisabled || (roleId === 'spirit_wolf' && activeKey === 'mimic' && !isSpiritWolfMimicTargetAllowed(num, deadPlayers, deathRecords, roleMembersMap))}
+                disabled={isBlockedByFortuneTellerLock(num) || (roleId === 'dancer' && activeKey === 'dance' && dancerLockedPlayers.includes(num)) || positionUnavailable || dreamwalkerSelfDisabled || witchHunterSelfDisabled || gargoyleSelfDisabled || magicianSwappedDisabled || tricksterSwappedDisabled || zombieSelfDisabled || blackMarketSelfDisabled || (roleId === 'spirit_wolf' && activeKey === 'mimic' && !isSpiritWolfMimicTargetAllowed(num, deadPlayers, deathRecords, roleMembersMap))}
 
                 onPress={() => togglePlayer(num)}
               />
@@ -1901,7 +1932,17 @@ function NightSkillScreen() {
           lines={narration.stages[narrationStage]}
           onAdvance={() => setNarrationStage(p => (p === 'wake' ? 'action' : 'close'))}
         />
-        {!canUseRoleSkill && !(roleId === 'black_market' && luckyNightSkill !== null) && (
+        {roleId === 'zombie_infected' && (
+          <View style={[styles.infoCard, { borderColor: '#8bc34a' }]}>
+            <Text style={[styles.infoCardTitle, { color: '#8bc34a' }]}>☣️ 已感染者互相確認</Text>
+            <Text style={styles.infoCardBody}>
+              {livingInfectedPlayers.length > 0
+                ? `已被感染的存活玩家：${livingInfectedPlayers.map(n => `${n}號`).join('、')}（含本晚剛被感染者）`
+                : '目前沒有已感染的存活玩家'}
+            </Text>
+          </View>
+        )}
+        {roleId !== 'zombie_infected' && !canUseRoleSkill && !(roleId === 'black_market' && luckyNightSkill !== null) && (
           <View style={[styles.infoCard, { borderColor: sealedByMummy || sealedByBloodMoon || burnedByFireWolf ? Colors.warning : Colors.textMuted }]}>
             <Text style={[styles.infoCardTitle, { color: sealedByMummy || sealedByBloodMoon || burnedByFireWolf ? Colors.warning : Colors.textMuted }]}>
               {sealedByBloodMoon ? '🌑 血月封印' : sealedByMummy ? '🪦 被封印' : sealedByNightmare ? '😱 被夢魘恐懼' : burnedByFireWolf ? '🔥 被燒成民了' : hasSelectedRolePosition ? '⏭️ 場上無活躍角色' : '📍 尚未確認角色位置'}

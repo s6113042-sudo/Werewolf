@@ -133,7 +133,7 @@ function checkVictory(flow: DualFlow, timing: 'night' | 'day'): void {
   const projected = deathProjection(victoryState);
   flow.winner = computeWinResult({ gameMode: flow.context.mode ?? 'dual', singleWinRule: flow.context.singleWinRule ?? 'edge', boardState: victoryState.boardState, selectedRoles: flow.context.selectedRoles,
     nightActions: flow.context.actions, nightHistory: flow.context.history, roleMembersMap: flow.context.members,
-    playerCardMap: flow.context.cards, ...projected, goldenBabyPlayers: flow.context.goldenBabies, resolutionPhase: timing, idiotFlippedPlayers: flow.usedSkills.filter(id => id.startsWith('idiot.flip:')).map(id => Number(id.split(':')[1])), idiotFlippedCountsAsGod: flow.context.ruleOptions?.idiotFlippedCountsAsGod });
+    playerCardMap: flow.context.cards, ...projected, goldenBabyPlayers: flow.context.goldenBabies, cupidLovers: flow.context.lovers, resolutionPhase: timing, idiotFlippedPlayers: flow.usedSkills.filter(id => id.startsWith('idiot.flip:')).map(id => Number(id.split(':')[1])), idiotFlippedCountsAsGod: flow.context.ruleOptions?.idiotFlippedCountsAsGod });
   flow.audit.push(`第${flow.batch}批死亡：勝利判定${flow.winner ? ` → ${flow.winner.reason}` : ' → 無勝方'}`);
   if (flow.winner) {
     if(victoryState!==flow){flow.deaths=victoryState.deaths;flow.boardState=victoryState.boardState;delete flow.nightSettlement;}

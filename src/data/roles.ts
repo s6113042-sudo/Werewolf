@@ -22,7 +22,7 @@ export type SkillField =
   | 'blackMarketTarget' | 'luckyCheckTarget' | 'luckyPoisonTarget'
   | 'tricksterSwap' | 'mediumCheckTarget' | 'bigGrayWolfKillTarget' | 'mechWolfLearnTarget' | 'mechWolfCheckTarget' | 'mechWolfProtectTarget' | 'mechWolfPoisonTarget' | 'mechWolfKillTarget'
   | 'nightmareTarget' | 'wolfYoungerKillTarget' | 'fortuneTellerTarget' | 'dancerTargets' | 'maskCheckTarget' | 'maskTarget'
-  | 'circusTargets' | 'fisherTarget' | 'healTarget' | 'toxicTarget';
+  | 'circusTargets' | 'fisherTarget' | 'healTarget' | 'toxicTarget' | 'zombieTargets';
 export type SkillResourceFlag = 'saveUsed' | 'poisonUsed' | 'sharpshooterUsed' | 'knightUsed'
   | 'fireWolfUsed' | 'spiritWolfSaveUsed' | 'spiritWolfPoisonUsed';
 export type SkillInput =
@@ -188,6 +188,50 @@ export const ROLES: RoleDefinition[] = [
     skills: [
       playerSkill('thief.choose', '選擇候選牌', 'thiefRole', { input: { type: 'roles', count: 2 }, extraBindings: ['thiefUnusedRole'], report: ['immediate'], usage: ONCE, canSkip: false, targets: { life: 'none', selectable: 'none', repeat: 'not_applicable' } }),
     ],
+  },
+  {
+    id: 'zombie',
+    name: '殭屍',
+    emoji: '🧟‍♂️',
+    defaultOrder: 15,
+    actionPrompt: '殭屍請睜眼，請選擇 0 到 2 名其他存活玩家進行感染（不能選自己，也可以空過）。',
+    description: '單身分限定。獨立第三方、不佔坑，屠邊時不算狼人、平民、神職任何一邊。每晚可感染 0 到 2 名其他存活玩家（不能感染自己，可重複感染無效果），不受交換、占卜師鎖定、守護、解藥、攝夢人保護與薩滿盾影響。預言家查驗與舞池判定算好人；可被狼刀、毒藥與各種槍殺死。所有存活玩家皆已被感染且殭屍存活時獲勝。',
+    team: 'neutral',
+    sideCategory: 'conditional',
+    seerResult: 'good',
+    selfDestruct: 'none',
+    wolfMeeting: 'none',
+    nightStep: 'every_night',
+    victoryAffiliation: 'special',
+    dualIdentity: 'single_only',
+    isExtraOption: false,
+    skills: [
+      playerSkill('zombie.infect', '感染', 'zombieTargets', {
+        input: { type: 'players', min: 0, max: 2 },
+        canSkip: true,
+        targets: OTHER_LIVING,
+        nightControl: { key: 'infect', label: '🧟‍♂️ 感染（0～2人）', color: '#8bc34a' },
+      }),
+    ],
+  },
+  {
+    id: 'zombie_infected',
+    hiddenFromSetup: true,
+    name: '已被感染的玩家',
+    emoji: '☣️',
+    defaultOrder: 16,
+    actionPrompt: '已被感染的玩家請睜眼，互相確認彼此身分（含本晚剛被感染的玩家）。確認完畢請閉眼。',
+    description: '輔助夜晚步驟：在殭屍行動之後，已被感染的玩家睜眼互相確認。',
+    team: 'neutral',
+    sideCategory: 'conditional',
+    seerResult: 'good',
+    selfDestruct: 'none',
+    wolfMeeting: 'none',
+    nightStep: 'every_night',
+    victoryAffiliation: 'special',
+    dualIdentity: 'single_only',
+    isExtraOption: false,
+    skills: [],
   },
   {
     id: 'cupid',
@@ -1130,7 +1174,7 @@ export const isNewRole = (id: string) => ['vampire', 'sun_knight', 'guilt', 'clo
 // Compatibility views derive from the canonical common fields.
 for (const role of ROLES) {
   Object.defineProperties(role, { category: { get: () => role.sideCategory === 'conditional' ? 'god' : role.sideCategory }, hasNightAction: { get: () => role.nightStep !== 'none' } });
-  const legacyOrder: Record<string, number> = {"thief":0,"nightmare":5,"dancer":25,"mask":165,"wolf_elder":170,"wolf_younger":180,"fortune_teller":95,"sequence_prince":9990,"cupid":10,"gravedigger":220,"magician":30,"trickster":40,"dreamwalker":50,"guard":60,"bear_tamer":230,"blood_moon":70,"crow":80,"hidden_wolf":160,"werewolf":170,"mech_wolf":180,"shapeshifter":90,"big_gray_wolf":190,"wolf_king":310,"white_wolf":110,"tengu":120,"gargoyle":130,"anubis":100,"seer":240,"medium":240,"witch_hunter":260,"witch":200,"sharpshooter":300,"black_market":320,"hunter":320,"bishop":9990,"old_rogue":9990,"frankenstein":140,"idiot":9990,"wild_child":210,"golden_baby":20,"knight":9990,"spirit_wolf":150,"shaman":50,"slave_trader":250,"fire_wolf":150,"blind_swordsman":280,"monk":270,"explorer":290,"mummy":20,"villager":9990,"sun_knight":35,"vampire":145,"clown":65,"guilt":175,"fisher_heavy":181,"fisher_medium":182,"fisher_light":183,"fisher_healthy":184,"old_fisherman":185,"plague_doctor":191,"poisoner":255};
+  const legacyOrder: Record<string, number> = {"thief":0,"nightmare":5,"dancer":25,"mask":165,"wolf_elder":170,"wolf_younger":180,"fortune_teller":95,"sequence_prince":9990,"cupid":10,"zombie":15,"zombie_infected":16,"gravedigger":220,"magician":30,"trickster":40,"dreamwalker":50,"guard":60,"bear_tamer":230,"blood_moon":70,"crow":80,"hidden_wolf":160,"werewolf":170,"mech_wolf":180,"shapeshifter":90,"big_gray_wolf":190,"wolf_king":310,"white_wolf":110,"tengu":120,"gargoyle":130,"anubis":100,"seer":240,"medium":240,"witch_hunter":260,"witch":200,"sharpshooter":300,"black_market":320,"hunter":320,"bishop":9990,"old_rogue":9990,"frankenstein":140,"idiot":9990,"wild_child":210,"golden_baby":20,"knight":9990,"spirit_wolf":150,"shaman":50,"slave_trader":250,"fire_wolf":150,"blind_swordsman":280,"monk":270,"explorer":290,"mummy":20,"villager":9990,"sun_knight":35,"vampire":145,"clown":65,"guilt":175,"fisher_heavy":181,"fisher_medium":182,"fisher_light":183,"fisher_healthy":184,"old_fisherman":185,"plague_doctor":191,"poisoner":255};
   if (legacyOrder[roleMechanic(role.id)!] !== undefined) role.defaultOrder = legacyOrder[roleMechanic(role.id)!];
 }
 ROLES.sort((a,b) => a.defaultOrder - b.defaultOrder || Number(b.id === 'black_market') - Number(a.id === 'black_market'));

@@ -129,6 +129,7 @@ export function configurationError(roles: RoleEntry[], playerCount: number, mode
   if (roles.reduce((n, r) => n + r.count, 0) !== required) return `需要${required}張配置牌`;
   if (roles.filter(r => getRole(r.roleId)?.sideCategory === 'god').reduce((n, r) => n + r.count, 0) < count('nurarihyon')) return '神職張數不足';
   if (FISH_ROLES.some(id => count(id) > 1)) return '每種漁民最多一張';
+  if (count('zombie') > 1) return '殭屍最多一張';
   return null;
 }
 export function boardOrderError(order: string[]): string | null {

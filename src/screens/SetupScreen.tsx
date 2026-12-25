@@ -547,7 +547,11 @@ export default function SetupScreen() {
                   <Text style={styles.cBtnText}>-</Text>
                 </TouchableOpacity>
                 <Text style={[styles.cNum, count > 0 && { color: activeColor }]}>{count}</Text>
-                <TouchableOpacity style={styles.cBtn} onPress={() => addRole(role.id)}>
+                <TouchableOpacity
+                  style={[styles.cBtn, role.id === 'zombie' && count >= 1 && styles.cBtnDisabled]}
+                  onPress={() => addRole(role.id)}
+                  disabled={role.id === 'zombie' && count >= 1}
+                >
                   <Text style={styles.cBtnText}>+</Text>
                 </TouchableOpacity>
               </View>

@@ -11,6 +11,7 @@ import {
   RuleOptions,
   SheriffExplosionRule,
   WinResult,
+  WinnerTeam,
   computeNightDeaths,
   getNightDeathCauseMap,
   getPreviousDreamwalkerTarget,
@@ -41,7 +42,7 @@ export interface GameHistoryRecord {
   sheriffExplosionRule: SheriffExplosionRule;
   ruleOptions: RuleOptions;
   seats: HistorySeat[];
-  winner: 'wolf' | 'village' | null;
+  winner: WinnerTeam | null;
   winReason: string | null;
   nightCount: number;
   gameLog: GameLogEntry[];
@@ -71,7 +72,7 @@ export interface GameHistorySource {
 
 export interface BuildHistoryOptions {
   outcome: 'win' | 'abandoned';
-  winner?: 'wolf' | 'village' | null;
+  winner?: WinnerTeam | null;
   winReason?: string | null;
   extraDeathRecords?: DeathRecord[];
   id?: string;
@@ -115,9 +116,11 @@ export function sheriffRuleText(rule: SheriffExplosionRule): string {
   return '不吞';
 }
 
-export function winnerText(winner: 'wolf' | 'village' | null): string {
+export function winnerText(winner: WinnerTeam | null): string {
   if (winner === 'wolf') return '狼人勝利';
   if (winner === 'village') return '好人勝利';
+  if (winner === 'zombie') return '殭屍勝利';
+  if (winner === 'third_party') return '第三方勝利';
   return '未分勝負';
 }
 
@@ -455,7 +458,10 @@ function normalizeRecord(value: unknown): GameHistoryRecord | null {
   if (!isRecord(value) || typeof value.id !== 'string' || value.id.length === 0) return null;
   const mode = value.mode === 'dual' ? 'dual' : value.mode === 'single' ? 'single' : null;
   if (!mode) return null;
-  const winner = value.winner === 'wolf' || value.winner === 'village' ? value.winner : null;
+  const winner: WinnerTeam | null =
+    value.winner === 'wolf' || value.winner === 'village' || value.winner === 'zombie' || value.winner === 'third_party'
+      ? value.winner
+      : null;
   const outcome = value.outcome === 'abandoned' || value.outcome === 'win'
     ? value.outcome
     : winner ? 'win' : 'abandoned';

@@ -203,13 +203,13 @@ expectTrue('摘要：恐懼神職寫技能失效',
 expectTrue('摘要：狼弟覺醒夜空過寫作廢',
   summary([{ roleId: 'wolf_younger', members: [7], wolfYoungerAwakeningNight: true }], { ...roles, wolf_elder: [6] }).some(l => l.includes('覺醒刀空過')));
 
-// ── 文件計數：狼 28＋好人 34＋第三方 1＝63（索引已補齊全部可配置角色） ──
+// ── 文件計數：狼 28＋好人 34＋第三方 2＝64（索引已補齊全部可配置角色） ──
 {
   const rulesGrok = fs.readFileSync(path.join(__dirname, '..', 'RULES_GROK.md'), 'utf8');
-  expectTrue('RULES_GROK 索引：狼人陣營（28）、好人陣營（34）、第三方（1）',
+  expectTrue('RULES_GROK 索引：狼人陣營（28）、好人陣營（34）、第三方（2）',
     rulesGrok.includes('### 狼人陣營（28）') &&
     rulesGrok.includes('### 好人陣營（34）') &&
-    rulesGrok.includes('### 第三方（1）'));
+    rulesGrok.includes('### 第三方（2）'));
 }
 
 // ── 狼弟覺醒刀按鈕只在覺醒夜出現（非覺醒夜不顯示、不跳空過確認） ──
